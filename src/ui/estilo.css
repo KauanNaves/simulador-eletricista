@@ -58,6 +58,8 @@ kbd {
 #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 #hud[hidden] { display: none; }
 #hud > * { pointer-events: auto; }
+/* Avisos e mira nao podem roubar o clique do canvas (o '#hud > *' acima ganharia na especificidade). */
+#hud .hud-aviso, #hud .hud-mira, #hud .hud-fita, #hud .hud-progresso, #hud .hud-mensagem, #hud .hud-fps { pointer-events: none; }
 .hud-etapa {
   position: absolute; top: 16px; left: 16px; padding: 10px 14px 12px; border-radius: var(--raio);
   background: var(--painel); border: 1px solid var(--borda); backdrop-filter: blur(6px); min-width: 250px;
