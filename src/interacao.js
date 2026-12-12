@@ -84,7 +84,7 @@ export function criarInteracao({ jogo, cena, hud, fase, pronto }) {
   function primaria() {
     const id = etapaId();
     if (id === 'marcar-pontos') {
-      const pid = alvo?.tipo === 'ponto' ? alvo.id : null;
+      const pid = alvo?.tipo === 'ponto' ? alvo.id : alvo?.tipo === 'caixa' ? alvo.pontoId : null;
       if (pid) {
         ui.selecionadoId = pid;
         redesenhar();
@@ -153,6 +153,9 @@ export function criarInteracao({ jogo, cena, hud, fase, pronto }) {
   function rolar(deltaY, rapido) {
     if (etapaId() !== 'marcar-pontos' || !ui.selecionadoId) return;
     const passo = (rapido ? 5 : 1) * (deltaY < 0 ? 1 : -1);
+    if ((estado().instalacao.caixas || []).some((c) => c.pontoId === ui.selecionadoId)) {
+      return avisar('Este ponto já tem caixa chumbada: tire a caixa (etapa 3) para mudar a altura.');
+    }
     jogo.aplicar(ajustarAltura, fase, ui.selecionadoId, passo);
   }
 

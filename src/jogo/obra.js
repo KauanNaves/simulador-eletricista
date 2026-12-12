@@ -110,10 +110,12 @@ export function marcarPonto(estado, fase, tipo, pos) {
   return comInstalacao(estado, { pontos: [...estado.instalacao.pontos, ponto] });
 }
 
-/** Roda do mouse: sobe/desce o ponto de parede (a luz fica na laje). */
+/** Roda do mouse: sobe/desce o ponto de parede (a luz fica na laje). Ponto com caixa chumbada nao mexe. */
 export function ajustarAltura(estado, fase, pontoId, deltaCm) {
   const p = estado.instalacao.pontos.find((k) => k.id === pontoId);
   if (!p || p.tipo === 'luz' || !deltaCm) return estado;
+  // A caixa (e os eletrodutos que chegam nela) estao na posicao antiga: tire a caixa antes.
+  if (caixasDe(estado).some((c) => c.pontoId === pontoId)) return estado;
   const y = Math.min(fase.peDireitoCm - 10, Math.max(ALTURA_MIN_CM, Math.round(p.alturaCm + deltaCm)));
   if (y === p.alturaCm) return estado;
   const novo = { ...p, alturaCm: y, posicao: { ...p.posicao, y } };

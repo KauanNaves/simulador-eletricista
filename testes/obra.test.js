@@ -98,6 +98,22 @@ describe('etapa 3: caixinhas', () => {
     expect(progressoEtapa(ok, fase)).toMatchObject({ feitos: 4, total: 4, pendencias: [] });
     expect(etapaAtual(concluirEtapa(ok, fase)).id).toBe('eletrodutos');
   });
+  it('ponto com caixa nao muda de altura (a caixa e os eletrodutos ficariam na posicao antiga)', () => {
+    const e = montarExemplo(irParaEtapa(criarEstado(fase), 'eletrodutos'), fase);
+    const tomada = e.instalacao.pontos.find((p) => p.tipo === 'tomada');
+    expect(ajustarAltura(voltarEtapa(voltarEtapa(e)), fase, tomada.id, 5).instalacao).toBe(e.instalacao);
+    const semCaixa = removerCaixa(e, `cx-${tomada.id}`);
+    expect(ajustarAltura(semCaixa, fase, tomada.id, 5).instalacao.pontos.find((p) => p.id === tomada.id).alturaCm).toBe(tomada.alturaCm + 5);
+  });
+  it('apagar ponto apaga a caixa e os eletrodutos dela, e so eles', () => {
+    const e = montarExemplo(irParaEtapa(criarEstado(fase), 'eletrodutos'), fase);
+    const cx = e.instalacao.caixas[0];
+    const r = removerPonto(e, cx.pontoId);
+    expect(r.instalacao.caixas.map((c) => c.id)).not.toContain(cx.id);
+    expect(r.instalacao.eletrodutos.filter((k) => k.de === cx.id || k.ate === cx.id)).toEqual([]);
+    expect(r.instalacao.eletrodutos).toEqual(e.instalacao.eletrodutos.filter((k) => k.de !== cx.id && k.ate !== cx.id));
+    expect(r.instalacao.eletrodutos.length).toBeLessThan(e.instalacao.eletrodutos.length);
+  });
   it('voltar etapa nao apaga nada', () => {
     const e = montarExemplo(irParaEtapa(criarEstado(fase), 'eletrodutos'), fase);
     const v = voltarEtapa(voltarEtapa(e));
