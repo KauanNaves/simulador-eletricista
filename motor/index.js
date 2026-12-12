@@ -53,6 +53,7 @@ export const VERIFICACOES = [
 export function criarContexto(instalacao, fase, regras) {
   const tensaoV = Number(fase?.tensaoV);
   if (!(tensaoV > 0)) throw new Error('A fase precisa informar tensaoV maior que zero.');
+  if (!instalacao || typeof instalacao !== 'object') throw new Error('A instalacao precisa ser um objeto.');
   const pontos = instalacao.pontos || [];
   const circuitos = instalacao.circuitos || [];
   const eletrodutos = instalacao.eletrodutos || [];

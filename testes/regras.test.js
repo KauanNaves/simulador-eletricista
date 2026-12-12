@@ -537,3 +537,44 @@ describe('extra: ligacoes basicas', () => {
     expect(() => testarInstalacao(ref(), { ...faseBanheiro, tensaoV: 0 }, regras)).toThrow();
   });
 });
+
+// ---------- QA: valores ausentes ----------
+describe('qa: valores ausentes geram falha clara (incompleto)', () => {
+  it('disjuntor nao informado', () => {
+    const inst = ref();
+    delete circuito(inst, '2').disjuntorA;
+    const [f] = esperaFalha(inst, 'disjuntor_comercial', 'incompleto');
+    expect(f.mensagem).not.toContain('NaN');
+  });
+
+  it('secao do circuito nao informada', () => {
+    const inst = ref();
+    const c2 = circuito(inst, '2');
+    delete c2.secaoMm2;
+    c2.condutores = [];
+    const r = testar(inst);
+    expect(falhasDa(r, 'secao_minima').map((f) => f.tipo)).toEqual(['incompleto']);
+    expect(falhasDa(r, 'secao_tabelada')).toEqual([]);
+    expect(r.falhas.some((f) => f.mensagem.includes('NaN'))).toBe(false);
+  });
+
+  it('condutor sem secao nao passa calado', () => {
+    const inst = ref();
+    delete condutor(inst, '3', 'fase').secaoMm2;
+    inst.eletrodutos = inst.eletrodutos.filter((e) => e.id !== 'E2');
+    esperaFalha(inst, 'secao_minima', 'incompleto');
+  });
+
+  it('altura nao informada', () => {
+    const inst = ref();
+    const p = ponto(inst, 'interruptor-entrada');
+    delete p.alturaCm;
+    delete p.posicao.y;
+    const [f] = esperaFalha(inst, 'altura_ponto', 'incompleto');
+    expect(f.mensagem).not.toContain('NaN');
+  });
+
+  it('instalacao nula lanca erro claro', () => {
+    expect(() => testarInstalacao(null, faseBanheiro, regras)).toThrow('instalacao');
+  });
+});

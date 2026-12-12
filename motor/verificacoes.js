@@ -107,9 +107,23 @@ export function verificarTipoCircuito(ctx) {
 export function verificarSecaoMinima(ctx) {
   const falhas = [];
   for (const c of ctx.circuitos) {
-    const minimo = ctx.regras.secaoMinimaMm2[c.tipo];
-    if (minimo === undefined) continue;
     const secaoCircuito = Number(c.secaoMm2);
+    if (!(secaoCircuito > 0)) {
+      falhas.push(
+        falha('incompleto', { circuitoId: c.id }, 'secao_minima',
+          `${nomeCircuito(c)}: seção do fio do circuito não informada.`),
+      );
+    }
+    for (const k of c.condutores || []) {
+      if (!(Number(k.secaoMm2) > 0)) {
+        falhas.push(
+          falha('incompleto', { circuitoId: c.id }, 'secao_minima',
+            `${nomeCircuito(c)}: ${artigoCondutor(k.funcao)} está sem seção informada.`),
+        );
+      }
+    }
+    const minimo = ctx.regras.secaoMinimaMm2[c.tipo];
+    if (minimo === undefined || !(secaoCircuito > 0)) continue;
     if (!(secaoCircuito >= minimo)) {
       falhas.push(
         falha('fora_da_norma', { circuitoId: c.id }, 'secao_minima',
@@ -118,7 +132,7 @@ export function verificarSecaoMinima(ctx) {
     }
     for (const k of c.condutores || []) {
       const s = Number(k.secaoMm2);
-      if (s < minimo && s !== secaoCircuito) {
+      if (s > 0 && s < minimo && s !== secaoCircuito) {
         falhas.push(
           falha('fora_da_norma', { circuitoId: c.id }, 'secao_minima',
             `${nomeCircuito(c)}: ${artigoCondutor(k.funcao)} tem ${num(s)} mm², abaixo do mínimo de ${num(minimo)} mm² para ${rotuloCircuito(c.tipo)}.`),
@@ -142,6 +156,13 @@ export function verificarDisjuntor(ctx) {
     const iz = capacidadeConducao(secao, ctx.regras);
     const carga = descreverCarga(ctx.pontosDe(c.id));
 
+    if (!(inA > 0)) {
+      falhas.push(
+        falha('incompleto', alvo, 'disjuntor_comercial', `${nome}: disjuntor não informado.`),
+      );
+      continue;
+    }
+    if (!(secao > 0)) continue; // secao ausente ja sai em secao_minima
     if (!comerciais.includes(inA)) {
       falhas.push(
         falha('fora_da_norma', alvo, 'disjuntor_comercial',
@@ -157,7 +178,7 @@ export function verificarDisjuntor(ctx) {
     if (iz === null) {
       falhas.push(
         falha('fora_da_norma', alvo, 'secao_tabelada',
-          `${nome}: o fio de ${num(secao)} mm² não está na tabela de capacidade de corrente (use ${Object.keys(ctx.regras.capacidadeConducaoA).map((s) => num(s)).join(', ')} mm²).`),
+          `${nome}: o fio de ${num(secao)} mm² não está na tabela de capacidade de corrente (use ${Object.keys(ctx.regras.capacidadeConducaoA).map(Number).sort((x, y) => x - y).map((s) => num(s)).join(', ')} mm²).`),
       );
       continue;
     }
@@ -284,6 +305,10 @@ export function verificarAlturas(ctx) {
     if (p.tipo !== 'tomada' && p.tipo !== 'interruptor') continue;
     const h = Number(p.alturaCm ?? p.posicao?.y);
     const alvo = { pontoId: p.id };
+    if (!Number.isFinite(h)) {
+      falhas.push(falha('incompleto', alvo, 'altura_ponto', `${nomePonto(p)}: altura do piso não informada.`));
+      continue;
+    }
     if (p.tipo === 'tomada') {
       const ok = [a.tomadaBaixa, a.tomadaMedia, a.tomadaAlta].some((x) => perto(h, x));
       if (!ok) {
