@@ -1,0 +1,398 @@
+// Desenha o que o jogador fez (pontos, caixas, eletrodutos) a partir do estado, e faz a mira (raycast).
+// Nao decide regra nenhuma: so desenha dados de src/jogo e diz o que esta sob a mira.
+import * as THREE from 'three';
+import { CM } from './construir.js';
+import { NOME_PONTO } from '../jogo/obra.js';
+import { QUADRO_ID, comprimentoM } from '../jogo/tracado.js';
+
+const ALCANCE_M = 4.5;
+const DIMENSOES_CAIXA = { '4x2': [5.5, 10.5], '4x4': [10.5, 10.5], octogonal: [10.5, 10.5] }; // cm (largura, altura)
+
+const v3 = (p, d = { x: 0, y: 0, z: 0 }, s = 0) => new THREE.Vector3((p.x + d.x * s) * CM, (p.y + d.y * s) * CM, (p.z + d.z * s) * CM);
+
+// Gira um objeto com +z local para a normal da superficie (parede: y local continua para cima).
+function orientar(obj, n) {
+  if (n.y === -1) obj.rotation.set(Math.PI / 2, 0, 0);
+  else obj.rotation.set(0, Math.atan2(n.x, n.z), 0);
+}
+
+function texturaCorrugado() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 4;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 32, 0);
+  g.addColorStop(0, '#8d8d8d');
+  g.addColorStop(0.45, '#ffffff');
+  g.addColorStop(0.6, '#e6e6e6');
+  g.addColorStop(1, '#8d8d8d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 4);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function texturaFita() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 512; // 100 cm
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f2c11a';
+  ctx.fillRect(0, 0, 32, 512);
+  ctx.fillStyle = '#1b1b1b';
+  for (let cm = 0; cm < 100; cm++) {
+    const y = 512 - (cm / 100) * 512;
+    const w = cm % 10 === 0 ? 26 : cm % 5 === 0 ? 17 : 9;
+    ctx.fillRect(0, y - 1, w, cm % 10 === 0 ? 3 : 1.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Cruz de lapis + etiqueta escrita na parede.
+function texturaMarca(ponto) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  ctx.strokeStyle = 'rgba(48,48,52,0.9)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(128 - 30, 96);
+  ctx.lineTo(128 + 30, 96);
+  ctx.moveTo(128, 96 - 30);
+  ctx.lineTo(128, 96 + 30);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(48,48,52,0.9)';
+  ctx.font = '600 25px system-ui, "Segoe UI", Ubuntu, sans-serif';
+  ctx.textAlign = 'center';
+  const texto = ponto.tipo === 'luz' ? 'LUZ' : `${NOME_PONTO[ponto.tipo].toUpperCase()} ${ponto.alturaCm}`;
+  ctx.fillText(texto, 128, 40);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function criarEletrica(fase, obra) {
+  const pe = fase.peDireitoCm;
+  const grupo = new THREE.Group();
+  grupo.name = 'eletrica';
+  const grupoPlanta = new THREE.Group();
+  grupoPlanta.name = 'eletrica-planta';
+
+  // ---------- materiais e geometrias reaproveitados ----------
+  const corrugado = texturaCorrugado();
+  const mat = {
+    tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, roughness: 0.55 }),
+    tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, roughness: 0.55 }),
+    tuboPrevia: new THREE.MeshStandardMaterial({ color: 0xcfe8ff, map: corrugado, roughness: 0.55, transparent: true, opacity: 0.7 }),
+    caixa: new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
+    caixaAlerta: new THREE.MeshStandardMaterial({ color: 0xe5484d, roughness: 0.6, emissive: 0x5a0d10 }),
+    fundoCaixa: new THREE.MeshStandardMaterial({ color: 0x6b5208, roughness: 0.9 }),
+    massa: new THREE.MeshStandardMaterial({ color: 0x8f8c85, roughness: 1 }),
+    selecao: new THREE.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.9, depthTest: false }),
+    fita: new THREE.MeshBasicMaterial({ map: texturaFita() }),
+    previa: new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.05, gapSize: 0.035, depthTest: false, transparent: true }),
+    // planta baixa
+    pLaje: new THREE.MeshBasicMaterial({ color: 0xe0701a }),
+    pParede: new THREE.MeshBasicMaterial({ color: 0xc99600 }),
+    pSimbolo: new THREE.MeshBasicMaterial({ color: 0x1b1d21 }),
+    pLuz: new THREE.MeshBasicMaterial({ color: 0xf2b705 }),
+    pAlerta: new THREE.MeshBasicMaterial({ color: 0xd9302c }),
+  };
+  const geo = {
+    plano: new THREE.PlaneGeometry(1, 1),
+    marca: new THREE.PlaneGeometry(0.4, 0.25).translate(0, 0.05, 0), // cruz no centro (0,0)
+    anel: new THREE.RingGeometry(0.085, 0.1, 32),
+    aro: { '4x2': new THREE.BoxGeometry(0.055, 0.105, 0.006), '4x4': new THREE.BoxGeometry(0.105, 0.105, 0.006), octogonal: new THREE.CylinderGeometry(0.054, 0.054, 0.006, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 8) },
+    fundo: { '4x2': new THREE.PlaneGeometry(0.043, 0.093), '4x4': new THREE.PlaneGeometry(0.093, 0.093), octogonal: new THREE.CircleGeometry(0.047, 8).rotateZ(Math.PI / 8) },
+    massa: { '4x2': new THREE.CircleGeometry(0.1, 10).scale(0.75, 1, 1), '4x4': new THREE.CircleGeometry(0.11, 10), octogonal: new THREE.CircleGeometry(0.11, 10) },
+    // planta: simbolos deitados (na planta o "para cima" da tela e -z)
+    pCirculo: new THREE.CircleGeometry(0.07, 20).rotateX(-Math.PI / 2),
+    pPequeno: new THREE.CircleGeometry(0.04, 16).rotateX(-Math.PI / 2),
+    pTriangulo: new THREE.CircleGeometry(0.065, 3).rotateX(-Math.PI / 2),
+    pQuadrado: new THREE.PlaneGeometry(0.11, 0.11).rotateX(-Math.PI / 2),
+    pTira: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  };
+
+  // ---------- alvos da mira ----------
+  const alvosObra = [];
+  obra.traverse((o) => {
+    if (!o.isMesh) return;
+    let p = o;
+    while (p && !['paredes', 'teto', 'box', 'quadro'].includes(p.name)) p = p.parent;
+    const nome = p?.name;
+    o.userData.alvo = nome === 'quadro' ? { tipo: 'quadro', id: QUADRO_ID } : nome ? { tipo: 'superficie' } : { tipo: 'outro' };
+    alvosObra.push(o);
+  });
+
+  // ---------- desenho a partir do estado ----------
+  const descartaveis = []; // geometrias e texturas criadas por desenho
+  let alvosEletrica = [];
+
+  function limpar() {
+    for (const g of [grupo, grupoPlanta]) {
+      for (const o of [...g.children]) if (!o.userData.fixo) g.remove(o);
+    }
+    for (const d of descartaveis.splice(0)) d.dispose();
+    alvosEletrica = [];
+  }
+
+  function malha(g, m, alvo) {
+    const o = new THREE.Mesh(g, m);
+    if (alvo) {
+      o.userData.alvo = alvo;
+      alvosEletrica.push(o);
+    }
+    return o;
+  }
+
+  // Posicao de desenho de um ponto do caminho: afastado da parede e/ou abaixo da laje.
+  function deslocar(p, o) {
+    const naLaje = p.y >= pe - 0.5;
+    const n = p.normal || { x: 0, y: 0, z: 0 };
+    const dx = n.y === -1 ? 0 : n.x * o;
+    const dz = n.y === -1 ? 0 : n.z * o;
+    return new THREE.Vector3((p.x + dx) * CM, (p.y - (naLaje ? o : 0)) * CM, (p.z + dz) * CM);
+  }
+
+  // Trechos seguidos na mesma superficie viram um tubo; curvas suaves nas mudancas de direcao.
+  // aparar: cm cortados no inicio/fim (o tubo entra na borda da caixa, nao vai ate o centro).
+  function tubos(caminho, diametroMm, materialParede, materialLaje, alvo, aparar = [0, 0]) {
+    const r = diametroMm / 20; // cm
+    const o = r * 0.6;
+    const pts = caminho.map((p) => deslocar(p, o));
+    const cortar = (i, j, cm) => {
+      const d = pts[j].clone().sub(pts[i]);
+      if (cm > 0 && d.length() > 0) pts[i].add(d.setLength(Math.min(cm * CM, d.length() / 2)));
+    };
+    if (pts.length > 1) {
+      cortar(0, 1, aparar[0]);
+      cortar(pts.length - 1, pts.length - 2, aparar[1]);
+    }
+    const corridas = [];
+    for (let i = 1; i < caminho.length; i++) {
+      const laje = caminho[i - 1].y >= pe - 0.5 && caminho[i].y >= pe - 0.5;
+      const ult = corridas[corridas.length - 1];
+      if (ult && ult.laje === laje) ult.pts.push(pts[i]);
+      else corridas.push({ laje, pts: [pts[i - 1].clone(), pts[i]] });
+    }
+    const lista = [];
+    corridas.forEach((c, k) => {
+      const p = c.pts.map((v) => v.clone());
+      // Emenda (luva) na troca parede/laje: os tubos se sobrepoem um raio.
+      const ext = r * CM;
+      if (k > 0) p[0].add(p[0].clone().sub(p[1]).setLength(ext));
+      if (k < corridas.length - 1) p[p.length - 1].add(p[p.length - 1].clone().sub(p[p.length - 2]).setLength(ext));
+      const curva = new THREE.CurvePath();
+      let atual = p[0];
+      for (let i = 1; i < p.length; i++) {
+        const b = p[i];
+        if (i < p.length - 1) {
+          const dIn = b.clone().sub(p[i - 1]);
+          const dOut = p[i + 1].clone().sub(b);
+          const R = Math.min(0.06, dIn.length() / 2, dOut.length() / 2);
+          const ini = b.clone().sub(dIn.setLength(R));
+          const fim = b.clone().add(dOut.setLength(R));
+          if (ini.distanceTo(atual) > 1e-5) curva.add(new THREE.LineCurve3(atual, ini));
+          curva.add(new THREE.QuadraticBezierCurve3(ini, b.clone(), fim));
+          atual = fim;
+        } else if (b.distanceTo(atual) > 1e-5) curva.add(new THREE.LineCurve3(atual, b));
+      }
+      if (!curva.curves.length) return;
+      const comp = curva.getLength();
+      const g = new THREE.TubeGeometry(curva, Math.max(6, Math.ceil(comp / 0.025)), r * CM, 8, false);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (comp / 0.009)); // um gomo a cada ~9 mm
+      descartaveis.push(g);
+      lista.push(malha(g, c.laje ? materialLaje : materialParede, alvo));
+    });
+    return lista;
+  }
+
+  function desenharPonto(p, selecionado) {
+    const n = p.normal;
+    const t = texturaMarca(p);
+    const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
+    descartaveis.push(t, m);
+    const marca = malha(geo.marca, m, { tipo: 'ponto', id: p.id });
+    marca.position.copy(v3(p.posicao, n, 0.25));
+    orientar(marca, n);
+    grupo.add(marca);
+    if (selecionado) {
+      const anel = new THREE.Mesh(geo.anel, mat.selecao);
+      anel.position.copy(v3(p.posicao, n, 0.9));
+      orientar(anel, n);
+      anel.renderOrder = 5;
+      grupo.add(anel);
+    }
+  }
+
+  function desenharCaixa(c, p, alerta) {
+    const n = p.normal;
+    const g = new THREE.Group();
+    g.position.copy(v3(p.posicao));
+    orientar(g, n);
+    const alvo = { tipo: 'caixa', id: c.id, pontoId: p.id };
+    const massa = malha(geo.massa[c.tipo], mat.massa, alvo);
+    massa.position.z = 0.0012;
+    const aro = malha(geo.aro[c.tipo], alerta ? mat.caixaAlerta : mat.caixa, alvo);
+    aro.position.z = 0.002;
+    const fundo = malha(geo.fundo[c.tipo], mat.fundoCaixa, alvo);
+    fundo.position.z = 0.0052;
+    g.add(massa, aro, fundo);
+    grupo.add(g);
+  }
+
+  // ---------- planta baixa ----------
+  function tiraPlanta(a, b, material, larguraCm = 3.5) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1) return;
+    const m = new THREE.Mesh(geo.pTira, material);
+    m.scale.set((len + larguraCm) * CM, 1, larguraCm * CM);
+    m.rotation.y = -Math.atan2(dz, dx);
+    m.position.set(((a.x + b.x) / 2) * CM, 0, ((a.z + b.z) / 2) * CM);
+    grupoPlanta.add(m);
+  }
+  const naPlanta = (p, afasta = 7) => {
+    const n = p.normal || { x: 0, y: 0, z: 0 };
+    const ehParede = n.y !== -1 && p.y < pe - 0.5;
+    return { x: p.x + (ehParede ? n.x * afasta : 0), z: p.z + (ehParede ? n.z * afasta : 0) };
+  };
+  function simboloPlanta(p, alerta) {
+    const g = { luz: geo.pCirculo, tomada: geo.pTriangulo, interruptor: geo.pPequeno, chuveiro: geo.pQuadrado }[p.tipo];
+    const m = new THREE.Mesh(g, alerta ? mat.pAlerta : p.tipo === 'luz' ? mat.pLuz : mat.pSimbolo);
+    const q = naPlanta(p.posicao ? { ...p.posicao, normal: p.normal } : p, 10);
+    m.position.set(q.x * CM, 0.01, q.z * CM);
+    if (p.tipo === 'tomada') m.rotation.y = Math.atan2(p.normal.x, p.normal.z) + Math.PI / 2;
+    grupoPlanta.add(m);
+    if (p.tipo === 'luz') {
+      const borda = new THREE.Mesh(geo.pPequeno, mat.pSimbolo);
+      borda.position.set(q.x * CM, 0.02, q.z * CM);
+      borda.scale.setScalar(0.5);
+      grupoPlanta.add(borda);
+    }
+  }
+
+  /**
+   * Redesenha tudo. opcoes: { selecionadoId, destacados: Set de ids (caixas/pontos), tracado: { caminho, diametroMm } }.
+   * Devolve os rotulos da planta: [{ texto, x, z, classe }] em cm.
+   */
+  function desenhar(estado, { selecionadoId = null, destacados = new Set(), tracado = null } = {}) {
+    limpar();
+    const inst = estado.instalacao;
+    const rotulos = [];
+    const caixaDe = new Map((inst.caixas || []).map((c) => [c.pontoId, c]));
+    for (const p of inst.pontos) {
+      desenharPonto(p, p.id === selecionadoId);
+      const c = caixaDe.get(p.id);
+      const alerta = destacados.has(p.id) || (c && destacados.has(c.id));
+      if (c) desenharCaixa(c, p, alerta);
+      simboloPlanta(p, alerta);
+      // Rotulo de ponto de parede: do lado de fora quando a parede da para a direita ou para baixo
+      // da planta (as cotas ficam em cima e a esquerda); senao, dentro do comodo.
+      const n = p.normal;
+      const fora = n.x === -1 || n.z === -1;
+      const esp = fase.geometria.espessuraParedeCm ?? 15;
+      const q = naPlanta({ ...p.posicao, normal: n }, fora ? -(esp + (n.x ? 48 : 16)) : 22);
+      const texto = `${p.tipo === 'luz' ? 'Luz' : `${NOME_PONTO[p.tipo]} ${p.alturaCm}`}${c ? ` · ${c.tipo}` : ''}`;
+      rotulos.push({ texto, x: q.x, z: q.z + (p.normal.x ? 12 : 0) + (p.tipo === 'luz' ? -17 : 0), classe: `marca${alerta ? ' alerta' : ''}` });
+    }
+    for (const e of inst.eletrodutos) {
+      const aparar = [e.de === QUADRO_ID ? 0 : 5, e.ate === QUADRO_ID ? 0 : 5];
+      for (const t of tubos(e.caminho, e.diametroMm, mat.tuboParede, mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar)) grupo.add(t);
+      for (let i = 1; i < e.caminho.length; i++) {
+        const a = e.caminho[i - 1];
+        const b = e.caminho[i];
+        const laje = a.y >= pe - 0.5 && b.y >= pe - 0.5;
+        tiraPlanta(naPlanta(a), naPlanta(b), laje ? mat.pLaje : mat.pParede);
+      }
+      // Rotulo no meio do trecho mais comprido.
+      let melhor = null;
+      for (let i = 1; i < e.caminho.length; i++) {
+        const a = naPlanta(e.caminho[i - 1]);
+        const b = naPlanta(e.caminho[i]);
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (!melhor || len > melhor.len) melhor = { len, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, emZ: Math.abs(b.z - a.z) > Math.abs(b.x - a.x) };
+      }
+      if (melhor?.len > 20) rotulos.push({ texto: e.id, x: melhor.x, z: melhor.z, classe: 'eletroduto' });
+    }
+    if (tracado && tracado.caminho.length > 1) {
+      for (const t of tubos(tracado.caminho, tracado.diametroMm, mat.tuboPrevia, mat.tuboPrevia, null, [tracado.de === QUADRO_ID ? 0 : 5, 0])) grupo.add(t);
+    }
+    return rotulos;
+  }
+
+  // ---------- previa do proximo trecho e fita metrica ----------
+  const previa = new THREE.Line(new THREE.BufferGeometry(), mat.previa);
+  previa.userData.fixo = true;
+  previa.renderOrder = 6;
+  previa.frustumCulled = false;
+  previa.visible = false;
+  grupo.add(previa);
+  const posPrevia = new Float32Array(3 * 16);
+  previa.geometry.setAttribute('position', new THREE.BufferAttribute(posPrevia, 3));
+
+  function definirPrevia(pontos) {
+    if (!pontos || pontos.length < 2) {
+      previa.visible = false;
+      return;
+    }
+    const n = Math.min(pontos.length, 16);
+    for (let i = 0; i < n; i++) {
+      const v = deslocar(pontos[i], 1.2);
+      posPrevia.set([v.x, v.y, v.z], i * 3);
+    }
+    previa.geometry.setDrawRange(0, n);
+    previa.geometry.attributes.position.needsUpdate = true;
+    previa.computeLineDistances();
+    previa.visible = true;
+  }
+
+  const fita = new THREE.Mesh(geo.plano, mat.fita);
+  fita.userData.fixo = true;
+  fita.visible = false;
+  grupo.add(fita);
+  /** Fita do piso ate a mira, encostada na parede. */
+  function definirFita(pos, normal) {
+    if (!pos || !normal || normal.y === -1 || pos.y <= 1) {
+      fita.visible = false;
+      return;
+    }
+    const h = pos.y;
+    fita.scale.set(0.018, h * CM, 1);
+    fita.position.set((pos.x + normal.x * 0.4) * CM, (h / 2) * CM, (pos.z + normal.z * 0.4) * CM);
+    // Desloca a fita 4 cm para o lado, para nao cobrir a marca.
+    const lado = { x: normal.z, z: -normal.x };
+    fita.position.x += lado.x * 0.04;
+    fita.position.z += lado.z * 0.04;
+    orientar(fita, normal);
+    mat.fita.map.repeat.set(1, h / 100);
+    fita.visible = true;
+  }
+
+  // ---------- mira ----------
+  const ray = new THREE.Raycaster();
+  ray.far = ALCANCE_M;
+  const centro = new THREE.Vector2(0, 0);
+  const nrm = new THREE.Vector3();
+  /** O que esta no centro da tela: { tipo, id?, pontoId?, pos: {x,y,z} cm, normal } ou null (longe demais). */
+  function mirar(camera) {
+    ray.setFromCamera(centro, camera);
+    const hits = ray.intersectObjects([...alvosEletrica, ...alvosObra], false);
+    const h = hits.find((x) => x.object.visible && x.object.parent?.visible !== false);
+    if (!h) return null;
+    nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    const normal = { x: Math.round(nrm.x), y: Math.round(nrm.y), z: Math.round(nrm.z) };
+    return { ...h.object.userData.alvo, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance };
+  }
+
+  return { grupo, grupoPlanta, desenhar, mirar, definirPrevia, definirFita };
+}

@@ -4,6 +4,7 @@ import { construirObra, CM } from './construir.js';
 import { criarControles, ALTURA_OLHOS_CM } from './controles.js';
 import { criarVistaPlanta } from './vistaPlanta.js';
 import { obstaculosDaFase, posicaoInicial } from './planta.js';
+import { criarEletrica } from './eletrica.js';
 
 export function criarCena({ container, camadaRotulos, fase }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -33,6 +34,12 @@ export function criarCena({ container, camadaRotulos, fase }) {
   const planta = criarVistaPlanta(fase, camadaRotulos);
   cena.add(planta.extras);
 
+  // Pontos, caixas e eletrodutos do jogador (3D) e o mesmo tracado projetado na planta.
+  const eletrica = criarEletrica(fase, obra);
+  cena.add(eletrica.grupo);
+  eletrica.grupoPlanta.position.y = planta.Y_PLANTA - 0.02;
+  planta.extras.add(eletrica.grupoPlanta);
+
   let vista = 'primeira-pessoa';
   let largura = 1;
   let altura = 1;
@@ -54,13 +61,14 @@ export function criarCena({ container, camadaRotulos, fase }) {
     teto.visible = !emPlanta;
     cena.background.set(emPlanta ? 0xe9e7e1 : 0x1b1d21); // planta 'no papel'
     planta.extras.visible = emPlanta;
+    eletrica.grupo.visible = !emPlanta;
     camadaRotulos.hidden = !emPlanta;
     controles.ativo = !emPlanta;
     if (emPlanta) controles.soltar();
   }
 
   const relogio = new THREE.Timer();
-  let aoQuadro = null;
+  const aoQuadro = [];
   function quadro() {
     relogio.update();
     const dt = relogio.getDelta();
@@ -71,7 +79,7 @@ export function criarCena({ container, camadaRotulos, fase }) {
     } else {
       renderer.render(cena, camFP);
     }
-    aoQuadro?.(dt);
+    for (const fn of aoQuadro) fn(dt);
   }
   renderer.setAnimationLoop(quadro);
 
@@ -82,8 +90,16 @@ export function criarCena({ container, camadaRotulos, fase }) {
     get vista() {
       return vista;
     },
-    /** Chamado a cada quadro com o dt (usado pelo contador de FPS). */
-    aoQuadro: (fn) => (aoQuadro = fn),
+    /** Registra uma funcao chamada a cada quadro com o dt (FPS, mira, progresso). */
+    aoQuadro: (fn) => aoQuadro.push(fn),
+    /** O que esta sob a mira (centro da tela), em cm. */
+    mirar: () => (vista === 'primeira-pessoa' ? eletrica.mirar(camFP) : null),
+    /** Redesenha pontos, caixas e eletrodutos a partir do estado (e os rotulos da planta). */
+    desenharEletrica(estado, opcoes) {
+      planta.definirRotulos(eletrica.desenhar(estado, opcoes));
+    },
+    definirPrevia: (pontos) => eletrica.definirPrevia(pontos),
+    definirFita: (pos, normal) => eletrica.definirFita(pos, normal),
     /** Debug: posiciona o jogador (cm) e o olhar (graus). */
     posicionar: (x, z, yawGraus, pitchGraus) => controles.posicionar(x, z, yawGraus, pitchGraus),
     infoDebug: () => ({

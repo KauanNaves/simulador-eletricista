@@ -120,16 +120,33 @@ export function criarVistaPlanta(fase, camadaRotulos) {
     camera.updateProjectionMatrix();
   }
 
+  // Rotulos que mudam com o estado (pontos, caixas, eletrodutos). Reaproveita os elementos.
+  let dinamicos = [];
+  function definirRotulos(lista) {
+    while (dinamicos.length > lista.length) dinamicos.pop().el.remove();
+    lista.forEach((r, i) => {
+      if (!dinamicos[i]) {
+        const el = document.createElement('div');
+        camadaRotulos.appendChild(el);
+        dinamicos[i] = { el, v: new THREE.Vector3() };
+      }
+      const d = dinamicos[i];
+      d.el.className = `rotulo-planta ${r.classe}`;
+      d.el.textContent = r.texto;
+      d.v.set(r.x * CM, Y_PLANTA, r.z * CM);
+    });
+  }
+
   const tmp = new THREE.Vector3();
   function atualizar(posJogador, yaw, largura, altura) {
     jogador.position.x = posJogador.x;
     jogador.position.z = posJogador.z;
     jogador.rotation.y = yaw;
-    for (const it of itens) {
+    for (const it of [...itens, ...dinamicos]) {
       tmp.copy(it.v).project(camera);
       it.el.style.transform = `translate(-50%, -50%) translate(${((tmp.x + 1) / 2) * largura}px, ${((1 - tmp.y) / 2) * altura}px)`;
     }
   }
 
-  return { camera, extras, ajustar, atualizar };
+  return { camera, extras, ajustar, atualizar, definirRotulos, Y_PLANTA };
 }
