@@ -1,15 +1,26 @@
 # Simulador de Eletricista
 
 Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
-Esta branch (`fase-r`) contém só o **motor elétrico**: sem 3D, sem three.js, sem DOM.
+
+- **Fase R** (`fase-r`): motor elétrico em JS puro (sem three.js, sem DOM).
+- **Fase A** (`fase-a`): ambiente 3D do banheiro em primeira pessoa, planta baixa, pedido do cliente e estado do jogo. Ainda sem mecânica de instalação.
 
 ## Como rodar
 
 ```bash
 npm install
 npm test        # roda os testes (Vitest)
-npm run dev     # página provisória que mostra o resultado do motor na instalação de referência
+npm run dev     # jogo em modo dev (contador de FPS e window.sim no console)
+npx vite build  # build de produção em dist/
+npx vite preview  # serve o build; acrescente ?dev=1 na URL para o modo dev
 ```
+
+## Controles
+
+Clique no canvas para travar o mouse (Esc solta). WASD/setas andam, Shift corre, M alterna obra ↔ planta baixa, P abre o pedido do cliente.
+
+Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug:
+`sim.posicionar(xCm, zCm, yawGraus, pitchGraus)`, `sim.vista('planta' | 'primeira-pessoa')`, `sim.fecharPedido()`, `sim.info()` (posição, chamadas de desenho, triângulos), `sim.jogo` (estado).
 
 ## Estrutura
 
@@ -19,14 +30,19 @@ npm run dev     # página provisória que mostra o resultado do motor na instala
 | `motor/calculos.js` | Cálculos puros: corrente, queda de tensão, ocupação de eletroduto, distância ao box. |
 | `motor/verificacoes.js` | Uma função por regra; cada uma devolve uma lista de falhas. |
 | `motor/index.js` | `testarInstalacao(instalacao, fase, regras)`. |
-| `fases/banheiro.json` | Fase MVP: banheiro 2,0 × 2,5 m, área molhada, box no canto, pedido do cliente. |
+| `fases/banheiro.json` | Fase MVP: banheiro 2,0 × 2,5 m (pé-direito 2,70 m), área molhada, box no canto, pedido do cliente e `geometria` (paredes, porta, corredor, bancada, vaso, quadro). |
 | `testes/fixtures/banheiro-referencia.json` | Instalação correta do banheiro (sai aprovada). |
-| `testes/` | Testes Vitest. |
+| `testes/` | Testes Vitest (motor, estado do jogo, geometria e colisão). |
+| `src/jogo/estado.js` | Estado central: etapa atual (7 etapas), vista e `instalacao` no formato do motor. Sem three.js e sem DOM. |
+| `src/cena/` | three.js: `planta.js` e `colisao.js` (puros, em cm), `construir.js` (obra), `texturas.js` (canvas), `materiais.js`, `controles.js` (PointerLockControls + WASD), `vistaPlanta.js` (câmera ortográfica, cotas), `index.js` (renderer e laço). |
+| `src/ui/` | HUD em HTML/CSS, tela inicial e contador de FPS. Não conhece three.js. |
+| `src/main.js` | Liga estado, cena e HUD. |
 | `VALIDACAO.md` | Valores que ainda precisam ser validados pelo Kauan. |
 
 ## Modelo de dados
 
 Coordenadas em cm. Piso no plano **x/z**, **y para cima** (mesma convenção do three.js).
+Na cena 3D, **1 unidade = 1 m**: `src/cena/construir.js` converte com `CM = 0,01`. Colisão e planta trabalham em cm.
 
 ```js
 Instalacao = {
@@ -42,7 +58,11 @@ Fase = {
   id, nome, tensaoV, sistema, peDireitoCm,
   comodos: [{ id, nome, larguraCm, profundidadeCm, areaMolhada }],
   box: { comodo, x, z, larguraCm, profundidadeCm },   // retângulo no piso (pode ser lista)
-  pedido: [{ id, tipo, comodo?, potenciaVA?, quantidade?, perto?: { x, z, raioCm }, descricao }]
+  pedido: [{ id, tipo, comodo?, potenciaVA?, quantidade?, perto?: { x, z, raioCm }, descricao }],
+  // So a cena usa (o motor ignora):
+  porta: { comodo, paredeId, xInicio, xFim, alturaCm },
+  geometria: { espessuraParedeCm, areas: [{ comodo, x, z, larguraCm, profundidadeCm }],
+               paredes: [{ id, x1, z1, x2, z2 }], soleiraBox, bancada, vaso, quadro }
 }
 ```
 
