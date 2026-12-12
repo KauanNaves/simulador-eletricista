@@ -280,4 +280,30 @@ describe('salvamento', () => {
     s.setItem(CHAVE_SAVE, '{quebrado');
     expect(carregar(s, fase.id)).toBeNull();
   });
+
+  it('save com formato estragado vira null (nao quebra o Continuar) e tempo invalido vira 0', () => {
+    const s = memoria();
+    const c = completo();
+    const gravar = (estado, extra = {}) => s.setItem(CHAVE_SAVE, JSON.stringify({ versao: 1, faseId: fase.id, tempoS: 5, estado, ...extra }));
+    const ruins = [
+      { ...c, etapa: 99 }, { ...c, etapa: -1 }, { ...c, etapa: 2.5 }, { ...c, etapa: '3' },
+      { ...c, instalacao: { pontos: [] } }, { ...c, instalacao: { ...c.instalacao, circuitos: {} } },
+      { ...c, instalacao: { ...c.instalacao, pontos: [null] } }, { ...c, instalacao: { ...c.instalacao, caixas: 'x' } },
+    ];
+    for (const e of ruins) {
+      gravar(e);
+      expect(carregar(s, fase.id)).toBeNull();
+    }
+    for (const txt of ['null', '42', '[]', '"texto"']) {
+      s.setItem(CHAVE_SAVE, txt);
+      expect(carregar(s, fase.id)).toBeNull();
+    }
+    gravar(c, { tempoS: -50 });
+    expect(carregar(s, fase.id).tempoS).toBe(0);
+    gravar(c, { tempoS: 'abc' });
+    expect(carregar(s, fase.id).tempoS).toBe(0);
+    const { caixas, ...semCaixas } = c.instalacao;
+    gravar({ ...c, instalacao: semCaixas });
+    expect(carregar(s, fase.id).estado.instalacao.caixas).toEqual([]);
+  });
 });

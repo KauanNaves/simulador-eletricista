@@ -164,12 +164,21 @@ criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
   iniciado = true;
   raizHud.hidden = false;
   if (continuar && save) {
-    tempoS = save.tempoS;
-    jogo.aplicar(() => save.estado);
-    sincronizar(jogo.estado);
-    if (save.finalizado && etapaAtual(jogo.estado).id === 'testar') finalizar();
-    else if (!interacao.painelDaEtapa(true) && jogo.estado.etapa === 0) hud.abrirPedido(true);
-    return;
+    try {
+      tempoS = save.tempoS;
+      jogo.aplicar(() => save.estado);
+      sincronizar(jogo.estado);
+      if (save.finalizado && etapaAtual(jogo.estado).id === 'testar') finalizar();
+      else if (!interacao.painelDaEtapa(true) && jogo.estado.etapa === 0) hud.abrirPedido(true);
+      return;
+    } catch (erro) {
+      // Save que passou na checagem mas nao abre: comeca obra nova em vez de travar.
+      console.warn('Save da obra ignorado:', erro);
+      tempoS = 0;
+      finalizado = false;
+      interacao.fecharPaineis();
+      jogo.aplicar(() => criarEstado(fase));
+    }
   }
   apagar(storage);
   hud.abrirPedido(true); // etapa 1: o pedido do cliente
