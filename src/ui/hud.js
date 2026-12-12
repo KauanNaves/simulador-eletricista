@@ -15,9 +15,12 @@ const h = (tag, attrs = {}, ...filhos) => {
 
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
-/** Chuveiro e resistivo: mostra em W. Os demais em VA. Interruptor nao tem potencia. */
+/**
+ * Chuveiro e resistivo: mostra em W. So o equipamento (chuveiro) tem potencia no pedido: a previsao
+ * da tomada e da luz e decisao do jogador na etapa 5 (o motor cobra os minimos).
+ */
 export function textoPotencia(item) {
-  if (!item.potenciaVA) return '—';
+  if (!item.potenciaVA || item.tipo !== 'chuveiro') return '—';
   const n = item.potenciaVA.toLocaleString('pt-BR');
   return item.tipo === 'chuveiro' ? `${n} W` : `${n} VA`;
 }
@@ -27,7 +30,7 @@ function listaPedido(fase) {
     fase.pedido.map((item) =>
       h('li', {},
         h('span', {}, maiuscula(item.descricao.replace(/ de \d+ W$/, ''))),
-        h('span', { class: `pot${item.potenciaVA ? '' : ' vazia'}` }, textoPotencia(item)),
+        h('span', { class: `pot${textoPotencia(item) === '—' ? ' vazia' : ''}` }, textoPotencia(item)),
       ),
     ),
   );
@@ -36,8 +39,9 @@ function listaPedido(fase) {
 export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {} }) {
   const etapaRotulo = h('div', { class: 'rotulo' });
   const etapaNome = h('div', { class: 'nome' });
+  const tempo = h('span', { class: 'tempo', title: 'Tempo de obra' });
   const trilha = h('div', { class: 'trilha', 'aria-hidden': 'true' }, ETAPAS.map(() => h('span')));
-  const caixaEtapa = h('div', { class: 'hud-etapa', role: 'status' }, etapaRotulo, etapaNome, trilha);
+  const caixaEtapa = h('div', { class: 'hud-etapa', role: 'status' }, tempo, etapaRotulo, etapaNome, trilha);
 
   const pedido = h('aside', { class: 'hud-pedido', 'aria-label': 'Pedido do cliente' },
     h('h2', {}, h('span', {}, 'Pedido do cliente'), h('span', {}, h('kbd', {}, 'P'))),
@@ -103,6 +107,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
 
   let travado = false;
   let pedidoAberto = false;
+  let painel = false; // prancheta, bancada ou resultado aberto (tela cheia)
   let ultimo = null;
 
   function render(estado = ultimo) {
@@ -114,23 +119,24 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
       s.className = i < estado.etapa ? 'feita' : i === estado.etapa ? 'atual' : '';
     });
     const emPlanta = estado.vista === 'planta';
-    faixa.hidden = estado.etapa === 0 || emPlanta;
+    faixa.hidden = estado.etapa === 0 || emPlanta || painel;
+    pedido.hidden = painel;
     painelAcoes.firstChild.hidden = estado.etapa <= 1;
     botaoComecar.hidden = estado.etapa !== 0;
     botaoOlhar.textContent = estado.etapa === 0 ? 'Olhar a obra primeiro' : 'Fechar';
     modalPedido.hidden = !pedidoAberto;
     legendaPlanta.hidden = !emPlanta;
-    aviso.hidden = travado || pedidoAberto || emPlanta;
-    mira.hidden = !travado || emPlanta;
-    controles.hidden = emPlanta;
-    ferramentas.hidden = emPlanta || !ferramentas.childElementCount;
+    aviso.hidden = travado || pedidoAberto || emPlanta || painel;
+    mira.hidden = !travado || emPlanta || painel;
+    controles.hidden = emPlanta || painel;
+    ferramentas.hidden = emPlanta || painel || !ferramentas.childElementCount;
     if (emPlanta || !travado) fita.hidden = progresso.hidden = true;
   }
 
   // Chamado a cada quadro pela interacao; so mexe no DOM quando algo muda.
   let ultimoObra = '';
   function renderObra(vm) {
-    const chave = JSON.stringify(vm) + travado + (ultimo?.vista ?? '');
+    const chave = JSON.stringify(vm) + travado + painel + (ultimo?.vista ?? '');
     if (chave === ultimoObra) return;
     ultimoObra = chave;
     const emPlanta = ultimo?.vista === 'planta';
@@ -144,7 +150,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     painelPendencias.replaceChildren(...vm.pendencias.map((t) => h('li', {}, t)));
     painelPendencias.hidden = !vm.pendencias.length;
     ferramentas.replaceChildren(...vm.ferramentas.map((f) => h('span', { class: `ferramenta${f.ativa ? ' ativa' : ''}` }, h('kbd', {}, f.tecla), f.nome)));
-    ferramentas.hidden = emPlanta || !vm.ferramentas.length;
+    ferramentas.hidden = emPlanta || painel || !vm.ferramentas.length;
     const mostrarMira = travado && !emPlanta;
     fita.hidden = !mostrarMira || !vm.fita;
     if (vm.fita) {
@@ -157,7 +163,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     mira.className = `hud-mira ${vm.mira}`;
     listaEletrodutos.replaceChildren(...(vm.eletrodutos || []).map((t) => h('li', {}, t)));
     listaEletrodutos.hidden = !vm.eletrodutos?.length;
-    mensagem.hidden = !vm.mensagem || emPlanta;
+    mensagem.hidden = !vm.mensagem || emPlanta || painel;
     mensagem.textContent = vm.mensagem ?? '';
   }
 
@@ -176,6 +182,19 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     definirTravado(v) {
       travado = v;
       render();
+    },
+    /** Painel de tela cheia aberto: some com faixa, mira, ferramentas e dicas. */
+    definirPainel(v) {
+      painel = v;
+      ultimoObra = '';
+      render();
+    },
+    get painelAberto() {
+      return painel;
+    },
+    definirTempo(s) {
+      const t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+      if (tempo.textContent !== t) tempo.textContent = t;
     },
   };
 }

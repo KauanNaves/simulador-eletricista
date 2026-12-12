@@ -70,3 +70,20 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 21. **Rota do eletroduto**: na parede só trechos horizontais e verticais; saindo de caixa/QD sobe ou desce primeiro; entre pontos de passagem anda primeiro na horizontal. Da parede para outra parede ele passa sempre pela laje (não contorna o canto na horizontal).
 22. **Comprimento do circuito** = caminho pelos eletrodutos (Dijkstra no grafo) do topo do QD até o centro da caixa do ponto **mais distante** do circuito, **sem sobra**. É o `comprimentoM` que o motor usa na queda de tensão. As sobras de fio (20 cm por caixa, 50 cm no quadro) entram **só** no cálculo de material/custo. **Decidido pelo Kauan.**
 23. **Cores**: corrugado amarelo na parede, laranja (reforçado) na laje.
+
+## Fase D (etapas 5 a 7, pontuação) — a validar pelo Kauan
+24. **Preços** (`precos` em regras.json): valores aproximados de varejo em R$ (2026). **A validar.**
+    | Item | Preço |
+    |---|---|
+    | Eletroduto corrugado Ø 20 / 25 / 32 mm | R$ 2,00 / 2,60 / 3,80 por metro |
+    | Cabo flexível 1,5 / 2,5 / 4 / 6 / 10 mm² | R$ 1,60 / 2,40 / 3,90 / 5,80 / 9,60 por metro |
+    | Caixa 4x2 / 4x4 / octogonal | R$ 2,50 / 4,50 / 6,00 |
+    | Disjuntor 10–16 / 20 / 25 / 32 / 40 / 50 A | R$ 16 / 17 / 18 / 19 / 26 / 29 |
+    | DR 30 mA | R$ 140 |
+25. **DR contado por circuito**: cada circuito com `temDR` conta um DR no custo (o motor também trata o DR por circuito). Numa obra real um DR bipolar costuma proteger vários circuitos; isso deixa a referência mais cara (3 DR = R$ 420 de R$ 701,85). A validar.
+26. **Metros de fio** = soma dos eletrodutos do trajeto do circuito (união dos caminhos do quadro até cada ponto) × número de condutores + 20 cm por caixa por onde o circuito passa + 50 cm no quadro, por condutor (`sobrasFioM`). Simplificação: todos os condutores percorrem o trajeto inteiro (o retorno, na prática, só vai do interruptor à luz).
+27. **Pontuação** (`pontuacao` em regras.json): segurança começa em 100 e perde **por falha** (choque −40, aquecimento −30, desarme −15, fora da norma −10, incompleto −10) e por aviso (−3), mínimo 0. Custo: até 110% da referência = 100, cai em linha reta até 0 em 200%. Tempo: 100 até 15 min, 0 em 60 min. Final = 60% segurança + 25% custo + 15% tempo. Reprovada se o motor reprovar, mesmo com nota. A validar.
+28. **Cronômetro**: conta da etapa 2 até abrir o resultado (para na tela final); "Corrigir" volta a contar. Não conta o tempo com o jogo fechado (é salvo junto da obra).
+29. **Desarme no teste**: o disjuntor de um circuito com falha `desarme` cai quando é ligado com o geral ligado (ou quando o geral é ligado com ele ligado). Aquecimento, choque e alertas só aparecem com o circuito energizado.
+30. **Interruptor comanda a luz** (`comandaId` no interruptor). Com uma luz só, a prancheta já sugere essa luz (o jogador pode trocar). Interruptor e luz em circuitos diferentes é pendência da etapa 5.
+31. **Pedido do cliente**: só o chuveiro mostra potência (é equipamento); a previsão da tomada e da luz fica para o jogador (o motor cobra 600 VA e 100 VA).

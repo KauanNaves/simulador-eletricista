@@ -93,6 +93,7 @@ export function criarEletrica(fase, obra) {
   const mat = {
     tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, roughness: 0.55 }),
     tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, roughness: 0.55 }),
+    tuboQuente: new THREE.MeshStandardMaterial({ color: 0xff5a1f, map: corrugado, roughness: 0.5, emissive: 0xff3a00, emissiveIntensity: 0.6 }),
     tuboPrevia: new THREE.MeshStandardMaterial({ color: 0xcfe8ff, map: corrugado, roughness: 0.55, transparent: true, opacity: 0.7 }),
     caixa: new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
     caixaAlerta: new THREE.MeshStandardMaterial({ color: 0xe5484d, roughness: 0.6, emissive: 0x5a0d10 }),
@@ -339,7 +340,7 @@ export function criarEletrica(fase, obra) {
    * Redesenha tudo. opcoes: { selecionadoId, destacados: Set de ids (caixas/pontos), tracado: { caminho, diametroMm } }.
    * Devolve os rotulos da planta: [{ texto, x, z, classe }] em cm.
    */
-  function desenhar(estado, { selecionadoId = null, destacados = new Set(), tracado = null } = {}) {
+  function desenhar(estado, { selecionadoId = null, destacados = new Set(), tracado = null, aquecidos = new Set() } = {}) {
     limpar();
     const inst = estado.instalacao;
     const rotulos = [];
@@ -363,7 +364,8 @@ export function criarEletrica(fase, obra) {
     inst.eletrodutos.forEach((e) => {
       const aparar = [e.de === QUADRO_ID ? 0 : 5, e.ate === QUADRO_ID ? 0 : 5];
       const camada = camadas.get(e.id) * PASSO_CAMADA_CM;
-      for (const t of tubos(e.caminho, e.diametroMm, mat.tuboParede, mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada)) grupo.add(t);
+      const quente = aquecidos.has(e.id);
+      for (const t of tubos(e.caminho, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada)) grupo.add(t);
       for (let i = 1; i < e.caminho.length; i++) {
         const a = e.caminho[i - 1];
         const b = e.caminho[i];
@@ -447,9 +449,9 @@ export function criarEletrica(fase, obra) {
   const centro = new THREE.Vector2(0, 0);
   const nrm = new THREE.Vector3();
   /** O que esta no centro da tela: { tipo, id?, pontoId?, pos: {x,y,z} cm, normal } ou null (longe demais). */
-  function mirar(camera) {
+  function mirar(camera, extras = []) {
     ray.setFromCamera(centro, camera);
-    const hits = ray.intersectObjects([...alvosEletrica, ...alvosObra], false);
+    const hits = ray.intersectObjects([...extras, ...alvosEletrica, ...alvosObra], false);
     const h = hits.find((x) => x.object.visible && x.object.parent?.visible !== false);
     if (!h) return null;
     nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
@@ -457,5 +459,14 @@ export function criarEletrica(fase, obra) {
     return { ...h.object.userData.alvo, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance };
   }
 
-  return { grupo, grupoPlanta, desenhar, mirar, definirPrevia, definirFita };
+  // Eletroduto aquecendo: vermelho-alaranjado pulsando.
+  let t = 0;
+  function animar(dt) {
+    t += dt;
+    const k = 0.5 + 0.5 * Math.sin(t * 5.5);
+    mat.tuboQuente.emissiveIntensity = 0.25 + 1.1 * k;
+    mat.tuboQuente.color.setRGB(1, 0.3 + 0.18 * k, 0.1);
+  }
+
+  return { grupo, grupoPlanta, desenhar, mirar, definirPrevia, definirFita, animar };
 }

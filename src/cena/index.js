@@ -5,6 +5,7 @@ import { criarControles, ALTURA_OLHOS_CM } from './controles.js';
 import { criarVistaPlanta } from './vistaPlanta.js';
 import { obstaculosDaFase, posicaoInicial } from './planta.js';
 import { criarEletrica } from './eletrica.js';
+import { criarTeste3d } from './teste3d.js';
 
 export function criarCena({ container, camadaRotulos, fase }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -38,6 +39,9 @@ export function criarCena({ container, camadaRotulos, fase }) {
   const eletrica = criarEletrica(fase, obra);
   cena.add(eletrica.grupo);
   eletrica.grupoPlanta.position.y = planta.Y_PLANTA - 0.02;
+  // Etapas 6 e 7: disjuntores, pontas de fio, espelhos, lampada e efeitos do teste.
+  const teste3d = criarTeste3d(fase);
+  cena.add(teste3d.grupo);
   planta.extras.add(eletrica.grupoPlanta);
 
   let vista = 'primeira-pessoa';
@@ -62,6 +66,7 @@ export function criarCena({ container, camadaRotulos, fase }) {
     cena.background.set(emPlanta ? 0xe9e7e1 : 0x1b1d21); // planta 'no papel'
     planta.extras.visible = emPlanta;
     eletrica.grupo.visible = !emPlanta;
+    teste3d.grupo.visible = !emPlanta;
     camadaRotulos.hidden = !emPlanta;
     controles.ativo = !emPlanta;
     if (emPlanta) controles.soltar();
@@ -73,6 +78,8 @@ export function criarCena({ container, camadaRotulos, fase }) {
     relogio.update();
     const dt = relogio.getDelta();
     controles.atualizar(dt);
+    eletrica.animar(dt);
+    teste3d.animar(dt);
     if (vista === 'planta') {
       planta.atualizar(camFP.position, controles.yaw(), largura, altura);
       renderer.render(cena, planta.camera);
@@ -93,11 +100,13 @@ export function criarCena({ container, camadaRotulos, fase }) {
     /** Registra uma funcao chamada a cada quadro com o dt (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
     /** O que esta sob a mira (centro da tela), em cm. */
-    mirar: () => (vista === 'primeira-pessoa' ? eletrica.mirar(camFP) : null),
+    mirar: () => (vista === 'primeira-pessoa' ? eletrica.mirar(camFP, teste3d.alvos) : null),
     /** Redesenha pontos, caixas e eletrodutos a partir do estado (e os rotulos da planta). */
     desenharEletrica(estado, opcoes) {
       planta.definirRotulos(eletrica.desenhar(estado, opcoes));
     },
+    /** Etapas 6 e 7: { estado, etapaId, efeitos, circuitoSelecionado }. */
+    desenharTeste: (opcoes) => teste3d.desenhar(opcoes),
     definirPrevia: (pontos) => eletrica.definirPrevia(pontos),
     definirFita: (pos, normal) => eletrica.definirFita(pos, normal),
     /** Debug: posiciona o jogador (cm) e o olhar (graus). */

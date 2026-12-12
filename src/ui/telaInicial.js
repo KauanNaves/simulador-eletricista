@@ -1,6 +1,8 @@
-// Tela inicial: titulo, botao "Iniciar obra" e resumo dos controles.
+// Tela inicial: titulo, "Iniciar obra" (e "Continuar obra" se houver save) e resumo dos controles.
+import { ETAPAS } from '../jogo/estado.js';
 
-export function criarTelaInicial(raiz, fase, aoIniciar) {
+/** aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. */
+export function criarTelaInicial(raiz, fase, aoIniciar, save = null) {
   const banho = fase.comodos.find((c) => c.id === 'banheiro') ?? fase.comodos[0];
   const m = (cm) => (cm / 100).toLocaleString('pt-BR', { minimumFractionDigits: 1 });
   raiz.innerHTML = `
@@ -9,7 +11,11 @@ export function criarTelaInicial(raiz, fase, aoIniciar) {
       <h1>Simulador de Eletricista</h1>
       <p class="sub">Banheiro de ${m(banho.larguraCm)} × ${m(banho.profundidadeCm)} m, ainda no reboco. Leia o pedido do cliente,
         confira a obra e prepare a instalação elétrica dentro da norma.</p>
-      <button class="botao" type="button" id="botao-iniciar">Iniciar obra</button>
+      <div class="inicial-botoes">
+        ${save ? `<button class="botao" type="button" id="botao-continuar">Continuar obra</button>` : ''}
+        <button class="botao${save ? ' secundario' : ''}" type="button" id="botao-iniciar">${save ? 'Nova obra' : 'Iniciar obra'}</button>
+      </div>
+      ${save ? `<p class="inicial-save">Obra salva na etapa ${save.estado.etapa + 1} · ${ETAPAS[save.estado.etapa]?.nome ?? ''}${quando(save.salvoEm)}</p>` : ''}
       <dl class="inicial-controles">
         <dt>Clique na tela</dt><dd>trava o mouse para olhar em volta</dd>
         <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>andar (segure <kbd>Shift</kbd> para ir mais rápido)</dd>
@@ -19,9 +25,20 @@ export function criarTelaInicial(raiz, fase, aoIniciar) {
       </dl>
     </div>`;
   const botao = raiz.querySelector('#botao-iniciar');
+  const continuar = raiz.querySelector('#botao-continuar');
   botao.addEventListener('click', () => {
     raiz.hidden = true;
-    aoIniciar();
+    aoIniciar(false);
   });
-  setTimeout(() => botao.focus(), 0);
+  continuar?.addEventListener('click', () => {
+    raiz.hidden = true;
+    aoIniciar(true);
+  });
+  setTimeout(() => (continuar ?? botao).focus(), 0);
+}
+
+function quando(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return ` · salva em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 }
