@@ -1,0 +1,87 @@
+{
+  "versao": "0.1.0",
+  "descricao": "Valores de norma usados pelo motor eletrico. Nenhum numero de norma fica no codigo. Valores fora da tabela validada pelo Kauan estao listados em VALIDACAO.md.",
+
+  "secaoMinimaMm2": {
+    "iluminacao": 1.5,
+    "tug": 2.5,
+    "tue": 2.5
+  },
+
+  "tiposPontoPorCircuito": {
+    "iluminacao": ["luz", "interruptor"],
+    "tug": ["tomada"],
+    "tue": ["tomada", "chuveiro"]
+  },
+
+  "condutoresObrigatorios": ["fase", "neutro"],
+  "retornoObrigatorioComInterruptor": true,
+  "terraObrigatorioEm": ["tug", "tue"],
+
+  "circuitoExclusivo": {
+    "correnteAcimaDeA": 10
+  },
+
+  "dr": {
+    "sensibilidadeMaximaMa": 30,
+    "obrigatorioEmAreaMolhada": true
+  },
+
+  "cores": {
+    "neutro": ["azul-claro"],
+    "terra": ["verde", "verde-amarelo"],
+    "proibidasFaseRetorno": ["azul-claro", "verde", "verde-amarelo"]
+  },
+
+  "alturasCm": {
+    "tomadaBaixa": 30,
+    "tomadaMedia": 120,
+    "tomadaAlta": 220,
+    "interruptor": 120,
+    "toleranciaCm": 5
+  },
+
+  "potenciaMinimaVA": {
+    "tomadaAreaMolhada": 600,
+    "luz": 100
+  },
+
+  "ocupacaoMaximaEletroduto": {
+    "1": 0.53,
+    "2": 0.31,
+    "3ouMais": 0.40
+  },
+
+  "quedaTensaoMaximaPercent": 4,
+
+  "areaMolhada": {
+    "distanciaMinimaBoxCm": 60,
+    "pontosVerificadosBox": ["tomada"]
+  },
+
+  "capacidadeConducaoA": {
+    "1.5": 17.5,
+    "2.5": 24,
+    "4": 32,
+    "6": 41,
+    "10": 57
+  },
+
+  "disjuntoresComerciaisA": [10, 16, 20, 25, 32, 40, 50],
+
+  "resistividadeCobreOhmMm2PorM": 0.0172,
+
+  "diametroExternoCaboMm": {
+    "1.5": 3.0,
+    "2.5": 3.7,
+    "4": 4.3,
+    "6": 4.9,
+    "10": 6.4
+  },
+
+  "diametroInternoEletrodutoMm": {
+    "20": 15.4,
+    "25": 19.6,
+    "32": 25.5
+  }
+}
