@@ -88,17 +88,61 @@ kbd {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 8px;
   background: rgba(0, 0, 0, 0.55); font-size: 0.95rem; pointer-events: none;
 }
-.hud-mira { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+/* Mira em cruz: branca (neutra), amarela (alvo valido), vermelha (aqui nao pode). */
+.hud-mira { --cor-mira: rgba(255, 255, 255, 0.9); position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
+.hud-mira::before, .hud-mira::after { content: ''; position: absolute; background: var(--cor-mira); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.hud-mira::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.hud-mira::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.hud-mira.ok { --cor-mira: var(--amarelo); }
+.hud-mira.erro { --cor-mira: #ff6b5e; }
+/* Painel da etapa: borda inteira em amarelo suave e fundo levemente tingido (sem barra lateral). */
 .hud-faixa {
-  position: absolute; top: 92px; left: 16px; max-width: 320px; padding: 10px 14px; border-radius: var(--raio);
-  background: var(--painel); border: 1px solid var(--borda); border-left: 4px solid var(--amarelo); font-size: 0.86rem; line-height: 1.45;
+  position: absolute; top: 92px; left: 16px; width: 320px; padding: 11px 14px 12px; border-radius: var(--raio);
+  background: linear-gradient(rgba(242, 183, 5, 0.07), rgba(242, 183, 5, 0.07)), var(--painel);
+  border: 1px solid rgba(242, 183, 5, 0.38); backdrop-filter: blur(6px); font-size: 0.86rem; line-height: 1.45;
 }
 .hud-faixa strong { color: var(--amarelo); }
+.hud-faixa .titulo { font-weight: 700; font-size: 0.95rem; color: var(--amarelo); }
+.hud-faixa .instrucoes { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 7px 0 0; }
+.hud-faixa .instrucoes dt { font-family: var(--mono); font-size: 0.74rem; color: var(--texto); white-space: nowrap; padding-top: 1px; }
+.hud-faixa .instrucoes dd { margin: 0; color: var(--texto-2); }
+.hud-faixa .alvo { margin-top: 8px; font-family: var(--mono); font-size: 0.76rem; color: var(--texto); }
+.hud-faixa .contador { margin-top: 8px; display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--borda); font-size: 0.78rem; font-family: var(--mono); }
+.hud-faixa .pendencias { list-style: none; margin: 8px 0 0; padding: 8px 10px; border-radius: 7px; background: rgba(229, 72, 77, 0.12); border: 1px solid rgba(229, 72, 77, 0.4); display: grid; gap: 3px; font-size: 0.82rem; color: #ffc9c2; }
+.hud-faixa .pendencias li::before { content: '✕ '; color: #ff6b5e; font-weight: 700; }
+.hud-faixa .acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.hud-faixa .acoes .botao { padding: 0.45em 0.8em; font-size: 0.82rem; white-space: nowrap; }
+.hud-faixa .contador.completo { border-color: rgba(120, 220, 140, 0.55); background: rgba(120, 220, 140, 0.12); color: #bff0c8; }
+.hud-faixa .acoes .botao kbd { background: rgba(0, 0, 0, 0.12); border-color: rgba(0, 0, 0, 0.25); color: inherit; font-size: 0.72rem; }
+
+/* Barra de ferramentas (teclas 1-4). */
+.hud-ferramentas {
+  position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px;
+  border-radius: 12px; background: var(--painel); border: 1px solid var(--borda); backdrop-filter: blur(6px); white-space: nowrap;
+}
+.hud-ferramentas .ferramenta { display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 7px; border-radius: 8px; font-size: 0.85rem; color: var(--texto-2); border: 1px solid transparent; }
+.hud-ferramentas .ferramenta.ativa { background: rgba(242, 183, 5, 0.16); border-color: rgba(242, 183, 5, 0.6); color: var(--texto); font-weight: 600; }
+.hud-ferramentas .ferramenta.ativa kbd { background: var(--amarelo); color: #17140a; border-color: var(--amarelo-escuro); }
+
+/* Fita metrica ao lado da mira: altura do ponto mirado, ao vivo. */
+.hud-fita { position: absolute; top: 50%; left: calc(50% + 24px); transform: translateY(-50%); pointer-events: none; display: grid; gap: 3px; }
+.hud-fita strong {
+  justify-self: start; padding: 5px 10px 4px; border-radius: 4px; color: #16140c; font-family: var(--mono); font-size: 1.05rem; letter-spacing: 0.02em;
+  background: repeating-linear-gradient(90deg, #1b1b1b 0 1px, transparent 1px 6px) top / 100% 5px no-repeat, #f2c11a;
+  box-shadow: 0 1px 0 #a8820a, 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.hud-fita span { font-size: 0.75rem; color: var(--texto); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.hud-fita.erro span { color: #ffb3aa; font-weight: 600; }
+.hud-progresso { position: absolute; top: calc(50% + 22px); left: 50%; width: 130px; height: 7px; margin-left: -65px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.25); overflow: hidden; pointer-events: none; }
+.hud-progresso span { display: block; height: 100%; width: 0; background: var(--amarelo); }
+.hud-mensagem { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(12, 13, 15, 0.82); border: 1px solid var(--borda); font-size: 0.9rem; pointer-events: none; }
 .hud-planta {
   position: absolute; bottom: 60px; left: 16px; padding: 10px 14px; border-radius: var(--raio);
   background: var(--painel); border: 1px solid var(--borda); font-size: 0.85rem; line-height: 1.5;
 }
 .hud-planta .sim { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); display: inline-block; width: 18px; height: 10px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.hud-planta .sim.fino { height: 4px; }
+.hud-planta .lista-eletrodutos { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--borda); font-family: var(--mono); font-size: 0.74rem; color: var(--texto-2); display: grid; gap: 2px; }
 .hud-fps { position: absolute; bottom: 14px; left: 16px; font-family: var(--mono); font-size: 0.72rem; color: #9be29b; background: rgba(0, 0, 0, 0.5); padding: 3px 7px; border-radius: 5px; pointer-events: none; }
 [hidden] { display: none !important; }
 
@@ -125,9 +169,15 @@ kbd {
 .rotulo-planta.comodo { font-size: 14px; font-weight: 700; color: #1b1d21; }
 .rotulo-planta.item { color: #2c2f34; }
 .rotulo-planta.destaque { color: #7a5800; }
+.rotulo-planta.marca { font-size: 11px; color: #1b1d21; background: rgba(255, 255, 255, 0.82); padding: 0 4px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.15); }
+.rotulo-planta.marca.qd { font-weight: 800; color: #7a5800; }
+.rotulo-planta.marca.alerta { color: #fff; background: #d9302c; border-color: #d9302c; }
+.rotulo-planta.eletroduto { font-size: 10.5px; font-family: var(--mono); font-weight: 700; color: #fff; background: #c4610f; padding: 0 4px; border-radius: 3px; }
 .rotulo-planta.cota { color: var(--azul); font-family: var(--mono); font-size: 12px; background: rgba(255, 255, 255, 0.75); padding: 0 4px; border-radius: 3px; }
 
 @media (max-width: 720px) {
   .hud-pedido { display: none; }
+  .hud-faixa { width: calc(100% - 32px); }
+  .hud-ferramentas { bottom: 96px; max-width: calc(100% - 32px); overflow-x: auto; }
   .hud-controles { white-space: normal; flex-wrap: wrap; justify-content: center; width: calc(100% - 32px); border-radius: 12px; }
 }

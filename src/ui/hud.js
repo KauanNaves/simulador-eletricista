@@ -33,7 +33,7 @@ function listaPedido(fase) {
   );
 }
 
-export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido }) {
+export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {} }) {
   const etapaRotulo = h('div', { class: 'rotulo' });
   const etapaNome = h('div', { class: 'nome' });
   const trilha = h('div', { class: 'trilha', 'aria-hidden': 'true' }, ETAPAS.map(() => h('span')));
@@ -54,14 +54,35 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido }) {
 
   const aviso = h('div', { class: 'hud-aviso' }, 'Clique na tela para olhar e andar');
   const mira = h('div', { class: 'hud-mira', hidden: true });
-  const faixa = h('div', { class: 'hud-faixa', hidden: true });
+  // Painel da etapa (2 a 7): ferramenta atual, instrucoes, contador, pendencias e botoes.
+  const painelTitulo = h('div', { class: 'titulo' });
+  const painelInstrucoes = h('dl', { class: 'instrucoes' });
+  const painelAlvo = h('div', { class: 'alvo' });
+  const painelContador = h('div', { class: 'contador' });
+  const painelPendencias = h('ul', { class: 'pendencias' });
+  const painelAcoes = h('div', { class: 'acoes' },
+    h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, '⌫')),
+    h('button', { class: 'botao', type: 'button', onclick: () => aoConcluir() }, 'Concluir etapa ', h('kbd', {}, 'Enter')),
+  );
+  const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, painelInstrucoes, painelAlvo, painelContador, painelPendencias, painelAcoes);
+  const ferramentas = h('div', { class: 'hud-ferramentas', hidden: true, role: 'toolbar', 'aria-label': 'Ferramentas' });
+  const fitaValor = h('strong');
+  const fitaRotulo = h('span');
+  const fita = h('div', { class: 'hud-fita', hidden: true }, fitaValor, fitaRotulo);
+  const progresso = h('div', { class: 'hud-progresso', hidden: true }, h('span'));
+  const mensagem = h('div', { class: 'hud-mensagem', role: 'status', hidden: true });
   const legendaPlanta = h('div', { class: 'hud-planta', hidden: true },
     h('strong', {}, 'Planta baixa'), ' · medidas em cm', h('br'),
     h('span', { class: 'sim', style: 'background:#2b2d31' }), 'parede em corte', h('br'),
     h('span', { class: 'sim', style: 'background:#7f8689' }), 'área do box', h('br'),
     h('span', { class: 'sim', style: 'background:#f2b705' }), 'você', h('br'),
+    h('span', { class: 'sim fino', style: 'background:#e0701a' }), 'eletroduto na laje', h('br'),
+    h('span', { class: 'sim fino', style: 'background:#c99600' }), 'eletroduto na parede', h('br'),
+    '▲ tomada · ● luz/interruptor · ■ chuveiro', h('br'),
     h('kbd', {}, 'M'), ' volta para a obra',
   );
+  const listaEletrodutos = h('ul', { class: 'lista-eletrodutos' });
+  legendaPlanta.append(listaEletrodutos);
   const fps = h('div', { class: 'hud-fps', hidden: true }, '-- FPS');
 
   const botaoComecar = h('button', { class: 'botao', type: 'button', onclick: () => aoComecarMarcar() }, 'Começar a marcar pontos');
@@ -78,7 +99,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido }) {
     ),
   );
 
-  raiz.append(caixaEtapa, faixa, pedido, aviso, mira, legendaPlanta, controles, fps, modalPedido);
+  raiz.append(caixaEtapa, faixa, pedido, aviso, mira, fita, progresso, mensagem, legendaPlanta, ferramentas, controles, fps, modalPedido);
 
   let travado = false;
   let pedidoAberto = false;
@@ -94,9 +115,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido }) {
     });
     const emPlanta = estado.vista === 'planta';
     faixa.hidden = estado.etapa === 0 || emPlanta;
-    if (!faixa.hidden) {
-      faixa.replaceChildren(h('strong', {}, `${etapa.nome}: em construção.`), ' Esta etapa chega na próxima fase do jogo. Por enquanto, ande pela obra e confira a planta baixa.');
-    }
+    painelAcoes.firstChild.hidden = estado.etapa <= 1;
     botaoComecar.hidden = estado.etapa !== 0;
     botaoOlhar.textContent = estado.etapa === 0 ? 'Olhar a obra primeiro' : 'Fechar';
     modalPedido.hidden = !pedidoAberto;
@@ -104,10 +123,47 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido }) {
     aviso.hidden = travado || pedidoAberto || emPlanta;
     mira.hidden = !travado || emPlanta;
     controles.hidden = emPlanta;
+    ferramentas.hidden = emPlanta || !ferramentas.childElementCount;
+    if (emPlanta || !travado) fita.hidden = progresso.hidden = true;
+  }
+
+  // Chamado a cada quadro pela interacao; so mexe no DOM quando algo muda.
+  let ultimoObra = '';
+  function renderObra(vm) {
+    const chave = JSON.stringify(vm) + travado + (ultimo?.vista ?? '');
+    if (chave === ultimoObra) return;
+    ultimoObra = chave;
+    const emPlanta = ultimo?.vista === 'planta';
+    painelTitulo.textContent = vm.titulo ?? '';
+    painelInstrucoes.replaceChildren(...vm.instrucoes.flatMap(([k, t]) => [h('dt', {}, k), h('dd', {}, t)]));
+    painelAlvo.textContent = vm.alvo ?? '';
+    painelAlvo.hidden = !vm.alvo;
+    painelContador.textContent = vm.contador ?? '';
+    painelContador.hidden = !vm.contador;
+    painelContador.classList.toggle('completo', !!vm.completo);
+    painelPendencias.replaceChildren(...vm.pendencias.map((t) => h('li', {}, t)));
+    painelPendencias.hidden = !vm.pendencias.length;
+    ferramentas.replaceChildren(...vm.ferramentas.map((f) => h('span', { class: `ferramenta${f.ativa ? ' ativa' : ''}` }, h('kbd', {}, f.tecla), f.nome)));
+    ferramentas.hidden = emPlanta || !vm.ferramentas.length;
+    const mostrarMira = travado && !emPlanta;
+    fita.hidden = !mostrarMira || !vm.fita;
+    if (vm.fita) {
+      fitaValor.textContent = vm.fita.valor;
+      fitaRotulo.textContent = vm.fita.rotulo;
+      fita.classList.toggle('erro', !vm.fita.ok);
+    }
+    progresso.hidden = !mostrarMira || vm.progresso == null;
+    if (vm.progresso != null) progresso.firstChild.style.width = `${Math.round(vm.progresso * 100)}%`;
+    mira.className = `hud-mira ${vm.mira}`;
+    listaEletrodutos.replaceChildren(...(vm.eletrodutos || []).map((t) => h('li', {}, t)));
+    listaEletrodutos.hidden = !vm.eletrodutos?.length;
+    mensagem.hidden = !vm.mensagem || emPlanta;
+    mensagem.textContent = vm.mensagem ?? '';
   }
 
   return {
     render,
+    renderObra,
     elementoFps: fps,
     get pedidoAberto() {
       return pedidoAberto;
