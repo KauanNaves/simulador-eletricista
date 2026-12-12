@@ -16,7 +16,7 @@
 
   "condutoresObrigatorios": ["fase", "neutro"],
   "retornoObrigatorioComInterruptor": true,
-  "terraObrigatorioEm": ["tug", "tue"],
+  "terraObrigatorioEm": ["iluminacao", "tug", "tue"],
 
   "circuitoExclusivo": {
     "correnteAcimaDeA": 10

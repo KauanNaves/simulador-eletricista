@@ -202,7 +202,7 @@ describe('regra 4: escolha do disjuntor (Ib <= In <= Iz)', () => {
 });
 
 // ---------- terra ----------
-describe('choque: condutor terra em circuitos de tomada', () => {
+describe('choque: condutor terra em todos os circuitos', () => {
   it('referencia passa', () => esperaSemFalha(ref(), 'terra_obrigatorio'));
 
   it('TUG sem terra falha com tipo choque', () => {
@@ -220,11 +220,12 @@ describe('choque: condutor terra em circuitos de tomada', () => {
     esperaFalha(inst, 'terra_obrigatorio', 'choque');
   });
 
-  it('iluminacao sem terra nao e cobrada no MVP', () => {
+  it('iluminacao sem terra falha', () => {
     const inst = ref();
     const c1 = circuito(inst, '1');
     c1.condutores = c1.condutores.filter((k) => k.funcao !== 'terra');
-    esperaSemFalha(inst, 'terra_obrigatorio');
+    const [f] = esperaFalha(inst, 'terra_obrigatorio', 'choque');
+    expect(f.circuitoId).toBe('1');
   });
 });
 

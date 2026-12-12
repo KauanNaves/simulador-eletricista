@@ -216,7 +216,7 @@ export function verificarCircuitoExclusivo(ctx) {
   return falhas;
 }
 
-// Fio terra nos circuitos de tomada.
+// Fio terra nos circuitos listados em regras.terraObrigatorioEm (todos, por decisao do Kauan).
 export function verificarTerra(ctx) {
   const falhas = [];
   for (const c of ctx.circuitos) {
