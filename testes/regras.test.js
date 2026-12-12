@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import regras from '../regras/regras.json';
 import faseBanheiro from '../fases/banheiro.json';
 import referencia from './fixtures/banheiro-referencia.json';
-import { testarInstalacao } from '../motor/index.js';
+import { testarInstalacao, areaCaboMm2, areaInternaEletrodutoMm2 } from '../motor/index.js';
 
 // ---------- auxiliares ----------
 const copia = (obj) => structuredClone(obj);
@@ -576,5 +576,65 @@ describe('qa: valores ausentes geram falha clara (incompleto)', () => {
 
   it('instalacao nula lanca erro claro', () => {
     expect(() => testarInstalacao(null, faseBanheiro, regras)).toThrow('instalacao');
+  });
+});
+
+// ---------- QA: fronteiras e casos que faltavam ----------
+describe('qa: fronteiras das regras', () => {
+  it('exatamente 10 A (2200 VA em 220 V) ainda pode dividir circuito', () => {
+    const fase = copia(faseBanheiro);
+    fase.comodos.push({ id: 'sala', nome: 'Sala', areaMolhada: false });
+    const inst = ref();
+    inst.circuitos.push({
+      id: '4', tipo: 'tug', disjuntorA: 20, temDR: false, secaoMm2: 2.5, comprimentoM: 10,
+      condutores: [
+        { funcao: 'fase', cor: 'preto', secaoMm2: 2.5 },
+        { funcao: 'neutro', cor: 'azul-claro', secaoMm2: 2.5 },
+        { funcao: 'terra', cor: 'verde', secaoMm2: 2.5 },
+      ],
+    });
+    inst.pontos.push(
+      { id: 'tom-a', tipo: 'tomada', comodo: 'sala', alturaCm: 30, potenciaVA: 2200, circuitoId: '4' },
+      { id: 'tom-b', tipo: 'tomada', comodo: 'sala', alturaCm: 30, potenciaVA: 100, circuitoId: '4' },
+    );
+    esperaSemFalha(inst, 'circuito_exclusivo', fase);
+  });
+
+  it('queda exatamente no limite passa', () => {
+    const queda = testar(ref()).medidas.circuitos.find((c) => c.id === '3').quedaTensaoPercent;
+    const r = copia(regras);
+    r.quedaTensaoMaximaPercent = queda;
+    expect(falhasDa(testar(ref(), faseBanheiro, r), 'queda_tensao')).toEqual([]);
+  });
+
+  it('ocupacao exatamente no limite (3 condutores) passa', () => {
+    // E2: 3 condutores de 4 mm2 em eletroduto de 20 mm
+    const a = areaCaboMm2(4, regras);
+    const r = copia(regras);
+    r.ocupacaoMaximaEletroduto['3ouMais'] = (0 + a + a + a) / areaInternaEletrodutoMm2(20, regras);
+    expect(falhasDa(testar(ref(), faseBanheiro, r), 'ocupacao_eletroduto')).toEqual([]);
+  });
+
+  it('neutro verde ou verde-amarelo falha', () => {
+    for (const cor of ['verde', 'verde-amarelo']) {
+      const inst = ref();
+      condutor(inst, '2', 'neutro').cor = cor;
+      esperaFalha(inst, 'cor_condutor', 'fora_da_norma');
+    }
+  });
+
+  it('TUE com 1,5 mm2 falha na secao minima', () => {
+    const inst = ref();
+    inst.pontos.push({ id: 'tom-tue', tipo: 'tomada', comodo: 'banheiro', alturaCm: 120, posicao: { x: 200, y: 120, z: 200 }, potenciaVA: 600, circuitoId: '5' });
+    inst.circuitos.push({
+      id: '5', tipo: 'tue', disjuntorA: 10, temDR: true, secaoMm2: 1.5, comprimentoM: 5,
+      condutores: [
+        { funcao: 'fase', cor: 'preto', secaoMm2: 1.5 },
+        { funcao: 'neutro', cor: 'azul-claro', secaoMm2: 1.5 },
+        { funcao: 'terra', cor: 'verde', secaoMm2: 1.5 },
+      ],
+    });
+    const [f] = esperaFalha(inst, 'secao_minima', 'fora_da_norma');
+    expect(f.circuitoId).toBe('5');
   });
 });
