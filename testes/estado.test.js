@@ -28,7 +28,7 @@ describe('estado do jogo', () => {
     expect(etapaAtual(e).id).toBe('pedido');
     expect(rotuloEtapa(e)).toBe('Etapa 1/7 · Pedido do cliente');
     expect(e.vista).toBe('primeira-pessoa');
-    expect(e.instalacao).toEqual({ pontos: [], circuitos: [], eletrodutos: [] });
+    expect(e.instalacao).toEqual({ pontos: [], caixas: [], circuitos: [], eletrodutos: [] });
   });
 
   it('a instalacao vazia ja e aceita pelo motor (reprova por pedido incompleto)', () => {
