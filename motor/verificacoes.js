@@ -423,7 +423,7 @@ export function verificarQuedaTensao(ctx) {
   return falhas;
 }
 
-// Distancia minima horizontal entre tomada e a borda do box.
+// Distancia minima horizontal entre tomada/interruptor e a borda do box.
 export function verificarDistanciaBox(ctx) {
   const falhas = [];
   const boxes = [].concat(ctx.fase.box || []);

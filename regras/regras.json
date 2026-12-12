@@ -56,7 +56,7 @@
 
   "areaMolhada": {
     "distanciaMinimaBoxCm": 60,
-    "pontosVerificadosBox": ["tomada"]
+    "pontosVerificadosBox": ["tomada", "interruptor"]
   },
 
   "capacidadeConducaoA": {

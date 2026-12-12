@@ -446,7 +446,7 @@ describe('regra 11: queda de tensao maxima de 4%', () => {
 });
 
 // ---------- regra 12: distancia do box ----------
-describe('regra 12: tomada a pelo menos 60 cm do box', () => {
+describe('regra 12: tomada e interruptor a pelo menos 60 cm do box', () => {
   it('referencia passa', () => esperaSemFalha(ref(), 'distancia_box'));
 
   it('tomada a exatamente 60 cm passa', () => {
@@ -466,6 +466,20 @@ describe('regra 12: tomada a pelo menos 60 cm do box', () => {
     const inst = ref();
     ponto(inst, 'tomada-pia').posicao = { x: 45, y: 120, z: 45 };
     esperaFalha(inst, 'distancia_box', 'fora_da_norma');
+  });
+
+  it('interruptor a 40 cm do box falha', () => {
+    const inst = ref();
+    ponto(inst, 'interruptor-entrada').posicao = { x: 130, y: 120, z: 40 };
+    const [f] = esperaFalha(inst, 'distancia_box', 'fora_da_norma');
+    expect(f.pontoId).toBe('interruptor-entrada');
+    expect(f.mensagem).toContain('40 cm');
+  });
+
+  it('interruptor a exatamente 60 cm passa', () => {
+    const inst = ref();
+    ponto(inst, 'interruptor-entrada').posicao = { x: 150, y: 120, z: 40 };
+    esperaSemFalha(inst, 'distancia_box');
   });
 });
 
