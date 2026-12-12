@@ -1,0 +1,503 @@
+// Liga mouse/teclado as acoes das etapas 2, 3 e 4. Le a mira da cena, chama as funcoes puras de
+// src/jogo e entrega ao HUD um resumo do que mostrar. Sem three.js aqui.
+import { etapaAtual, progressoEtapa, concluirEtapa, voltarEtapa } from './jogo/estado.js';
+import {
+  FERRAMENTAS_PONTO, TIPOS_CAIXA, NOME_PONTO, validarMarcacao, marcarPonto, ajustarAltura, removerPonto,
+  pontoProximo, chumbarCaixa, removerCaixa, idCaixa, rotuloPonto, superficieEm,
+} from './jogo/obra.js';
+import {
+  DIAMETROS, QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, removerEletroduto,
+  noProximo, comprimentoCm, comprimentoM,
+} from './jogo/tracado.js';
+import { NOME_TIPO_CIRCUITO } from './jogo/circuitos.js';
+import { erroPuxar, puxarFios, fiosPuxados } from './jogo/fios.js';
+import { resultadoDoTeste, efeitosDoTeste, alternarDisjuntor, alternarInterruptor, pendenciasTeste, GERAL } from './jogo/teste.js';
+
+const TEMPO_CHUMBAR_S = 1;
+const TEMPO_PUXAR_S = 1.5;
+const ETAPAS_PAINEL = { dimensionar: 'prancheta', fios: 'bancada' };
+
+export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {} }) {
+  const ui = {
+    ferramenta: 'tomada',
+    caixa: '4x2',
+    diametro: 20,
+    selecionadoId: null,
+    tracado: null,
+    historico: [], // tracados anteriores, para desfazer o ultimo ponto de passagem
+    segurar: null, // { pontoId, t }
+    circuitoSel: 0, // etapa 6: indice do circuito escolhido no quadro
+    puxar: null, // etapa 6: { circuitoId, t }
+    mostrarPendencias: false,
+    mensagem: null,
+    mensagemAte: 0,
+    forcarMira: false, // modo dev: mira sem travar o mouse (capturas)
+  };
+  let alvo = null;
+  let etapaAnterior = jogo.estado.etapa;
+  let cacheResultado = { instalacao: null, resultado: null };
+
+  const estado = () => jogo.estado;
+  const etapaId = () => etapaAtual(estado()).id;
+  const painelAberto = () => Object.values(paineis).some((p) => p?.aberto);
+  const ativo = () => pronto() && estado().vista === 'primeira-pessoa' && !hud.pedidoAberto && !painelAberto()
+    && (ui.forcarMira || cena.controles.pointer.isLocked);
+
+  /** Resultado do motor para a instalacao atual (recalcula so quando ela muda). */
+  function resultado() {
+    if (cacheResultado.instalacao !== estado().instalacao) {
+      cacheResultado = { instalacao: estado().instalacao, resultado: resultadoDoTeste(estado(), fase, regras) };
+    }
+    return cacheResultado.resultado;
+  }
+
+  /** Abre (true), fecha (false) ou alterna (undefined) o painel da etapa atual (prancheta/bancada). */
+  function painelDaEtapa(abrir) {
+    const nome = ETAPAS_PAINEL[etapaId()];
+    const p = nome && paineis[nome];
+    if (!p) return false;
+    const v = abrir ?? !p.aberto;
+    if (v === p.aberto) return true;
+    if (v) {
+      cena.controles.soltar();
+      p.abrir();
+    } else p.fechar();
+    aoPainel(v);
+    return true;
+  }
+  function fecharPaineis() {
+    let mudou = false;
+    for (const p of Object.values(paineis)) {
+      if (p?.aberto) {
+        p.fechar();
+        mudou = true;
+      }
+    }
+    if (mudou) aoPainel(false);
+  }
+
+  function avisar(texto, ms = 2400) {
+    ui.mensagem = texto;
+    ui.mensagemAte = performance.now() + ms;
+  }
+
+  function destacados() {
+    if (!ui.mostrarPendencias) return new Set();
+    return new Set(progressoEtapa(estado(), fase).pendencias.map((p) => p.id));
+  }
+
+  const circuitoSelecionado = () => estado().instalacao.circuitos[ui.circuitoSel]?.id ?? null;
+
+  function redesenhar() {
+    const id = etapaId();
+    const efeitos = id === 'testar' ? efeitosDoTeste(estado(), fase, resultado()) : null;
+    cena.desenharEletrica(estado(), { selecionadoId: ui.selecionadoId, destacados: destacados(), tracado: ui.tracado, aquecidos: new Set(efeitos?.aquecidos ?? []) });
+    cena.desenharTeste({ estado: estado(), etapaId: id, efeitos, circuitoSelecionado: circuitoSelecionado() });
+  }
+
+  jogo.assinar((novo) => {
+    if (novo.etapa !== etapaAnterior) {
+      etapaAnterior = novo.etapa;
+      ui.tracado = null;
+      ui.historico = [];
+      ui.segurar = null;
+      ui.mostrarPendencias = false;
+      ui.selecionadoId = null;
+      ui.puxar = null;
+      fecharPaineis();
+      if (pronto()) painelDaEtapa(true);
+    }
+    if (ui.circuitoSel >= novo.instalacao.circuitos.length) ui.circuitoSel = 0;
+    if (ui.selecionadoId && !novo.instalacao.pontos.some((p) => p.id === ui.selecionadoId)) ui.selecionadoId = null;
+    redesenhar();
+  });
+
+  // ---------- o que esta sob a mira ----------
+  function pontoMirado() {
+    if (!alvo) return null;
+    if (alvo.tipo === 'ponto' || alvo.tipo === 'caixa') return alvo.pontoId ?? alvo.id;
+    return pontoProximo(estado(), alvo.pos, 12)?.id ?? null;
+  }
+  function noMirado() {
+    if (!alvo) return null;
+    if (alvo.tipo === 'quadro') return QUADRO_ID;
+    if (alvo.tipo === 'caixa') return alvo.id;
+    if (alvo.tipo === 'ponto') {
+      const id = idCaixa(alvo.id);
+      return (estado().instalacao.caixas || []).some((c) => c.id === id) ? id : null;
+    }
+    return noProximo(estado(), fase, alvo.pos, 12);
+  }
+  const ponto = (id) => estado().instalacao.pontos.find((p) => p.id === id);
+  const naSuperficie = () => alvo && (alvo.tipo === 'superficie' || alvo.tipo === 'eletroduto') && superficieEm(fase, alvo.pos);
+
+  // ---------- acoes ----------
+  function primaria() {
+    const id = etapaId();
+    if (id === 'marcar-pontos') {
+      const pid = alvo?.tipo === 'ponto' ? alvo.id : alvo?.tipo === 'caixa' ? alvo.pontoId : null;
+      if (pid) {
+        ui.selecionadoId = pid;
+        redesenhar();
+        return;
+      }
+      if (!alvo) return avisar('Chegue mais perto da parede.');
+      const erro = alvo.tipo === 'superficie' ? validarMarcacao(fase, ui.ferramenta, alvo.pos) : 'Mire numa parede ou na laje.';
+      if (erro) return avisar(erro);
+      const antes = estado().instalacao.pontos.length;
+      jogo.aplicar(marcarPonto, fase, ui.ferramenta, alvo.pos);
+      const novo = estado().instalacao.pontos[antes];
+      if (novo) {
+        ui.selecionadoId = novo.id;
+        redesenhar();
+      }
+    } else if (id === 'testar') {
+      if (alvo?.tipo === 'disjuntor') {
+        const antes = estado();
+        jogo.aplicar(alternarDisjuntor, alvo.id, resultado());
+        const s = alvo.id === GERAL ? estado().teste.geral : estado().teste.disjuntores[alvo.id];
+        const nome = alvo.id === GERAL ? 'Geral' : alvo.id;
+        if (s === 'desarmado') avisar(`${nome} desarmou!`, 2000);
+        else if (antes !== estado()) avisar(`${nome} ${s === 'ligado' ? 'ligado' : 'desligado'}.`, 1200);
+        return;
+      }
+      const pid = alvo?.tipo === 'interruptor' ? alvo.id : pontoMirado();
+      if (pid && ponto(pid)?.tipo === 'interruptor') return void jogo.aplicar(alternarInterruptor, pid);
+      return avisar('Clique num disjuntor do quadro ou no interruptor.', 1600);
+    } else if (id === 'fios') {
+      if (alvo?.tipo === 'disjuntor' && alvo.id !== GERAL) {
+        const i = estado().instalacao.circuitos.findIndex((c) => c.id === alvo.id);
+        if (i >= 0) {
+          ui.circuitoSel = i;
+          redesenhar();
+        }
+      }
+    } else if (id === 'eletrodutos') {
+      const no = noMirado();
+      if (!ui.tracado) {
+        if (!no) return avisar('Comece no quadro (QD) ou numa caixa.');
+        ui.tracado = iniciarTracado(estado(), fase, no, ui.diametro);
+        ui.historico = [];
+        redesenhar();
+        return;
+      }
+      if (no && no !== ui.tracado.de) {
+        jogo.aplicar(concluirTracado, fase, ui.tracado, no);
+        ui.tracado = null;
+        ui.historico = [];
+        redesenhar();
+        return;
+      }
+      if (no === ui.tracado.de) return avisar('Termine em outra caixa ou no quadro.');
+      if (!naSuperficie()) return avisar('Ponto de passagem vai na parede ou na laje.');
+      const novo = adicionarPassagem(ui.tracado, fase, alvo.pos);
+      if (novo !== ui.tracado) {
+        ui.historico.push(ui.tracado);
+        ui.tracado = novo;
+        redesenhar();
+      }
+    }
+  }
+
+  function remover() {
+    const id = etapaId();
+    if (id === 'marcar-pontos') {
+      const pid = alvo?.tipo === 'ponto' ? alvo.id : pontoMirado();
+      if (pid) {
+        jogo.aplicar(removerPonto, pid);
+        avisar(`${NOME_PONTO[pid.split('-')[0]] ?? 'Ponto'} apagado.`, 1400);
+      }
+    } else if (id === 'caixinhas') {
+      const pid = pontoMirado();
+      if (pid) jogo.aplicar(removerCaixa, idCaixa(pid));
+    } else if (id === 'eletrodutos') {
+      if (ui.tracado) {
+        if (ui.historico.length) ui.tracado = ui.historico.pop();
+        else ui.tracado = null;
+        redesenhar();
+      } else if (alvo?.tipo === 'eletroduto') {
+        jogo.aplicar(removerEletroduto, alvo.id);
+        avisar(`Eletroduto ${alvo.id} removido.`, 1400);
+      }
+    }
+  }
+
+  function rolar(deltaY, rapido) {
+    if (etapaId() !== 'marcar-pontos' || !ui.selecionadoId) return;
+    const passo = (rapido ? 5 : 1) * (deltaY < 0 ? 1 : -1);
+    if ((estado().instalacao.caixas || []).some((c) => c.pontoId === ui.selecionadoId)) {
+      return avisar('Este ponto já tem caixa chumbada: tire a caixa (etapa 3) para mudar a altura.');
+    }
+    jogo.aplicar(ajustarAltura, fase, ui.selecionadoId, passo);
+  }
+
+  function escolher(n) {
+    const id = etapaId();
+    if (id === 'marcar-pontos') {
+      const f = FERRAMENTAS_PONTO[n - 1];
+      if (f) ui.ferramenta = f.tipo;
+    } else if (id === 'caixinhas') {
+      const c = TIPOS_CAIXA[n - 1];
+      if (c) ui.caixa = c.tipo;
+    } else if (id === 'fios') {
+      if (estado().instalacao.circuitos[n - 1]) {
+        ui.circuitoSel = n - 1;
+        ui.puxar = null;
+        redesenhar();
+      }
+    } else if (id === 'eletrodutos') {
+      const d = DIAMETROS[n - 1];
+      if (d) {
+        ui.diametro = d.diametroMm;
+        if (ui.tracado) {
+          ui.tracado = { ...ui.tracado, diametroMm: d.diametroMm };
+          redesenhar();
+        }
+      }
+    }
+  }
+
+  function cancelarTracado() {
+    if (!ui.tracado) return false;
+    ui.tracado = null;
+    ui.historico = [];
+    redesenhar();
+    avisar('Traçado cancelado.', 1400);
+    return true;
+  }
+
+  function concluir() {
+    if (etapaId() === 'pedido') return;
+    if (ui.tracado) return avisar('Termine ou cancele (Esc) o eletroduto antes.');
+    if (etapaId() === 'testar') {
+      const n = pendenciasTeste(estado()).length;
+      if (!n) return aoFinalizar();
+      ui.mostrarPendencias = true;
+      return avisar('Ligue o geral e todos os disjuntores antes de ver o resultado.');
+    }
+    const antes = estado();
+    jogo.aplicar(concluirEtapa, fase);
+    if (estado() === antes) {
+      ui.mostrarPendencias = true;
+      for (const p of Object.values(paineis)) if (p?.aberto) p.mostrarPendencias?.();
+      redesenhar();
+      const n = progressoEtapa(estado(), fase).pendencias.length;
+      if (!n) return;
+      avisar(`Ainda falta${n > 1 ? 'm' : ''} ${n} ${n > 1 ? 'itens' : 'item'}: veja o painel.`);
+    }
+  }
+
+  function voltar() {
+    if (estado().etapa <= 1) return;
+    jogo.aplicar(voltarEtapa);
+  }
+
+  // ---------- eventos ----------
+  document.addEventListener('mousedown', (e) => {
+    if (!ativo() || !cena.controles.pointer.isLocked) return;
+    if (e.button === 0) primaria();
+    else if (e.button === 2) remover();
+  });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('wheel', (e) => {
+    if (ativo()) rolar(e.deltaY, e.shiftKey);
+  });
+  const emCampo = (e) => e.target?.closest?.('input, select, textarea');
+  document.addEventListener('keydown', (e) => {
+    if (!pronto() || hud.pedidoAberto || paineis.resultado?.aberto) return;
+    if (emCampo(e)) return;
+    if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('button')) return; // o botao focado ja age
+    if (e.code === 'KeyE' && !e.repeat && etapaId() === 'caixinhas' && ativo()) ui.segurar = { pontoId: pontoMirado(), t: 0 };
+    if (e.code === 'KeyE' && !e.repeat && etapaId() === 'fios' && ativo()) ui.puxar = { circuitoId: circuitoSelecionado(), t: 0 };
+    if (e.repeat) return;
+    if (e.code === 'KeyQ') {
+      if (painelDaEtapa()) e.preventDefault();
+      return;
+    }
+    if (painelAberto() && /^(Digit|Numpad)/.test(e.code)) return;
+    const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
+    if (m) escolher(Number(m[1]));
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') concluir();
+    else if (e.code === 'Backspace') voltar();
+    else if (e.code === 'Delete' && ativo()) remover();
+    else if (e.code === 'Escape') cancelarTracado();
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyE') ui.segurar = ui.puxar = null;
+  });
+  // Esc com o mouse travado so solta o mouse (o navegador engole a tecla): cancela o tracado tambem.
+  cena.controles.pointer.addEventListener('unlock', () => cancelarTracado());
+
+  // ---------- a cada quadro ----------
+  function painelEtapa() {
+    const id = etapaId();
+    const prog = progressoEtapa(estado(), fase);
+    const vm = { etapaId: id, ferramentas: [], instrucoes: [], contador: null, alvo: null, fita: null, progresso: null, mira: 'neutra' };
+    vm.pendencias = ui.mostrarPendencias ? prog.pendencias.map((p) => p.texto) : [];
+    if (id === 'marcar-pontos') {
+      vm.ferramentas = FERRAMENTAS_PONTO.map((f) => ({ tecla: f.tecla, nome: f.nome, ativa: f.tipo === ui.ferramenta }));
+      vm.titulo = `Marcar: ${NOME_PONTO[ui.ferramenta]}`;
+      vm.instrucoes = [
+        ['Clique', ui.ferramenta === 'luz' ? 'marca o ponto na laje' : ui.ferramenta === 'chuveiro' ? 'marca na parede do box' : 'marca o ponto na parede'],
+        ['Roda', 'sobe/desce o ponto selecionado (Shift: 5 cm)'],
+        ['Clique dir.', 'apaga o ponto mirado'],
+      ];
+      vm.contador = `Pedido com ponto: ${prog.feitos}/${prog.total} · ${estado().instalacao.pontos.length} marcado(s)`;
+      if (alvo?.tipo === 'ponto') {
+        const p = ponto(alvo.id);
+        vm.fita = { valor: p.tipo === 'luz' ? 'laje' : `${p.alturaCm} cm`, rotulo: NOME_PONTO[p.tipo], ok: true };
+        vm.mira = 'ok';
+      } else if (alvo?.tipo === 'superficie') {
+        const erro = validarMarcacao(fase, ui.ferramenta, alvo.pos);
+        const laje = superficieEm(fase, alvo.pos)?.tipo === 'laje';
+        vm.fita = { valor: laje ? `laje ${fase.peDireitoCm} cm` : `${Math.round(alvo.pos.y)} cm`, rotulo: erro || 'altura do piso', ok: !erro };
+        vm.mira = erro ? 'erro' : 'ok';
+      }
+      const sel = ui.selecionadoId && ponto(ui.selecionadoId);
+      if (sel) vm.alvo = `Selecionado: ${rotuloPonto(sel)}`;
+    } else if (id === 'caixinhas') {
+      vm.ferramentas = TIPOS_CAIXA.map((c) => ({ tecla: c.tecla, nome: c.nome, ativa: c.tipo === ui.caixa }));
+      vm.titulo = `Caixa: ${TIPOS_CAIXA.find((c) => c.tipo === ui.caixa).nome}`;
+      vm.instrucoes = [['Segure E', 'mirando no ponto: rasga e chumba'], ['Delete', 'tira a caixa mirada']];
+      vm.contador = `Caixas chumbadas: ${prog.feitos}/${prog.total}`;
+      const pid = pontoMirado();
+      if (pid) {
+        const c = (estado().instalacao.caixas || []).find((k) => k.pontoId === pid);
+        vm.alvo = `Mirando: ${rotuloPonto(ponto(pid))}${c ? ` · caixa ${c.tipo}` : ' · sem caixa'}`;
+        vm.mira = 'ok';
+      }
+      if (ui.segurar?.pontoId) vm.progresso = Math.min(1, ui.segurar.t / TEMPO_CHUMBAR_S);
+    } else if (id === 'eletrodutos') {
+      vm.ferramentas = DIAMETROS.map((d) => ({ tecla: d.tecla, nome: `Ø ${d.diametroMm} mm`, ativa: d.diametroMm === ui.diametro }));
+      vm.titulo = `Eletroduto corrugado Ø ${ui.diametro} mm`;
+      vm.instrucoes = ui.tracado
+        ? [['Clique', 'na parede/laje: ponto de passagem'], ['Clique', 'noutra caixa ou no QD: termina'], ['Clique dir.', 'desfaz o último ponto'], ['Esc', 'cancela o traçado']]
+        : [['Clique', 'no quadro (QD) ou numa caixa: começa'], ['Delete', 'remove o eletroduto mirado']];
+      vm.contador = `Caixas ligadas ao quadro: ${prog.feitos}/${prog.total}`;
+      const no = noMirado();
+      if (ui.tracado) {
+        const m = (comprimentoCm(ui.tracado.caminho) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+        vm.alvo = `Traçando desde ${ui.tracado.de === QUADRO_ID ? 'o quadro' : rotuloPonto(ponto(ui.tracado.de.slice(3)))} · ${m} m`;
+      } else if (no) vm.alvo = `Mirando: ${no === QUADRO_ID ? 'quadro (QD)' : rotuloPonto(ponto(no.slice(3)))}`;
+      else if (alvo?.tipo === 'eletroduto') vm.alvo = `Mirando: eletroduto ${alvo.id}`;
+      vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
+    } else if (id === 'dimensionar') {
+      vm.titulo = 'Prancheta: dimensionar circuitos';
+      vm.instrucoes = [['Q', 'abre a prancheta'], ['M', 'planta baixa para conferir os trajetos']];
+      vm.contador = `Pontos em circuito: ${prog.feitos}/${prog.total}`;
+    } else if (id === 'fios') {
+      const circs = estado().instalacao.circuitos;
+      vm.ferramentas = circs.slice(0, 9).map((c, i) => ({ tecla: String(i + 1), nome: `${c.id} · ${NOME_TIPO_CIRCUITO[c.tipo]}${fiosPuxados(estado(), fase, c.id) ? ' ✓' : ''}`, ativa: i === ui.circuitoSel }));
+      const sel = circs[ui.circuitoSel];
+      vm.titulo = sel ? `Puxar fios: ${sel.id} · ${NOME_TIPO_CIRCUITO[sel.tipo]}` : 'Puxar fios';
+      vm.instrucoes = [['Segure E', 'mirando no quadro: puxa os fios do circuito'], ['1–9', 'escolhe o circuito'], ['Q', 'bancada de carretéis']];
+      vm.contador = `Circuitos com fios: ${prog.feitos}/${prog.total}`;
+      if (alvo?.tipo === 'quadro' || alvo?.tipo === 'disjuntor') {
+        vm.alvo = 'Mirando: quadro (QD)';
+        vm.mira = 'ok';
+      }
+      if (ui.puxar && (alvo?.tipo === 'quadro' || alvo?.tipo === 'disjuntor')) vm.progresso = Math.min(1, ui.puxar.t / TEMPO_PUXAR_S);
+    } else if (id === 'testar') {
+      vm.titulo = 'Ligar e testar';
+      vm.instrucoes = [['Clique', 'no geral e em cada disjuntor do quadro'], ['Clique', 'no interruptor: liga/desliga a luz'], ['Enter', 'vê o resultado da obra']];
+      const t = estado().teste;
+      vm.contador = `Geral ${t?.geral === 'ligado' ? 'ligado' : 'desligado'} · disjuntores testados: ${prog.feitos}/${prog.total}`;
+      if (alvo?.tipo === 'disjuntor') {
+        const s = alvo.id === GERAL ? t?.geral : t?.disjuntores?.[alvo.id];
+        vm.alvo = `Mirando: ${alvo.id === GERAL ? (alvo.dr ? 'DR geral (acompanha o geral)' : 'disjuntor geral') : `${alvo.dr ? 'DR de ' : 'disjuntor '}${alvo.id}`} · ${s ?? 'desligado'}`;
+        vm.mira = 'ok';
+      } else if (alvo?.tipo === 'interruptor' || (pontoMirado() && ponto(pontoMirado())?.tipo === 'interruptor')) {
+        vm.alvo = 'Mirando: interruptor';
+        vm.mira = 'ok';
+      }
+    }
+    vm.completo = prog.total > 0 && !prog.pendencias.length;
+    // Lista para conferir na planta baixa: id, diametro, comprimento e de onde a onde.
+    const nomeNo = (no) => (no === QUADRO_ID ? 'QD' : NOME_PONTO[ponto(no.slice(3))?.tipo] ?? no);
+    vm.eletrodutos = estado().instalacao.eletrodutos.map(
+      (e) => `${e.id} · Ø${e.diametroMm} mm · ${comprimentoM(e).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m · ${nomeNo(e.de)} → ${nomeNo(e.ate)}`,
+    );
+    if (ui.mensagem && performance.now() < ui.mensagemAte) vm.mensagem = ui.mensagem;
+    return vm;
+  }
+
+  function aCadaQuadro(dt) {
+    alvo = ativo() ? cena.mirar() : null;
+    const id = etapaId();
+    // Fita metrica 3D so na marcacao, mirando parede.
+    if (id === 'marcar-pontos' && alvo && alvo.tipo !== 'outro') {
+      const p = alvo.tipo === 'ponto' ? ponto(alvo.id) : null;
+      const sup = p ? { normal: p.normal } : superficieEm(fase, alvo.pos);
+      cena.definirFita(p ? p.posicao : alvo.pos, sup?.normal);
+    } else cena.definirFita(null);
+    // Previa do proximo trecho do eletroduto.
+    if (id === 'eletrodutos' && ui.tracado && alvo) {
+      const no = noMirado();
+      const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
+      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), fase, opc) : null);
+    } else cena.definirPrevia(null);
+    // Segurar E para chumbar.
+    if (ui.segurar && id === 'caixinhas') {
+      const pid = pontoMirado();
+      if (pid !== ui.segurar.pontoId) ui.segurar = { pontoId: pid, t: 0 };
+      else if (pid) {
+        ui.segurar.t += dt;
+        if (ui.segurar.t >= TEMPO_CHUMBAR_S) {
+          jogo.aplicar(chumbarCaixa, pid, ui.caixa);
+          avisar(`Caixa ${ui.caixa} chumbada: ${rotuloPonto(ponto(pid))}.`, 1600);
+          ui.segurar = null;
+        }
+      }
+    }
+    // Segurar E no quadro para puxar os fios do circuito escolhido.
+    if (ui.puxar && id === 'fios') {
+      const noQuadro = alvo && (alvo.tipo === 'quadro' || alvo.tipo === 'disjuntor');
+      if (!noQuadro) ui.puxar.t = 0;
+      else {
+        const cid = ui.puxar.circuitoId;
+        const erro = erroPuxar(estado(), fase, cid);
+        if (erro) {
+          avisar(erro, 2600);
+          ui.puxar = null;
+        } else {
+          ui.puxar.t += dt;
+          if (ui.puxar.t >= TEMPO_PUXAR_S) {
+            jogo.aplicar(puxarFios, fase, cid);
+            avisar(`Fios de ${cid} puxados do quadro até os pontos.`, 1800);
+            ui.puxar = null;
+            const prox = estado().instalacao.circuitos.findIndex((c) => !fiosPuxados(estado(), fase, c.id));
+            if (prox >= 0) ui.circuitoSel = prox;
+            redesenhar();
+          }
+        }
+      }
+    }
+    hud.renderObra(painelEtapa());
+  }
+  cena.aoQuadro(aCadaQuadro);
+  redesenhar();
+
+  // Para o modo dev (window.sim).
+  return {
+    ui,
+    get alvo() {
+      return alvo;
+    },
+    painelAberto,
+    painelDaEtapa,
+    fecharPaineis,
+    resultado,
+    primaria,
+    remover,
+    rolar,
+    escolher,
+    concluir,
+    voltar,
+    cancelarTracado,
+    redesenhar,
+    definirTracado(t) {
+      ui.tracado = t;
+      redesenhar();
+    },
+  };
+}

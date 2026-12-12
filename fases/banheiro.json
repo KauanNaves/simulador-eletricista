@@ -1,0 +1,42 @@
+{
+  "id": "banheiro",
+  "nome": "Banheiro",
+  "descricao": "Banheiro de 2,0 m x 2,5 m com box no canto. Instale chuveiro, tomada da pia, luz no teto e interruptor na entrada.",
+  "tensaoV": 220,
+  "sistema": "monofasico",
+  "peDireitoCm": 270,
+  "eixos": "Piso no plano x/z (cm), y para cima. Origem no canto do box.",
+  "comodos": [
+    { "id": "banheiro", "nome": "Banheiro", "larguraCm": 200, "profundidadeCm": 250, "areaMolhada": true },
+    { "id": "corredor", "nome": "Corredor", "larguraCm": 200, "profundidadeCm": 100, "areaMolhada": false }
+  ],
+  "box": { "comodo": "banheiro", "x": 0, "z": 0, "larguraCm": 90, "profundidadeCm": 90, "alturaRevestimentoCm": 210 },
+  "pia": { "comodo": "banheiro", "x": 200, "z": 145 },
+  "porta": { "comodo": "banheiro", "parede": "z=250", "paredeId": "divisoria", "xInicio": 100, "xFim": 170, "alturaCm": 210 },
+  "geometria": {
+    "unidade": "cm",
+    "nota": "Retangulos no piso (x1,z1)-(x2,z2) em cm. A cena converte para metros (1 unidade three.js = 1 m).",
+    "espessuraParedeCm": 15,
+    "areas": [
+      { "comodo": "banheiro", "x": 0, "z": 0, "larguraCm": 200, "profundidadeCm": 250 },
+      { "comodo": "corredor", "x": 0, "z": 265, "larguraCm": 200, "profundidadeCm": 100 }
+    ],
+    "paredes": [
+      { "id": "oeste", "x1": -15, "z1": -15, "x2": 0, "z2": 380 },
+      { "id": "leste", "x1": 200, "z1": -15, "x2": 215, "z2": 380 },
+      { "id": "norte", "x1": 0, "z1": -15, "x2": 200, "z2": 0 },
+      { "id": "divisoria", "x1": 0, "z1": 250, "x2": 200, "z2": 265 },
+      { "id": "fundo-corredor", "x1": 0, "z1": 365, "x2": 200, "z2": 380 }
+    ],
+    "soleiraBox": { "larguraCm": 5, "alturaCm": 3 },
+    "bancada": { "comodo": "banheiro", "x1": 150, "z1": 115, "x2": 200, "z2": 175, "alturaCm": 85, "espessuraCm": 4 },
+    "vaso": { "comodo": "banheiro", "x1": 131, "z1": 0, "x2": 169, "z2": 65 },
+    "quadro": { "comodo": "corredor", "paredeId": "fundo-corredor", "x": 50, "z": 365, "yCentroCm": 150, "larguraCm": 30, "alturaCm": 40, "profundidadeCm": 9, "voltadoPara": "-z" }
+  },
+  "pedido": [
+    { "id": "chuveiro", "tipo": "chuveiro", "comodo": "banheiro", "potenciaVA": 5500, "descricao": "chuveiro elétrico de 5500 W" },
+    { "id": "tomada-pia", "tipo": "tomada", "comodo": "banheiro", "potenciaVA": 600, "perto": { "x": 200, "z": 145, "raioCm": 80 }, "descricao": "1 tomada perto da pia" },
+    { "id": "luz-teto", "tipo": "luz", "comodo": "banheiro", "potenciaVA": 100, "descricao": "1 ponto de luz no teto" },
+    { "id": "interruptor-entrada", "tipo": "interruptor", "comodo": "banheiro", "perto": { "x": 135, "z": 250, "raioCm": 80 }, "descricao": "1 interruptor na entrada" }
+  ]
+}

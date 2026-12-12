@@ -1,0 +1,115 @@
+{
+  "versao": "0.1.0",
+  "descricao": "Valores de norma usados pelo motor eletrico. Nenhum numero de norma fica no codigo. Valores fora da tabela validada pelo Kauan estao listados em VALIDACAO.md.",
+
+  "secaoMinimaMm2": {
+    "iluminacao": 1.5,
+    "tug": 2.5,
+    "tue": 2.5
+  },
+
+  "tiposPontoPorCircuito": {
+    "iluminacao": ["luz", "interruptor"],
+    "tug": ["tomada"],
+    "tue": ["tomada", "chuveiro"]
+  },
+
+  "condutoresObrigatorios": ["fase", "neutro"],
+  "retornoObrigatorioComInterruptor": true,
+  "terraObrigatorioEm": ["iluminacao", "tug", "tue"],
+
+  "circuitoExclusivo": {
+    "correnteAcimaDeA": 10
+  },
+
+  "dr": {
+    "sensibilidadeMaximaMa": 30,
+    "obrigatorioEmAreaMolhada": true
+  },
+
+  "cores": {
+    "neutro": ["azul-claro"],
+    "terra": ["verde", "verde-amarelo"],
+    "proibidasFaseRetorno": ["azul-claro", "verde", "verde-amarelo"]
+  },
+
+  "alturasCm": {
+    "tomadaBaixa": 30,
+    "tomadaMedia": 120,
+    "tomadaAlta": 220,
+    "interruptor": 120,
+    "toleranciaCm": 5
+  },
+
+  "potenciaMinimaVA": {
+    "tomadaAreaMolhada": 600,
+    "luz": 100
+  },
+
+  "ocupacaoMaximaEletroduto": {
+    "1": 0.53,
+    "2": 0.31,
+    "3ouMais": 0.40
+  },
+
+  "quedaTensaoMaximaPercent": 4,
+
+  "areaMolhada": {
+    "distanciaMinimaBoxCm": 60,
+    "pontosVerificadosBox": ["tomada", "interruptor"]
+  },
+
+  "capacidadeConducaoA": {
+    "1.5": 17.5,
+    "2.5": 24,
+    "4": 32,
+    "6": 41,
+    "10": 57
+  },
+
+  "disjuntoresComerciaisA": [10, 16, 20, 25, 32, 40, 50],
+
+  "resistividadeCobreOhmMm2PorM": 0.021,
+
+  "diametroExternoCaboMm": {
+    "1.5": 3.0,
+    "2.5": 3.7,
+    "4": 4.3,
+    "6": 4.9,
+    "10": 6.4
+  },
+
+  "diametroInternoEletrodutoMm": {
+    "20": 15.4,
+    "25": 19.6,
+    "32": 25.5
+  },
+
+  "boasPraticas": {
+    "descricao": "Boa pratica de obra, nao e norma: gera avisos, nunca reprova.",
+    "caixaPorPonto": {
+      "luz": ["octogonal"],
+      "tomada": ["4x2"],
+      "interruptor": ["4x2"],
+      "chuveiro": ["4x2", "4x4"]
+    }
+  },
+  "pontuacao": {
+    "descricao": "Pontuacao do jogo (nao e norma). Seguranca comeca em 100 e perde por falha/aviso; nota final ponderada.",
+    "penalidadeSeguranca": { "choque": 40, "aquecimento": 30, "desarme": 15, "fora_da_norma": 10, "incompleto": 10, "aviso": 3 },
+    "pesos": { "seguranca": 0.6, "custo": 0.25, "tempo": 0.15 },
+    "custo": { "notaCheiaAteRazao": 1.1, "notaZeroEmRazao": 2.0 },
+    "tempo": { "notaCheiaAteMin": 15, "notaZeroEmMin": 60 }
+  },
+
+  "sobrasFioM": { "porCaixa": 0.2, "quadro": 0.5 },
+
+  "precos": {
+    "descricao": "Valores aproximados em R$ (varejo, 2026). A validar pelo Kauan.",
+    "eletrodutoPorM": { "20": 2.0, "25": 2.6, "32": 3.8 },
+    "fioPorM": { "1.5": 1.6, "2.5": 2.4, "4": 3.9, "6": 5.8, "10": 9.6 },
+    "caixa": { "4x2": 2.5, "4x4": 4.5, "octogonal": 6.0 },
+    "disjuntor": { "10": 16, "16": 16, "20": 17, "25": 18, "32": 19, "40": 26, "50": 29 },
+    "dr": 140
+  }
+}

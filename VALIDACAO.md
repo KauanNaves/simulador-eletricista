@@ -1,0 +1,91 @@
+# Valores a validar
+
+Tudo o que está em `regras/regras.json` (ou que o motor decide) e **não** estava na tabela validada pelo Kauan.
+Cada item: **a validar pelo Kauan**, com a fonte ou o raciocínio.
+
+## Tabelas numéricas
+
+### 1. Capacidade de condução de corrente (`capacidadeConducaoA`) — a validar pelo Kauan
+| Seção (mm²) | 1,5 | 2,5 | 4 | 6 | 10 |
+|---|---|---|---|---|---|
+| Iz (A) | 17,5 | 24 | 32 | 41 | 57 |
+
+Fonte: NBR 5410, tabela 36: cobre, isolação PVC 70 °C, método de referência B1 (condutores isolados em eletroduto embutido em alvenaria), 2 condutores carregados, 30 °C ambiente.
+**O MVP não aplica** fator de agrupamento (tab. 42) nem de temperatura. Com vários circuitos no mesmo eletroduto, o Iz real é menor.
+
+### 2. Disjuntores comerciais (`disjuntoresComerciaisA`) — a validar pelo Kauan
+10, 16, 20, 25, 32, 40, 50 A. São os valores comuns de minidisjuntores curva C no varejo brasileiro.
+Ficaram de fora 6 e 63 A.
+
+### 3. Resistividade do cobre (`resistividadeCobreOhmMm2PorM`) — **decidido pelo Kauan**
+0,021 Ω·mm²/m (cobre na temperatura de operação, 70 °C). É o valor conservador: a queda calculada fica cerca de 20% maior que com 0,0172 (20 °C).
+
+### 4. Fórmula de queda de tensão — a validar pelo Kauan
+ΔV% = (2 · ρ · L · Ib) / (S · V) · 100, monofásica, com L = comprimento do quadro até o ponto mais distante (`comprimentoM` do circuito).
+Simplificações: considera a carga toda concentrada no fim do trecho, ignora a reatância e não soma a queda do ramal de entrada.
+
+### 5. Diâmetro externo dos cabos (`diametroExternoCaboMm`) — a validar pelo Kauan
+| Seção (mm²) | 1,5 | 2,5 | 4 | 6 | 10 |
+|---|---|---|---|---|---|
+| Ø externo (mm) | 3,0 | 3,7 | 4,3 | 4,9 | 6,4 |
+
+Raciocínio: valores médios de catálogo de cabo flexível 450/750 V com isolação PVC (tipo Superastic Flex/Cobrecom Flex). Cada fabricante varia uns ±0,2 mm, e arredondei para cima.
+
+### 6. Diâmetro interno dos eletrodutos (`diametroInternoEletrodutoMm`) — a validar pelo Kauan
+| Nominal | 20 mm (1/2") | 25 mm (3/4") | 32 mm (1") |
+|---|---|---|---|
+| Ø interno (mm) | 15,4 | 19,6 | 25,5 |
+
+Raciocínio: eletroduto flexível corrugado de PVC (NBR 15465), o mais usado embutido em residência. É o caso mais apertado: o rígido roscável tem o interior maior (cerca de 16, 21 e 27 mm).
+
+### 7. Ocupação com 1 e 2 condutores (`ocupacaoMaximaEletroduto`) — a validar pelo Kauan
+53% (1 condutor) e 31% (2 condutores), conforme a NBR 5410 (6.2.11.1.6). O valor de 40% (3 ou mais) já estava validado.
+A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
+
+## Decisões de regra (não numéricas)
+
+8. **Tipos de ponto por circuito** (`tiposPontoPorCircuito`): iluminação só alimenta luz e interruptor, TUG só tomada, e TUE alimenta tomada ou chuveiro. Isso impede, por exemplo, ligar uma tomada num circuito de 1,5 mm² para escapar do mínimo de 2,5 mm². A validar pelo Kauan.
+9. **Terra obrigatório em todos os circuitos, inclusive iluminação** (`terraObrigatorioEm: ["iluminacao", "tug", "tue"]`), como pede a NBR 5410. Falta de terra sai como `choque`. **Decidido pelo Kauan.**
+10. **Fase e neutro obrigatórios em todo circuito**, e **retorno obrigatório quando o circuito tem interruptor** (`condutoresObrigatorios`, `retornoObrigatorioComInterruptor`). Quando falta, a falha sai como `incompleto`. A validar pelo Kauan.
+11. **Distância mínima de 60 cm do box para tomada e interruptor** (`pontosVerificadosBox: ["tomada", "interruptor"]`). A distância é medida na horizontal até a borda do retângulo do box, e exatamente 60 cm passa. **Decidido pelo Kauan.**
+12. **Circuito exclusivo**: vale para corrente **estritamente** acima de 10 A (10,0 A exatos não exigem). A corrente considerada é a do equipamento (potência ÷ tensão). A validar pelo Kauan.
+13. **Corrente de projeto** = soma das potências do circuito ÷ tensão, sem fator de demanda e com fator de potência 1 (W = VA). A validar pelo Kauan.
+14. **Tolerância de altura** ±5 cm (`alturasCm.toleranciaCm`). Era sugestão da especificação; confirmar. As alturas do ponto de luz (teto) e do chuveiro não são verificadas.
+15. **DR**: além de `temDR`, se o circuito informar `drSensibilidadeMa` acima de 30, a falha sai como `choque`.
+16. **Disjuntor fora da lista comercial** gera `fora_da_norma` (regra `disjuntor_comercial`). Seção sem Iz tabelado e eletroduto sem diâmetro tabelado também geram `fora_da_norma`.
+17. **Aquecimento**: se Ib > Iz, só essa mensagem aparece. A mensagem de In > Iz só aparece quando Ib ≤ Iz, para não repetir o aviso.
+18. **Ponto sem cômodo** (ou com cômodo que não existe na fase) gera falha `incompleto` (regra `comodo_ponto`). Antes ele escapava das regras de box, DR e 600 VA. **Decidido pelo Kauan.**
+
+## Instalação de referência (testes/fixtures/banheiro-referencia.json) — a validar pelo Kauan
+- Os três circuitos ficam no **DR geral do quadro** (`drGeral: true`, ver item 25).
+- Circuito 1, iluminação: 1,5 mm², disjuntor 10 A, DR, 10 m. Fase preta, neutro azul-claro, retorno branco, terra verde-amarelo (o terra agora é obrigatório).
+- Todos os pontos informam `comodo: "banheiro"`; o interruptor (x 185, z 250) fica longe do box. A luz do teto fica a 270 cm (pé-direito da fase).
+- Circuito 2, TUG da pia: 2,5 mm², disjuntor 16 A, DR, 9 m, 600 VA, tomada a 120 cm.
+- Circuito 3, TUE do chuveiro: 5500 W / 220 V = 25,0 A, cabo de **4 mm² com disjuntor de 32 A** (25 ≤ 32 ≤ 32), DR, 8 m, queda de 0,95% (com ρ = 0,021). Muitos eletricistas usam 6 mm² + 40 A. As duas opções passam no motor.
+- Eletrodutos: E1 de 25 mm com os circuitos 1 e 2 (≈20% de ocupação). E2 de 20 mm com o circuito 3 (≈23%).
+- Na prática, DR de 30 mA no chuveiro pode desarmar com chuveiro de resistência exposta. Fica a observação para o roteiro do jogo.
+
+## Fase P (etapas 2 a 4) — a validar pelo Kauan
+19. **Boa prática de caixa** (`boasPraticas.caixaPorPonto`): luz → octogonal; tomada e interruptor → 4x2; chuveiro → 4x2 ou 4x4. Gera aviso, não reprova. Ponto sem caixa também gera aviso.
+20. **Medidas das caixas no 3D**: 4x2 = 5,5 × 10,5 cm (em pé), 4x4 = 10,5 × 10,5 cm, octogonal ≈ 10,5 cm.
+21. **Rota do eletroduto**: na parede só trechos horizontais e verticais; saindo de caixa/QD sobe ou desce primeiro; entre pontos de passagem anda primeiro na horizontal. Da parede para outra parede ele passa sempre pela laje (não contorna o canto na horizontal).
+22. **Comprimento do circuito** = caminho pelos eletrodutos (Dijkstra no grafo) do topo do QD até o centro da caixa do ponto **mais distante** do circuito, **sem sobra**. É o `comprimentoM` que o motor usa na queda de tensão. As sobras de fio (20 cm por caixa, 50 cm no quadro) entram **só** no cálculo de material/custo. **Decidido pelo Kauan.**
+23. **Cores**: corrugado amarelo na parede, laranja (reforçado) na laje.
+
+## Fase D (etapas 5 a 7, pontuação) — a validar pelo Kauan
+24. **Preços** (`precos` em regras.json): valores aproximados de varejo em R$ (2026). **A validar.**
+    | Item | Preço |
+    |---|---|
+    | Eletroduto corrugado Ø 20 / 25 / 32 mm | R$ 2,00 / 2,60 / 3,80 por metro |
+    | Cabo flexível 1,5 / 2,5 / 4 / 6 / 10 mm² | R$ 1,60 / 2,40 / 3,90 / 5,80 / 9,60 por metro |
+    | Caixa 4x2 / 4x4 / octogonal | R$ 2,50 / 4,50 / 6,00 |
+    | Disjuntor 10–16 / 20 / 25 / 32 / 40 / 50 A | R$ 16 / 17 / 18 / 19 / 26 / 29 |
+    | DR 30 mA | R$ 140 |
+25. **DR geral do quadro (decidido pelo coordenador)**: na prancheta cada circuito escolhe **sem DR**, **DR próprio** (um DR só dele) ou **DR geral do quadro** (um DR que protege vários circuitos). Para o motor, DR próprio e DR geral são `temDR = true` (o campo `drGeral` só muda o quadro 3D e o custo). No custo, cada DR próprio conta um e o DR geral conta **uma vez só**, não importa quantos circuitos ele protege. A referência usa o DR geral nos três circuitos do banheiro: 1 DR = R$ 140 e o custo de referência caiu de R$ 701,85 para **R$ 421,85**. No quadro 3D o DR geral fica ao lado do geral e acompanha o geral.
+    **A validar pelo Kauan**: (a) o preço do DR geral é o mesmo do DR por circuito (R$ 140, `precos.dr`), mas o DR geral precisa de corrente nominal maior (soma dos disjuntores do banheiro dá 58 A; na prática um DR bipolar 63 A, ou 40 A com estudo de demanda), que costuma custar mais; (b) com o chuveiro no mesmo DR, uma fuga do chuveiro desarma também a luz e a tomada (é o motivo de alguns eletricistas preferirem DR próprio no chuveiro). O jogo aceita as duas escolhas.
+26. **Metros de fio** = soma dos eletrodutos do trajeto do circuito (união dos caminhos do quadro até cada ponto) × número de condutores + 20 cm por caixa por onde o circuito passa + 50 cm no quadro, por condutor (`sobrasFioM`). Simplificação: todos os condutores percorrem o trajeto inteiro (o retorno, na prática, só vai do interruptor à luz).
+27. **Pontuação** (`pontuacao` em regras.json): segurança começa em 100 e perde **por falha** (choque −40, aquecimento −30, desarme −15, fora da norma −10, incompleto −10) e por aviso (−3), mínimo 0. Custo: até 110% da referência = 100, cai em linha reta até 0 em 200%. Tempo: 100 até 15 min, 0 em 60 min. Final = 60% segurança + 25% custo + 15% tempo. Reprovada se o motor reprovar, mesmo com nota. A validar.
+28. **Cronômetro**: conta da etapa 2 até abrir o resultado (para na tela final); "Corrigir" volta a contar. Não conta o tempo com o jogo fechado (é salvo junto da obra).
+29. **Desarme no teste**: o disjuntor de um circuito com falha `desarme` cai quando é ligado com o geral ligado (ou quando o geral é ligado com ele ligado). Aquecimento, choque e alertas só aparecem com o circuito energizado.
+30. **Interruptor comanda a luz** (`comandaId` no interruptor). Na prancheta o jogador escolhe a luz ("Comanda: luz 1"); nada vem marcado. Interruptor e luz em circuitos diferentes é pendência da etapa 5.
+31. **Pedido do cliente**: só o chuveiro mostra potência (é equipamento); a previsão da tomada e da luz fica para o jogador (o motor cobra 600 VA e 100 VA).

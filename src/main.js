@@ -1,0 +1,267 @@
+// Liga estado do jogo, cena 3D e HUD.
+import './ui/estilo.css';
+import fase from '../fases/banheiro.json';
+import regras from '../regras/regras.json';
+import { criarJogo, avancarEtapa, alternarVista, criarEstado, etapaAtual } from './jogo/estado.js';
+import { criarCena } from './cena/index.js';
+import { criarHud } from './ui/hud.js';
+import { criarTelaInicial } from './ui/telaInicial.js';
+import { criarContadorFps } from './ui/fps.js';
+import { criarInteracao } from './interacao.js';
+import { irParaEtapa } from './jogo/estado.js';
+import { marcarPonto, chumbarCaixa, ajustarAltura } from './jogo/obra.js';
+import { tracarEletroduto, distanciasAoQuadro, iniciarTracado, adicionarPassagem } from './jogo/tracado.js';
+import { marcarExemplo, chumbarExemplo, montarExemplo, dimensionarExemplo, fiosExemplo, montarExemploCompleto, montarExemploComErros, CIRCUITOS_COM_ERROS } from './jogo/exemplo.js';
+import { criarCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirComando } from './jogo/circuitos.js';
+import { adicionarCondutor, alterarCondutor, puxarFios } from './jogo/fios.js';
+import { alternarDisjuntor, alternarInterruptor, efeitosDoTeste, GERAL } from './jogo/teste.js';
+import { avaliarObra } from './jogo/pontuacao.js';
+import { salvar, carregar, apagar } from './jogo/salvamento.js';
+import { criarPrancheta } from './ui/prancheta.js';
+import { criarBancada } from './ui/bancada.js';
+import { criarResultado } from './ui/resultado.js';
+
+// localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
+function storageSeguro() {
+  try {
+    const s = window.localStorage;
+    const k = '__teste__';
+    s.setItem(k, '1');
+    s.removeItem(k);
+    return s;
+  } catch {
+    return null;
+  }
+}
+const storage = storageSeguro();
+
+// Modo dev: `npm run dev` ou ?dev=1 na URL (contador de FPS e funcoes de debug em window.sim).
+const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
+
+const jogo = criarJogo(fase);
+const cena = criarCena({
+  container: document.querySelector('#cena'),
+  camadaRotulos: document.querySelector('#rotulos'),
+  fase,
+});
+
+const hud = criarHud(document.querySelector('#hud'), fase, {
+  aoComecarMarcar() {
+    hud.abrirPedido(false);
+    jogo.aplicar(avancarEtapa);
+    cena.controles.travar();
+  },
+  aoFecharPedido() {
+    hud.abrirPedido(false);
+    cena.controles.travar();
+  },
+  aoConcluir: () => interacao.concluir(),
+  aoVoltar: () => interacao.voltar(),
+});
+
+let iniciado = false;
+// Cronometro: do inicio da etapa 2 ate o teste (para enquanto a tela final esta aberta).
+let tempoS = 0;
+let finalizado = false;
+const raizHud = document.querySelector('#hud');
+const acoesPainel = {
+  aoConcluir: () => interacao.concluir(),
+  aoVoltar: () => interacao.voltar(),
+  aoFechar: () => interacao.painelDaEtapa(false) && cena.controles.travar(),
+};
+const paineis = {
+  prancheta: criarPrancheta(raizHud, { jogo, fase, regras, ...acoesPainel }),
+  bancada: criarBancada(raizHud, { jogo, fase, regras, ...acoesPainel }),
+  resultado: criarResultado(raizHud, {
+    aoFechar: () => {
+      paineis.resultado.fechar();
+      aoPainel(false);
+      cena.controles.travar();
+    },
+    aoCorrigir: (etapaId) => {
+      finalizado = false;
+      paineis.resultado.fechar();
+      aoPainel(false);
+      jogo.aplicar(irParaEtapa, etapaId);
+      salvarAgora();
+    },
+    aoNovaObra: () => novaObra(),
+  }),
+};
+function aoPainel(aberto) {
+  hud.definirPainel(aberto || interacao.painelAberto());
+  sincronizar(jogo.estado);
+}
+const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado, paineis, aoFinalizar: finalizar, aoPainel });
+
+function finalizar() {
+  finalizado = true;
+  cena.controles.soltar();
+  const av = avaliarObra(jogo.estado, fase, regras, tempoS);
+  paineis.resultado.abrir(av, jogo.estado.instalacao);
+  aoPainel(true);
+  salvarAgora();
+  return av;
+}
+
+function novaObra() {
+  apagar(storage);
+  finalizado = false;
+  tempoS = 0;
+  interacao.fecharPaineis();
+  jogo.aplicar(() => criarEstado(fase));
+  hud.abrirPedido(true);
+  sincronizar(jogo.estado);
+}
+
+function salvarAgora() {
+  if (iniciado) salvar(storage, fase.id, { estado: jogo.estado, tempoS, finalizado });
+}
+
+function sincronizar(estado) {
+  if (estado.vista !== cena.vista) cena.definirVista(estado.vista);
+  cena.controles.ativo = estado.vista === 'primeira-pessoa' && !hud.pedidoAberto && !interacao.painelAberto();
+  hud.render(estado);
+}
+jogo.assinar(sincronizar);
+// Autosave a cada mudanca de etapa e a cada 30 s.
+jogo.assinar((novo, anterior) => {
+  if (novo.etapa !== anterior.etapa) salvarAgora();
+});
+setInterval(salvarAgora, 30000);
+cena.aoQuadro((dt) => {
+  if (iniciado && !finalizado && jogo.estado.etapa >= 1) tempoS += dt;
+  hud.definirTempo(tempoS);
+});
+
+cena.controles.pointer.addEventListener('lock', () => hud.definirTravado(true));
+cena.controles.pointer.addEventListener('unlock', () => hud.definirTravado(false));
+
+// Clique no canvas trava o mouse (so em primeira pessoa e sem painel aberto).
+cena.renderer.domElement.addEventListener('click', () => {
+  if (!iniciado || hud.pedidoAberto || interacao.painelAberto() || jogo.estado.vista !== 'primeira-pessoa') return;
+  cena.controles.travar();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!iniciado || e.repeat || e.target?.closest?.('input, select, textarea')) return;
+  if (interacao.painelAberto()) return;
+  if (e.code === 'KeyM') {
+    if (hud.pedidoAberto) return;
+    jogo.aplicar(alternarVista);
+    if (jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
+  } else if (e.code === 'KeyP') {
+    const abrir = !hud.pedidoAberto;
+    if (abrir) cena.controles.soltar();
+    hud.abrirPedido(abrir);
+    sincronizar(jogo.estado);
+    if (!abrir && jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
+  }
+});
+
+const save = carregar(storage, fase.id);
+criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
+  iniciado = true;
+  raizHud.hidden = false;
+  if (continuar && save) {
+    try {
+      tempoS = save.tempoS;
+      jogo.aplicar(() => save.estado);
+      sincronizar(jogo.estado);
+      if (save.finalizado && etapaAtual(jogo.estado).id === 'testar') finalizar();
+      else if (!interacao.painelDaEtapa(true) && jogo.estado.etapa === 0) hud.abrirPedido(true);
+      return;
+    } catch (erro) {
+      // Save que passou na checagem mas nao abre: comeca obra nova em vez de travar.
+      console.warn('Save da obra ignorado:', erro);
+      tempoS = 0;
+      finalizado = false;
+      interacao.fecharPaineis();
+      jogo.aplicar(() => criarEstado(fase));
+    }
+  }
+  apagar(storage);
+  hud.abrirPedido(true); // etapa 1: o pedido do cliente
+  sincronizar(jogo.estado);
+}, save);
+hud.render(jogo.estado);
+
+if (DEV) {
+  cena.aoQuadro(criarContadorFps(hud.elementoFps));
+  // Debug: posicionar a camera, trocar de vista e ler o estado pelo console (ou pelo Playwright).
+  window.sim = {
+    jogo,
+    cena,
+    hud,
+    iniciar: () => document.querySelector('#botao-iniciar')?.click(),
+    posicionar: (x, z, yaw = 0, pitch = 0) => cena.posicionar(x, z, yaw, pitch),
+    vista: (v) => {
+      if (jogo.estado.vista !== v) jogo.aplicar(alternarVista);
+    },
+    fecharPedido: () => hud.abrirPedido(false) || sincronizar(jogo.estado),
+    info: () => cena.infoDebug(),
+    // Etapas 2-4 por codigo (testes visuais e QA). Posicoes em cm.
+    etapa: (id) => jogo.aplicar(irParaEtapa, id),
+    marcarPonto: (tipo, x, y, z) => jogo.aplicar(marcarPonto, fase, tipo, { x, y, z }),
+    ajustarAltura: (pontoId, deltaCm) => jogo.aplicar(ajustarAltura, fase, pontoId, deltaCm),
+    chumbarCaixa: (pontoId, tipo) => jogo.aplicar(chumbarCaixa, pontoId, tipo),
+    /** de/ate: 'QD' ou id da caixa ('cx-tomada-1'); passagens: [{x,y,z}]. */
+    tracarEletroduto: (de, passagens, ate, diametroMm = 20) => jogo.aplicar(tracarEletroduto, fase, de, passagens, ate, diametroMm),
+    /** Deixa um tracado em andamento (aparece em branco com a previa do proximo trecho). */
+    tracadoEmAndamento: (de, passagens = [], diametroMm = 20) =>
+      interacao.definirTracado(passagens.reduce((t, p) => adicionarPassagem(t, fase, p), iniciarTracado(jogo.estado, fase, de, diametroMm))),
+    exemplo: (ate = 'eletrodutos') => {
+      const f = {
+        'marcar-pontos': marcarExemplo,
+        caixinhas: (e) => chumbarExemplo(marcarExemplo(e, fase)),
+        eletrodutos: montarExemplo,
+        dimensionar: (e) => dimensionarExemplo(montarExemplo(e, fase), fase),
+        fios: montarExemploCompleto,
+        erros: montarExemploComErros,
+        'dimensionar-erros': (e) => dimensionarExemplo(montarExemplo(e, fase), fase, CIRCUITOS_COM_ERROS),
+      }[ate];
+      jogo.aplicar((e) => f(e, fase));
+    },
+    // Etapas 5-7 por codigo.
+    criarCircuito: (tipo) => jogo.aplicar(criarCircuito, tipo),
+    atualizarCircuito: (id, campos) => jogo.aplicar(atualizarCircuito, id, campos),
+    atribuir: (pontoId, circuitoId) => jogo.aplicar(atribuirPonto, pontoId, circuitoId),
+    potencia: (pontoId, va) => jogo.aplicar(definirPotencia, pontoId, va),
+    comando: (interruptorId, luzId) => jogo.aplicar(definirComando, interruptorId, luzId),
+    condutor: (circuitoId, funcao, cor, secaoMm2) => {
+      jogo.aplicar(adicionarCondutor, circuitoId, funcao);
+      const i = jogo.estado.instalacao.circuitos.find((c) => c.id === circuitoId).condutores.length - 1;
+      jogo.aplicar(alterarCondutor, circuitoId, i, { cor, secaoMm2 });
+    },
+    puxar: (circuitoId) => jogo.aplicar(puxarFios, fase, circuitoId),
+    /** Segura E no quadro por codigo: comeca o puxar (o tempo corre a cada quadro com a mira no QD). */
+    segurarE: (v = true) => document.dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { code: 'KeyE' })),
+    painel: (abrir) => interacao.painelDaEtapa(abrir),
+    disjuntor: (id) => jogo.aplicar(alternarDisjuntor, id, interacao.resultado()),
+    ligarTudo: () => {
+      if (jogo.estado.teste?.geral !== 'ligado') jogo.aplicar(alternarDisjuntor, GERAL, interacao.resultado());
+      for (const c of jogo.estado.instalacao.circuitos) if (jogo.estado.teste?.disjuntores?.[c.id] !== 'ligado') jogo.aplicar(alternarDisjuntor, c.id, interacao.resultado());
+    },
+    interruptor: (pontoId) => jogo.aplicar(alternarInterruptor, pontoId),
+    efeitos: () => efeitosDoTeste(jogo.estado, fase, interacao.resultado()),
+    resultado: () => interacao.resultado(),
+    finalizar,
+    novaObra,
+    tempo: (s) => (s === undefined ? tempoS : (tempoS = s)),
+    salvarAgora,
+    comprimentos: () => Object.fromEntries(distanciasAoQuadro(jogo.estado, fase)),
+    /** Mira e fita sem travar o mouse (o Playwright nao trava o ponteiro). */
+    forcarMira: (v = true) => {
+      interacao.ui.forcarMira = v;
+      hud.definirTravado(v);
+    },
+    alvo: () => interacao.alvo,
+    clicar: () => interacao.primaria(),
+    remover: () => interacao.remover(),
+    rolar: (deltaY, rapido = false) => interacao.rolar(deltaY, rapido),
+    ferramenta: (n) => interacao.escolher(n),
+    concluir: () => interacao.concluir(),
+    voltar: () => interacao.voltar(),
+    interacao,
+  };
+}
