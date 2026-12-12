@@ -81,8 +81,8 @@ describe('isolamento do motor', () => {
     const pasta = new URL('../motor/', import.meta.url);
     for (const arquivo of readdirSync(pasta)) {
       const codigo = readFileSync(new URL(arquivo, pasta), 'utf8');
-      expect(codigo).not.toMatch(/from\s+['"]three/);
-      expect(codigo).not.toMatch(/\b(document|window)\./);
+      expect(codigo).not.toMatch(/(from\s+|import\s*\(\s*)['"]three/);
+      expect(codigo).not.toMatch(/\b(document|window|globalThis|self|navigator|localStorage|sessionStorage|requestAnimationFrame|HTMLElement)\b/);
     }
   });
 });

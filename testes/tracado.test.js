@@ -7,7 +7,7 @@ import { criarEstado, irParaEtapa, progressoEtapa, concluirEtapa, etapaAtual } f
 import {
   QUADRO_ID, noDoQuadro, rotaOrtogonal, comprimentoCm, comprimentoM, iniciarTracado, adicionarPassagem,
   previaTracado, concluirTracado, tracarEletroduto, removerEletroduto, distanciasAoQuadro, caixasDesconectadas,
-  comprimentoAtePonto, noProximo,
+  comprimentoAtePonto, noProximo, grafoEletrodutos,
 } from '../src/jogo/tracado.js';
 import { removerCaixa } from '../src/jogo/obra.js';
 import { marcarExemplo, chumbarExemplo, tracarExemplo } from '../src/jogo/exemplo.js';
@@ -108,6 +108,18 @@ describe('grafo: caminho mais curto ate o quadro (Dijkstra)', () => {
     expect(concluirEtapa(e, fase)).toBe(e);
     const ok = tracarExemplo(comCaixas(), fase);
     expect(etapaAtual(concluirEtapa(ok, fase)).id).toBe('dimensionar');
+  });
+  it('auto-ligacao e recusada (e ignorada no grafo); eletroduto duplicado nao muda a distancia', () => {
+    const base = tracarExemplo(comCaixas(), fase);
+    expect(tracarEletroduto(base, fase, 'cx-luz-1', [], 'cx-luz-1', 20)).toBe(base);
+    const laco = { ...base.instalacao.eletrodutos[0], id: 'E9', de: 'cx-luz-1', ate: 'cx-luz-1' };
+    const comLaco = { ...base, instalacao: { ...base.instalacao, eletrodutos: [...base.instalacao.eletrodutos, laco] } };
+    expect(grafoEletrodutos(comLaco, fase).get('cx-luz-1').some((a) => a.eletrodutoId === 'E9')).toBe(false);
+    const dup = tracarEletroduto(base, fase, QUADRO_ID, [{ x: 50, y: 270, z: 300 }], 'cx-luz-1', 25);
+    expect(dup.instalacao.eletrodutos).toHaveLength(base.instalacao.eletrodutos.length + 1);
+    const antes = distanciasAoQuadro(base, fase);
+    const depois = distanciasAoQuadro(dup, fase);
+    for (const [no, d] of antes) expect(depois.get(no).comprimentoM).toBe(d.comprimentoM);
   });
   it('remover a caixa remove os eletrodutos dela', () => {
     const e = removerCaixa(tracarExemplo(comCaixas(), fase), 'cx-luz-1');
