@@ -27,6 +27,7 @@ import {
   verificarQuedaTensao,
   verificarDistanciaBox,
   verificarPedido,
+  verificarBoasPraticas,
 } from './verificacoes.js';
 
 export * from './calculos.js';
@@ -58,6 +59,7 @@ export function criarContexto(instalacao, fase, regras) {
   const circuitos = instalacao.circuitos || [];
   const eletrodutos = instalacao.eletrodutos || [];
   return {
+    caixas: Array.isArray(instalacao.caixas) ? instalacao.caixas : null,
     instalacao,
     fase,
     regras,
@@ -70,6 +72,9 @@ export function criarContexto(instalacao, fase, regras) {
     pontosDe: (circuitoId) => pontosDoCircuito(circuitoId, pontos),
   };
 }
+
+// Boas praticas: geram `avisos`, que nao reprovam.
+export const VERIFICACOES_AVISO = [verificarBoasPraticas];
 
 // Valores calculados, uteis para a interface mostrar ao aluno.
 function calcularMedidas(ctx) {
@@ -109,10 +114,12 @@ function calcularMedidas(ctx) {
 
 /**
  * Testa a instalacao montada pelo jogador contra as regras.
- * @returns {{ aprovado: boolean, falhas: Array<{tipo, circuitoId?, pontoId?, eletrodutoId?, pedidoId?, regra, mensagem}>, medidas: object }}
+ * @returns {{ aprovado: boolean, falhas: Array<{tipo, circuitoId?, pontoId?, eletrodutoId?, pedidoId?, regra, mensagem}>,
+ *            avisos: Array<{tipo: 'boa_pratica', pontoId?, caixaId?, regra, mensagem}>, medidas: object }}
  */
 export function testarInstalacao(instalacao, fase, regras) {
   const ctx = criarContexto(instalacao, fase, regras);
   const falhas = VERIFICACOES.flatMap((verificar) => verificar(ctx));
-  return { aprovado: falhas.length === 0, falhas, medidas: calcularMedidas(ctx) };
+  const avisos = VERIFICACOES_AVISO.flatMap((verificar) => verificar(ctx));
+  return { aprovado: falhas.length === 0, falhas, avisos, medidas: calcularMedidas(ctx) };
 }

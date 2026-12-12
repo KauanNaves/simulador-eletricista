@@ -83,5 +83,15 @@
     "20": 15.4,
     "25": 19.6,
     "32": 25.5
+  },
+
+  "boasPraticas": {
+    "descricao": "Boa pratica de obra, nao e norma: gera avisos, nunca reprova.",
+    "caixaPorPonto": {
+      "luz": ["octogonal"],
+      "tomada": ["4x2"],
+      "interruptor": ["4x2"],
+      "chuveiro": ["4x2", "4x4"]
+    }
   }
 }

@@ -483,3 +483,26 @@ export function verificarPedido(ctx) {
   }
   return falhas;
 }
+
+// Boa pratica (nao e norma): caixa certa para cada ponto. So roda quando a instalacao traz `caixas`.
+// Devolve avisos (tipo 'boa_pratica'), que vao para `avisos` e nao reprovam.
+export function verificarBoasPraticas(ctx) {
+  const tabela = ctx.regras.boasPraticas?.caixaPorPonto;
+  if (!tabela || !ctx.caixas) return [];
+  const avisos = [];
+  const caixaDoPonto = new Map(ctx.caixas.map((c) => [c.pontoId, c]));
+  for (const p of ctx.pontos) {
+    const recomendadas = tabela[p.tipo];
+    if (!recomendadas) continue;
+    const caixa = caixaDoPonto.get(p.id);
+    const lista = recomendadas.map((t) => `caixa ${t}`).join(' ou ');
+    if (!caixa) {
+      avisos.push(falha('boa_pratica', { pontoId: p.id }, 'caixa_ponto',
+        `${nomePonto(p)} está sem caixa. O usual é ${lista}.`));
+    } else if (!recomendadas.includes(caixa.tipo)) {
+      avisos.push(falha('boa_pratica', { pontoId: p.id, caixaId: caixa.id }, 'caixa_recomendada',
+        `${nomePonto(p)} usa caixa ${caixa.tipo}; o usual é ${lista}.`));
+    }
+  }
+  return avisos;
+}
