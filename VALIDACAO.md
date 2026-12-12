@@ -17,9 +17,8 @@ Fonte: NBR 5410, tabela 36: cobre, isolação PVC 70 °C, método de referência
 10, 16, 20, 25, 32, 40, 50 A. São os valores comuns de minidisjuntores curva C no varejo brasileiro.
 Ficaram de fora 6 e 63 A.
 
-### 3. Resistividade do cobre (`resistividadeCobreOhmMm2PorM`) — a validar pelo Kauan
-0,0172 Ω·mm²/m (cobre recozido a 20 °C).
-Na temperatura de operação (70 °C) ela fica perto de 0,021, e a queda calculada sobe cerca de 20%. Falta decidir se o jogo usa o valor mais conservador.
+### 3. Resistividade do cobre (`resistividadeCobreOhmMm2PorM`) — **decidido pelo Kauan**
+0,021 Ω·mm²/m (cobre na temperatura de operação, 70 °C). É o valor conservador: a queda calculada fica cerca de 20% maior que com 0,0172 (20 °C).
 
 ### 4. Fórmula de queda de tensão — a validar pelo Kauan
 ΔV% = (2 · ρ · L · Ib) / (S · V) · 100, monofásica, com L = comprimento do quadro até o ponto mais distante (`comprimentoM` do circuito).
@@ -46,19 +45,21 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 ## Decisões de regra (não numéricas)
 
 8. **Tipos de ponto por circuito** (`tiposPontoPorCircuito`): iluminação só alimenta luz e interruptor, TUG só tomada, e TUE alimenta tomada ou chuveiro. Isso impede, por exemplo, ligar uma tomada num circuito de 1,5 mm² para escapar do mínimo de 2,5 mm². A validar pelo Kauan.
-9. **Terra obrigatório só em TUG/TUE** (`terraObrigatorioEm`), como na especificação. A NBR 5410 pede condutor de proteção em todos os circuitos, inclusive iluminação. Basta acrescentar `"iluminacao"` à lista. A validar pelo Kauan.
+9. **Terra obrigatório em todos os circuitos, inclusive iluminação** (`terraObrigatorioEm: ["iluminacao", "tug", "tue"]`), como pede a NBR 5410. Falta de terra sai como `choque`. **Decidido pelo Kauan.**
 10. **Fase e neutro obrigatórios em todo circuito**, e **retorno obrigatório quando o circuito tem interruptor** (`condutoresObrigatorios`, `retornoObrigatorioComInterruptor`). Quando falta, a falha sai como `incompleto`. A validar pelo Kauan.
-11. **Distância do box só para tomada** (`pontosVerificadosBox: ["tomada"]`). A NBR 5410 (seção 9.1) também restringe interruptores perto do box. Para incluí-los, basta acrescentar `"interruptor"`. A distância é medida na horizontal até a borda do retângulo do box, e exatamente 60 cm passa. A validar pelo Kauan.
+11. **Distância mínima de 60 cm do box para tomada e interruptor** (`pontosVerificadosBox: ["tomada", "interruptor"]`). A distância é medida na horizontal até a borda do retângulo do box, e exatamente 60 cm passa. **Decidido pelo Kauan.**
 12. **Circuito exclusivo**: vale para corrente **estritamente** acima de 10 A (10,0 A exatos não exigem). A corrente considerada é a do equipamento (potência ÷ tensão). A validar pelo Kauan.
 13. **Corrente de projeto** = soma das potências do circuito ÷ tensão, sem fator de demanda e com fator de potência 1 (W = VA). A validar pelo Kauan.
 14. **Tolerância de altura** ±5 cm (`alturasCm.toleranciaCm`). Era sugestão da especificação; confirmar. As alturas do ponto de luz (teto) e do chuveiro não são verificadas.
 15. **DR**: além de `temDR`, se o circuito informar `drSensibilidadeMa` acima de 30, a falha sai como `choque`.
 16. **Disjuntor fora da lista comercial** gera `fora_da_norma` (regra `disjuntor_comercial`). Seção sem Iz tabelado e eletroduto sem diâmetro tabelado também geram `fora_da_norma`.
 17. **Aquecimento**: se Ib > Iz, só essa mensagem aparece. A mensagem de In > Iz só aparece quando Ib ≤ Iz, para não repetir o aviso.
+18. **Ponto sem cômodo** (ou com cômodo que não existe na fase) gera falha `incompleto` (regra `comodo_ponto`). Antes ele escapava das regras de box, DR e 600 VA. **Decidido pelo Kauan.**
 
 ## Instalação de referência (testes/fixtures/banheiro-referencia.json) — a validar pelo Kauan
-- Circuito 1, iluminação: 1,5 mm², disjuntor 10 A, DR, 10 m. Fase preta, neutro azul-claro, retorno branco, terra verde-amarelo.
+- Circuito 1, iluminação: 1,5 mm², disjuntor 10 A, DR, 10 m. Fase preta, neutro azul-claro, retorno branco, terra verde-amarelo (o terra agora é obrigatório).
+- Todos os pontos informam `comodo: "banheiro"`; o interruptor (x 185, z 250) fica longe do box. A luz do teto fica a 270 cm (pé-direito da fase).
 - Circuito 2, TUG da pia: 2,5 mm², disjuntor 16 A, DR, 9 m, 600 VA, tomada a 120 cm.
-- Circuito 3, TUE do chuveiro: 5500 W / 220 V = 25,0 A, cabo de **4 mm² com disjuntor de 32 A** (25 ≤ 32 ≤ 32), DR, 8 m, queda de 0,78%. Muitos eletricistas usam 6 mm² + 40 A. As duas opções passam no motor.
+- Circuito 3, TUE do chuveiro: 5500 W / 220 V = 25,0 A, cabo de **4 mm² com disjuntor de 32 A** (25 ≤ 32 ≤ 32), DR, 8 m, queda de 0,95% (com ρ = 0,021). Muitos eletricistas usam 6 mm² + 40 A. As duas opções passam no motor.
 - Eletrodutos: E1 de 25 mm com os circuitos 1 e 2 (≈20% de ocupação). E2 de 20 mm com o circuito 3 (≈23%).
 - Na prática, DR de 30 mA no chuveiro pode desarmar com chuveiro de resistência exposta. Fica a observação para o roteiro do jogo.

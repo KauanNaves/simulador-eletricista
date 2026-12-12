@@ -4,7 +4,7 @@
   "descricao": "Banheiro de 2,0 m x 2,5 m com box no canto. Instale chuveiro, tomada da pia, luz no teto e interruptor na entrada.",
   "tensaoV": 220,
   "sistema": "monofasico",
-  "peDireitoCm": 260,
+  "peDireitoCm": 270,
   "eixos": "Piso no plano x/z (cm), y para cima. Origem no canto do box.",
   "comodos": [
     { "id": "banheiro", "nome": "Banheiro", "larguraCm": 200, "profundidadeCm": 250, "areaMolhada": true }

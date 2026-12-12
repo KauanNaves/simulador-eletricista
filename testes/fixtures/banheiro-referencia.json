@@ -3,7 +3,7 @@
   "pontos": [
     { "id": "chuveiro", "tipo": "chuveiro", "comodo": "banheiro", "alturaCm": 220, "posicao": { "x": 45, "y": 220, "z": 5 }, "potenciaVA": 5500, "circuitoId": "3" },
     { "id": "tomada-pia", "tipo": "tomada", "comodo": "banheiro", "alturaCm": 120, "posicao": { "x": 200, "y": 120, "z": 170 }, "potenciaVA": 600, "circuitoId": "2" },
-    { "id": "luz-teto", "tipo": "luz", "comodo": "banheiro", "alturaCm": 260, "posicao": { "x": 100, "y": 260, "z": 125 }, "potenciaVA": 100, "circuitoId": "1" },
+    { "id": "luz-teto", "tipo": "luz", "comodo": "banheiro", "alturaCm": 270, "posicao": { "x": 100, "y": 270, "z": 125 }, "potenciaVA": 100, "circuitoId": "1" },
     { "id": "interruptor-entrada", "tipo": "interruptor", "comodo": "banheiro", "alturaCm": 120, "posicao": { "x": 185, "y": 120, "z": 250 }, "potenciaVA": 0, "circuitoId": "1" }
   ],
   "circuitos": [
