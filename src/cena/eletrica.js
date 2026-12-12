@@ -338,7 +338,11 @@ export function criarEletrica(fase, obra) {
   previa.visible = false;
   grupo.add(previa);
   const posPrevia = new Float32Array(3 * 16);
+  const distPrevia = new Float32Array(16);
   previa.geometry.setAttribute('position', new THREE.BufferAttribute(posPrevia, 3));
+  // Distancias do tracejado num atributo fixo: Line.computeLineDistances() cria um atributo (e um
+  // buffer WebGL que nunca e apagado) a cada chamada, e a previa e atualizada a cada quadro.
+  previa.geometry.setAttribute('lineDistance', new THREE.BufferAttribute(distPrevia, 1));
 
   function definirPrevia(pontos) {
     if (!pontos || pontos.length < 2) {
@@ -346,13 +350,16 @@ export function criarEletrica(fase, obra) {
       return;
     }
     const n = Math.min(pontos.length, 16);
+    let ant = null;
     for (let i = 0; i < n; i++) {
       const v = deslocar(pontos[i], 1.2);
       posPrevia.set([v.x, v.y, v.z], i * 3);
+      distPrevia[i] = ant ? distPrevia[i - 1] + ant.distanceTo(v) : 0;
+      ant = v;
     }
     previa.geometry.setDrawRange(0, n);
     previa.geometry.attributes.position.needsUpdate = true;
-    previa.computeLineDistances();
+    previa.geometry.attributes.lineDistance.needsUpdate = true;
     previa.visible = true;
   }
 
