@@ -68,5 +68,5 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 19. **Boa prática de caixa** (`boasPraticas.caixaPorPonto`): luz → octogonal; tomada e interruptor → 4x2; chuveiro → 4x2 ou 4x4. Gera aviso, não reprova. Ponto sem caixa também gera aviso.
 20. **Medidas das caixas no 3D**: 4x2 = 5,5 × 10,5 cm (em pé), 4x4 = 10,5 × 10,5 cm, octogonal ≈ 10,5 cm.
 21. **Rota do eletroduto**: na parede só trechos horizontais e verticais; saindo de caixa/QD sobe ou desce primeiro; entre pontos de passagem anda primeiro na horizontal. Da parede para outra parede ele passa sempre pela laje (não contorna o canto na horizontal).
-22. **Comprimento até o quadro** = soma dos eletrodutos no caminho mais curto do grafo, do centro da caixa até o topo do QD (sem sobra de fio nas caixas e no quadro). Na etapa 5 vira `comprimentoM` do circuito — falta decidir se soma uma sobra (ex.: 30 cm por caixa).
+22. **Comprimento do circuito** = caminho pelos eletrodutos (Dijkstra no grafo) do topo do QD até o centro da caixa do ponto **mais distante** do circuito, **sem sobra**. É o `comprimentoM` que o motor usa na queda de tensão. As sobras de fio (20 cm por caixa, 50 cm no quadro) entram **só** no cálculo de material/custo. **Decidido pelo Kauan.**
 23. **Cores**: corrugado amarelo na parede, laranja (reforçado) na laje.
