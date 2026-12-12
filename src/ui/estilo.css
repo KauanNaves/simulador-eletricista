@@ -1,0 +1,133 @@
+/* HUD e telas do Simulador de Eletricista. Fontes do sistema (funciona offline / PWA). */
+:root {
+  --fundo: #15171b;
+  --painel: rgba(21, 23, 27, 0.88);
+  --painel-solido: #1c1f24;
+  --borda: rgba(255, 255, 255, 0.1);
+  --texto: #ecebe6;
+  --texto-2: #a9a8a1;
+  --amarelo: #f2b705;
+  --amarelo-escuro: #c99600;
+  --azul: #1d4ed8;
+  --raio: 10px;
+  --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, 'Noto Sans', sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fundo); color: var(--texto); font-family: var(--fonte); }
+#app { position: fixed; inset: 0; }
+#cena { position: absolute; inset: 0; }
+#cena canvas { display: block; cursor: crosshair; }
+button { font: inherit; }
+kbd {
+  display: inline-block; min-width: 1.7em; padding: 0.1em 0.45em; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22); border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.06); font-family: var(--mono); font-size: 0.82em; text-align: center; color: var(--texto);
+}
+
+.botao {
+  appearance: none; border: 0; cursor: pointer; border-radius: 8px; padding: 0.8em 1.4em;
+  background: var(--amarelo); color: #17140a; font-weight: 700; letter-spacing: 0.01em;
+  box-shadow: 0 2px 0 var(--amarelo-escuro);
+  transition: transform 0.08s ease, filter 0.15s ease;
+}
+.botao:hover { filter: brightness(1.06); }
+.botao:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--amarelo-escuro); }
+.botao:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.botao.secundario { background: transparent; color: var(--texto); box-shadow: inset 0 0 0 1px var(--borda); font-weight: 600; }
+
+/* ---------- tela inicial ---------- */
+#tela-inicial {
+  position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px;
+  background:
+    repeating-linear-gradient(135deg, rgba(242, 183, 5, 0.07) 0 18px, transparent 18px 36px) top / 100% 10px no-repeat,
+    radial-gradient(120% 90% at 20% 10%, #23262c 0%, #121418 70%);
+}
+#tela-inicial[hidden] { display: none; }
+.inicial-caixa { width: min(560px, 100%); }
+.inicial-selo { display: inline-flex; gap: 0.5em; align-items: center; font-family: var(--mono); font-size: 0.8rem; color: var(--amarelo); letter-spacing: 0.08em; text-transform: uppercase; }
+.inicial-selo::before { content: ''; width: 22px; height: 3px; background: var(--amarelo); }
+.inicial-caixa h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.04; margin: 0.35em 0 0.3em; letter-spacing: -0.02em; }
+.inicial-caixa .sub { color: var(--texto-2); font-size: 1.05rem; line-height: 1.5; margin: 0 0 1.6em; max-width: 46ch; }
+.inicial-controles { display: grid; grid-template-columns: auto 1fr; gap: 0.55em 1em; margin: 1.8em 0 0; padding: 1.1em 1.2em; border-radius: var(--raio); border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.03); font-size: 0.92rem; color: var(--texto-2); }
+.inicial-controles dt { white-space: nowrap; }
+.inicial-controles dd { margin: 0; align-self: center; }
+
+/* ---------- HUD ---------- */
+#hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+#hud[hidden] { display: none; }
+#hud > * { pointer-events: auto; }
+.hud-etapa {
+  position: absolute; top: 16px; left: 16px; padding: 10px 14px 12px; border-radius: var(--raio);
+  background: var(--painel); border: 1px solid var(--borda); backdrop-filter: blur(6px); min-width: 250px;
+}
+.hud-etapa .rotulo { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amarelo); }
+.hud-etapa .nome { font-weight: 700; font-size: 1.05rem; margin-top: 2px; }
+.hud-etapa .trilha { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 9px; }
+.hud-etapa .trilha span { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
+.hud-etapa .trilha span.feita { background: var(--amarelo-escuro); }
+.hud-etapa .trilha span.atual { background: var(--amarelo); }
+
+.hud-pedido {
+  position: absolute; top: 16px; right: 16px; width: 270px; padding: 12px 14px; border-radius: var(--raio);
+  background: var(--painel); border: 1px solid var(--borda); backdrop-filter: blur(6px); font-size: 0.88rem;
+}
+.hud-pedido h2 { margin: 0 0 8px; font-size: 0.72rem; font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); font-weight: 600; display: flex; justify-content: space-between; }
+.lista-pedido { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-pedido li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.lista-pedido .pot { font-family: var(--mono); color: var(--amarelo); white-space: nowrap; font-size: 0.92em; }
+.lista-pedido .pot.vazia { color: var(--texto-2); }
+
+.hud-controles {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 999px;
+  background: var(--painel); border: 1px solid var(--borda); font-size: 0.8rem; color: var(--texto-2); white-space: nowrap;
+  display: flex; gap: 12px; align-items: center;
+}
+.hud-aviso {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55); font-size: 0.95rem; pointer-events: none;
+}
+.hud-mira { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.hud-faixa {
+  position: absolute; top: 92px; left: 16px; max-width: 320px; padding: 10px 14px; border-radius: var(--raio);
+  background: var(--painel); border: 1px solid var(--borda); border-left: 4px solid var(--amarelo); font-size: 0.86rem; line-height: 1.45;
+}
+.hud-faixa strong { color: var(--amarelo); }
+.hud-planta {
+  position: absolute; bottom: 60px; left: 16px; padding: 10px 14px; border-radius: var(--raio);
+  background: var(--painel); border: 1px solid var(--borda); font-size: 0.85rem; line-height: 1.5;
+}
+.hud-planta .sim { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); display: inline-block; width: 18px; height: 10px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.hud-fps { position: absolute; bottom: 14px; left: 16px; font-family: var(--mono); font-size: 0.72rem; color: #9be29b; background: rgba(0, 0, 0, 0.5); padding: 3px 7px; border-radius: 5px; pointer-events: none; }
+[hidden] { display: none !important; }
+
+/* ---------- painel do pedido (etapa 1) ---------- */
+.modal { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 11, 0.55); padding: 16px; }
+.modal-caixa {
+  width: min(540px, 100%); border-radius: 14px; background: var(--painel-solido); border: 1px solid var(--borda);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); overflow: hidden;
+}
+.modal-topo { padding: 18px 22px 14px; border-bottom: 1px solid var(--borda); background: repeating-linear-gradient(135deg, rgba(242, 183, 5, 0.1) 0 10px, transparent 10px 20px) top / 100% 5px no-repeat; }
+.modal-topo .rotulo { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amarelo); }
+.modal-topo h2 { margin: 4px 0 6px; font-size: 1.35rem; }
+.modal-topo p { margin: 0; color: var(--texto-2); line-height: 1.5; font-size: 0.93rem; }
+.modal-corpo { padding: 14px 22px 4px; }
+.modal-corpo .lista-pedido { gap: 0; }
+.modal-corpo .lista-pedido li { padding: 10px 0; border-bottom: 1px solid var(--borda); font-size: 0.98rem; }
+.modal-corpo .lista-pedido li:last-child { border-bottom: 0; }
+.modal-rodape { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 22px 20px; flex-wrap: wrap; }
+.modal-rodape .botao { padding: 0.75em 1.15em; }
+
+/* ---------- rotulos da planta baixa ---------- */
+#rotulos { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.rotulo-planta { position: absolute; left: 0; top: 0; white-space: pre; text-align: center; font-size: 12px; line-height: 1.25; color: #23262b; font-weight: 600; }
+.rotulo-planta.comodo { font-size: 14px; font-weight: 700; color: #1b1d21; }
+.rotulo-planta.item { color: #2c2f34; }
+.rotulo-planta.destaque { color: #7a5800; }
+.rotulo-planta.cota { color: var(--azul); font-family: var(--mono); font-size: 12px; background: rgba(255, 255, 255, 0.75); padding: 0 4px; border-radius: 3px; }
+
+@media (max-width: 720px) {
+  .hud-pedido { display: none; }
+  .hud-controles { white-space: normal; flex-wrap: wrap; justify-content: center; width: calc(100% - 32px); border-radius: 12px; }
+}
