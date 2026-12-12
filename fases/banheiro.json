@@ -1,0 +1,21 @@
+{
+  "id": "banheiro",
+  "nome": "Banheiro",
+  "descricao": "Banheiro de 2,0 m x 2,5 m com box no canto. Instale chuveiro, tomada da pia, luz no teto e interruptor na entrada.",
+  "tensaoV": 220,
+  "sistema": "monofasico",
+  "peDireitoCm": 260,
+  "eixos": "Piso no plano x/z (cm), y para cima. Origem no canto do box.",
+  "comodos": [
+    { "id": "banheiro", "nome": "Banheiro", "larguraCm": 200, "profundidadeCm": 250, "areaMolhada": true }
+  ],
+  "box": { "comodo": "banheiro", "x": 0, "z": 0, "larguraCm": 90, "profundidadeCm": 90 },
+  "pia": { "comodo": "banheiro", "x": 200, "z": 145 },
+  "porta": { "comodo": "banheiro", "parede": "z=250", "xInicio": 100, "xFim": 170 },
+  "pedido": [
+    { "id": "chuveiro", "tipo": "chuveiro", "comodo": "banheiro", "potenciaVA": 5500, "descricao": "chuveiro elétrico de 5500 W" },
+    { "id": "tomada-pia", "tipo": "tomada", "comodo": "banheiro", "potenciaVA": 600, "perto": { "x": 200, "z": 145, "raioCm": 80 }, "descricao": "1 tomada perto da pia" },
+    { "id": "luz-teto", "tipo": "luz", "comodo": "banheiro", "potenciaVA": 100, "descricao": "1 ponto de luz no teto" },
+    { "id": "interruptor-entrada", "tipo": "interruptor", "comodo": "banheiro", "perto": { "x": 135, "z": 250, "raioCm": 80 }, "descricao": "1 interruptor na entrada" }
+  ]
+}
