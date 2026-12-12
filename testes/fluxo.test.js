@@ -1,0 +1,283 @@
+// Etapas 5 a 7 (circuitos, fios, teste), pontuacao e salvamento. Tudo sem three.js.
+import { describe, it, expect } from 'vitest';
+import regras from '../regras/regras.json';
+import fase from '../fases/banheiro.json';
+import { criarEstado, irParaEtapa, progressoEtapa, concluirEtapa, voltarEtapa, etapaAtual } from '../src/jogo/estado.js';
+import { montarExemplo, montarExemploCompleto, montarExemploComErros, dimensionarExemplo } from '../src/jogo/exemplo.js';
+import {
+  criarCircuito, removerCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirComando, comandoPadrao,
+  somaPotencia, rotaCircuito, sincronizarComprimentos, pendenciasDimensionar, secoesDisponiveis, disjuntoresDisponiveis,
+} from '../src/jogo/circuitos.js';
+import { adicionarCondutor, alterarCondutor, removerCondutor, puxarFios, fiosPuxados, erroPuxar, pendenciasFios } from '../src/jogo/fios.js';
+import { alternarDisjuntor, alternarInterruptor, efeitosDoTeste, resultadoDoTeste, pendenciasTeste, GERAL, testeDe } from '../src/jogo/teste.js';
+import { notaSeguranca, notaCusto, notaTempo, custoMaterial, custoReferencia, calcularPontuacao, avaliarObra } from '../src/jogo/pontuacao.js';
+import { salvar, carregar, apagar, CHAVE_SAVE } from '../src/jogo/salvamento.js';
+import { distanciasAoQuadro, tracarEletroduto } from '../src/jogo/tracado.js';
+import { idCaixa } from '../src/jogo/obra.js';
+
+const base = () => irParaEtapa(montarExemplo(criarEstado(fase), fase), 'dimensionar');
+const pid = (e, tipo) => e.instalacao.pontos.find((p) => p.tipo === tipo).id;
+const completo = () => montarExemploCompleto(criarEstado(fase), fase);
+const ligarTudo = (estado) => {
+  const r = resultadoDoTeste(estado, fase, regras);
+  let e = alternarDisjuntor(estado, GERAL, r);
+  for (const c of e.instalacao.circuitos) e = alternarDisjuntor(e, c.id, r);
+  return { e, r };
+};
+
+describe('etapa 5: dimensionar circuitos', () => {
+  it('cria C1, C2... e remove soltando os pontos', () => {
+    let e = criarCircuito(criarCircuito(base(), 'iluminacao'), 'tue');
+    expect(e.instalacao.circuitos.map((c) => [c.id, c.tipo])).toEqual([['C1', 'iluminacao'], ['C2', 'tue']]);
+    e = atribuirPonto(e, pid(e, 'chuveiro'), 'C2');
+    e = removerCircuito(e, 'C2');
+    expect(e.instalacao.circuitos.map((c) => c.id)).toEqual(['C1']);
+    expect(e.instalacao.pontos.find((p) => p.tipo === 'chuveiro').circuitoId).toBeNull();
+    expect(criarCircuito(e).instalacao.circuitos[1].id).toBe('C2');
+  });
+
+  it('atribui ponto so a circuito existente e soma a potencia', () => {
+    let e = criarCircuito(base(), 'tug');
+    expect(atribuirPonto(e, pid(e, 'tomada'), 'C9')).toBe(e);
+    e = atribuirPonto(e, pid(e, 'tomada'), 'C1');
+    e = definirPotencia(e, pid(e, 'tomada'), '600');
+    e = atribuirPonto(e, pid(e, 'luz'), 'C1');
+    e = definirPotencia(e, pid(e, 'luz'), '100,5');
+    expect(somaPotencia(e, 'C1')).toBe(700.5);
+  });
+
+  it('potencia vazia ou invalida vira null; interruptor nao tem potencia', () => {
+    let e = definirPotencia(base(), pid(base(), 'tomada'), '600');
+    expect(definirPotencia(e, pid(e, 'tomada'), '').instalacao.pontos.find((p) => p.tipo === 'tomada').potenciaVA).toBeNull();
+    expect(definirPotencia(e, pid(e, 'tomada'), '-3').instalacao.pontos.find((p) => p.tipo === 'tomada').potenciaVA).toBeNull();
+    expect(definirPotencia(e, pid(e, 'interruptor'), '50')).toBe(e);
+  });
+
+  it('guarda que o interruptor comanda a luz (padrao com uma luz so)', () => {
+    let e = comandoPadrao(base());
+    expect(e.instalacao.pontos.find((p) => p.tipo === 'interruptor').comandaId).toBe(pid(e, 'luz'));
+    e = definirComando(e, pid(e, 'interruptor'), null);
+    expect(e.instalacao.pontos.find((p) => p.tipo === 'interruptor').comandaId).toBeNull();
+    expect(comandoPadrao(e)).toBe(e); // escolha do jogador (null) nao e sobrescrita
+    expect(definirComando(e, pid(e, 'interruptor'), pid(e, 'tomada'))).toBe(e);
+  });
+
+  it('comprimento = Dijkstra ate o ponto mais distante, sem sobra; trajeto une os caminhos', () => {
+    const e = dimensionarExemplo(base(), fase);
+    const dist = distanciasAoQuadro(e, fase);
+    const c1 = rotaCircuito(e, fase, 'C1');
+    const dLuz = dist.get(idCaixa(pid(e, 'luz'))).comprimentoM;
+    const dInt = dist.get(idCaixa(pid(e, 'interruptor'))).comprimentoM;
+    expect(c1.comprimentoM).toBe(Math.max(dLuz, dInt));
+    expect(c1.eletrodutos).toEqual(['E1', 'E2']);
+    expect(e.instalacao.circuitos[0].comprimentoM).toBe(c1.comprimentoM);
+    expect(rotaCircuito(e, fase, 'C2').eletrodutos).toEqual(['E1', 'E3']);
+  });
+
+  it('comprimento acompanha mudanca nos eletrodutos', () => {
+    let e = dimensionarExemplo(base(), fase);
+    const antes = e.instalacao.circuitos[2].comprimentoM;
+    e = { ...e, instalacao: { ...e.instalacao, eletrodutos: e.instalacao.eletrodutos.filter((x) => x.id !== 'E4') } };
+    e = sincronizarComprimentos(e, fase);
+    expect(e.instalacao.circuitos[2].comprimentoM).toBeNull(); // chuveiro sem caminho
+    e = tracarEletroduto(e, fase, 'QD', [{ x: 150, y: 270, z: 200 }], idCaixa(pid(e, 'chuveiro')), 25);
+    e = sincronizarComprimentos(e, fase);
+    expect(e.instalacao.circuitos[2].comprimentoM).toBeGreaterThan(antes);
+  });
+
+  it('pendencias: ponto sem circuito, sem potencia, campos do circuito e interruptor x luz', () => {
+    let e = criarCircuito(base(), 'iluminacao');
+    const textos = () => pendenciasDimensionar(e).map((p) => p.texto).join(' | ');
+    expect(textos()).toMatch(/Pôr em um circuito: Tomada/);
+    expect(textos()).toMatch(/Informar a potência: Chuveiro/);
+    expect(textos()).toMatch(/C1: escolher a seção/);
+    expect(textos()).toMatch(/C1: decidir se tem DR/);
+    expect(textos()).toMatch(/Escolher a luz que Interruptor/);
+    e = comandoPadrao(e);
+    e = atribuirPonto(e, pid(e, 'interruptor'), 'C1');
+    e = criarCircuito(e, 'iluminacao');
+    e = atribuirPonto(e, pid(e, 'luz'), 'C2');
+    expect(textos()).toMatch(/mesmo circuito/);
+    expect(pendenciasDimensionar(dimensionarExemplo(base(), fase))).toEqual([]);
+  });
+
+  it('so conclui a etapa 5 sem pendencias', () => {
+    const e = base();
+    expect(concluirEtapa(e, fase)).toBe(e);
+    const ok = dimensionarExemplo(e, fase);
+    expect(etapaAtual(concluirEtapa(ok, fase)).id).toBe('fios');
+    expect(progressoEtapa(ok, fase)).toMatchObject({ feitos: 4, total: 4, pendencias: [] });
+  });
+
+  it('listas de secao e disjuntor vem de regras.json', () => {
+    expect(secoesDisponiveis(regras)).toEqual([1.5, 2.5, 4, 6, 10]);
+    expect(disjuntoresDisponiveis(regras)).toEqual(regras.disjuntoresComerciaisA);
+    expect(atualizarCircuito(criarCircuito(base()), 'C1', { secaoMm2: 4, disjuntorA: 32, temDR: true, lixo: 1 }).instalacao.circuitos[0])
+      .toMatchObject({ secaoMm2: 4, disjuntorA: 32, temDR: true });
+  });
+});
+
+describe('etapa 6: passar fios', () => {
+  const dim = () => irParaEtapa(dimensionarExemplo(base(), fase), 'fios');
+
+  it('bancada: adiciona, altera (cor e secao livres) e remove condutores', () => {
+    let e = adicionarCondutor(dim(), 'C1', 'fase');
+    e = alterarCondutor(e, 'C1', 0, { cor: 'azul-claro', secaoMm2: '1.5' }); // errado, mas permitido
+    expect(e.instalacao.circuitos[0].condutores).toEqual([{ funcao: 'fase', cor: 'azul-claro', secaoMm2: 1.5 }]);
+    expect(alterarCondutor(e, 'C1', 0, { cor: 'roxo' })).toBe(e);
+    expect(adicionarCondutor(e, 'C1', 'xyz')).toBe(e);
+    expect(removerCondutor(e, 'C1', 0).instalacao.circuitos[0].condutores).toEqual([]);
+  });
+
+  it('puxar exige condutores completos e preenche eletrodutos[].circuitos pelo trajeto', () => {
+    let e = dim();
+    expect(erroPuxar(e, fase, 'C1')).toMatch(/bancada/);
+    e = adicionarCondutor(e, 'C1', 'fase');
+    expect(erroPuxar(e, fase, 'C1')).toMatch(/cor e seção/);
+    expect(puxarFios(e, fase, 'C1')).toBe(e);
+    e = alterarCondutor(e, 'C1', 0, { cor: 'preto', secaoMm2: 1.5 });
+    e = puxarFios(e, fase, 'C1');
+    expect(fiosPuxados(e, fase, 'C1')).toBe(true);
+    expect(e.instalacao.eletrodutos.map((x) => [x.id, x.circuitos])).toEqual([['E1', ['C1']], ['E2', ['C1']], ['E3', []], ['E4', []]]);
+  });
+
+  it('mudar condutor ou trajeto depois de puxar pede puxar de novo', () => {
+    let e = completo();
+    expect(pendenciasFios(e, fase)).toEqual([]);
+    e = alterarCondutor(e, 'C2', 0, { cor: 'vermelho' });
+    expect(pendenciasFios(e, fase).map((p) => p.texto)).toEqual(['Puxar de novo: C2 (trajeto ou condutores mudaram)']);
+    expect(completo().instalacao.eletrodutos.find((x) => x.id === 'E1').circuitos).toEqual(['C1', 'C2']);
+  });
+});
+
+describe('etapa 7: ligar e testar', () => {
+  it('instalacao correta: nada desarma, luz acende e o interruptor apaga', () => {
+    const { e, r } = ligarTudo(irParaEtapa(completo(), 'testar'));
+    expect(r.aprovado).toBe(true);
+    const fx = efeitosDoTeste(e, fase, r);
+    expect(fx.estados).toEqual({ geral: 'ligado', C1: 'ligado', C2: 'ligado', C3: 'ligado' });
+    expect(fx.luzesAcesas).toEqual([pid(e, 'luz')]);
+    expect(fx.aquecidos).toEqual([]);
+    expect(fx.marcadores.every((m) => m.tipo === 'ok')).toBe(true);
+    expect(pendenciasTeste(e)).toEqual([]);
+    const apagado = alternarInterruptor(e, pid(e, 'interruptor'));
+    expect(efeitosDoTeste(apagado, fase, r).luzesAcesas).toEqual([]);
+  });
+
+  it('com erros: aquecimento no trajeto do chuveiro, choque na tomada e no chuveiro, alerta de cor', () => {
+    const { e, r } = ligarTudo(irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar'));
+    const tipos = new Set(r.falhas.map((f) => f.tipo));
+    expect([...tipos].sort()).toEqual(['aquecimento', 'choque', 'fora_da_norma']);
+    const fx = efeitosDoTeste(e, fase, r);
+    expect(fx.aquecidos).toEqual(['E4']);
+    expect(fx.faiscas.sort()).toEqual([pid(e, 'chuveiro'), pid(e, 'tomada')].sort());
+    expect(fx.marcadores.find((m) => m.pontoId === pid(e, 'tomada')).tipo).toBe('choque');
+    expect(fx.luzesAcesas).toEqual([pid(e, 'luz')]); // C1 esta certo
+  });
+
+  it('nada aparece com o circuito desligado', () => {
+    const e0 = irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar');
+    const r = resultadoDoTeste(e0, fase, regras);
+    const e = alternarDisjuntor(e0, 'C3', r); // geral desligado
+    const fx = efeitosDoTeste(e, fase, r);
+    expect(fx.aquecidos).toEqual([]);
+    expect(fx.faiscas).toEqual([]);
+    expect(pendenciasTeste(e).length).toBe(4);
+  });
+
+  it('disjuntor pequeno demais desarma ao ligar (e de novo a cada tentativa)', () => {
+    let e = irParaEtapa(completo(), 'testar');
+    e = { ...e, instalacao: { ...e.instalacao, circuitos: e.instalacao.circuitos.map((c) => (c.id === 'C3' ? { ...c, disjuntorA: 10 } : c)) } };
+    const r = resultadoDoTeste(e, fase, regras);
+    expect(r.falhas.some((f) => f.tipo === 'desarme' && f.circuitoId === 'C3')).toBe(true);
+    e = alternarDisjuntor(alternarDisjuntor(e, GERAL, r), 'C3', r);
+    expect(testeDe(e).disjuntores.C3).toBe('desarmado');
+    expect(testeDe(e).testados.C3).toBe(true);
+    e = alternarDisjuntor(e, 'C3', r);
+    expect(testeDe(e).tentativas.C3).toBe(2);
+  });
+
+  it('voltar da etapa 7 desliga o quadro e mantem o trabalho', () => {
+    const { e } = ligarTudo(irParaEtapa(completo(), 'testar'));
+    const v = voltarEtapa(e);
+    expect(v.teste).toBeNull();
+    expect(v.instalacao).toBe(e.instalacao);
+    expect(irParaEtapa(e, 'eletrodutos').teste).toBeNull();
+  });
+});
+
+describe('pontuacao', () => {
+  it('seguranca perde por tipo de falha e aviso (minimo 0)', () => {
+    const f = (tipo) => ({ tipo });
+    expect(notaSeguranca({ falhas: [], avisos: [] }, regras)).toBe(100);
+    expect(notaSeguranca({ falhas: [f('desarme'), f('fora_da_norma')], avisos: [{}] }, regras)).toBe(100 - 15 - 10 - 3);
+    expect(notaSeguranca({ falhas: [f('choque'), f('choque'), f('aquecimento')], avisos: [] }, regras)).toBe(0);
+  });
+
+  it('custo: 100 ate 110% da referencia, 0 em 200%', () => {
+    expect(notaCusto(100, 100, regras)).toBe(100);
+    expect(notaCusto(110, 100, regras)).toBe(100);
+    expect(notaCusto(155, 100, regras)).toBe(50);
+    expect(notaCusto(250, 100, regras)).toBe(0);
+  });
+
+  it('tempo: 100 ate 15 min, 0 em 60 min', () => {
+    expect(notaTempo(15 * 60, regras)).toBe(100);
+    expect(notaTempo(37.5 * 60, regras)).toBe(50);
+    expect(notaTempo(90 * 60, regras)).toBe(0);
+  });
+
+  it('material da referencia: eletroduto por diametro, fio com sobras, caixas, disjuntores e DR', () => {
+    const e = completo();
+    const m = custoMaterial(e, fase, regras);
+    const item = (g, k) => m.itens.find((i) => i.grupo === g && i.chave === k);
+    // C1: trajeto E1+E2, passa por 2 caixas; 4 condutores de 1,5 mm2.
+    const r1 = rotaCircuito(e, fase, 'C1');
+    expect(item('fio', '1.5').quantidade).toBeCloseTo(4 * (r1.fioM + 2 * 0.2 + 0.5), 2);
+    expect(item('caixa', '4x2').quantidade).toBe(2);
+    expect(item('disjuntor', '32').quantidade).toBe(1);
+    expect(item('dr', 'dr').quantidade).toBe(3);
+    expect(m.total).toBeCloseTo(m.itens.reduce((s, i) => s + i.total, 0), 2);
+    expect(custoReferencia(fase, regras)).toBe(m.total);
+  });
+
+  it('nota final ponderada; reprovada com falha mesmo com nota', () => {
+    const p = calcularPontuacao({ resultado: { aprovado: false, falhas: [{ tipo: 'fora_da_norma' }], avisos: [] }, custo: 100, referencia: 100, tempoS: 0, regras });
+    expect(p).toEqual({ aprovado: false, seguranca: 90, custo: 100, tempo: 100, final: 94 });
+    const ok = avaliarObra(completo(), fase, regras, 20 * 60);
+    expect(ok.pontuacao.aprovado).toBe(true);
+    expect(ok.pontuacao.final).toBeCloseTo(60 + 25 + 0.15 * notaTempo(1200, regras), 1);
+  });
+});
+
+describe('salvamento', () => {
+  const memoria = () => {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
+  };
+
+  it('salva e carrega o estado da mesma fase', () => {
+    const s = memoria();
+    const e = { ...completo(), vista: 'planta' };
+    expect(salvar(s, fase.id, { estado: e, tempoS: 321 })).toBe(true);
+    const c = carregar(s, fase.id);
+    expect(c.tempoS).toBe(321);
+    expect(c.estado.vista).toBe('primeira-pessoa');
+    expect(c.estado.instalacao).toEqual(e.instalacao);
+    expect(carregar(s, 'outra-fase')).toBeNull();
+    apagar(s);
+    expect(carregar(s, fase.id)).toBeNull();
+  });
+
+  it('funciona sem storage, com storage que lanca erro e com save corrompido', () => {
+    expect(salvar(null, fase.id, { estado: criarEstado(fase) })).toBe(false);
+    expect(carregar(null, fase.id)).toBeNull();
+    const ruim = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('cheio'); }, removeItem: () => { throw new Error('x'); } };
+    expect(salvar(ruim, fase.id, { estado: criarEstado(fase) })).toBe(false);
+    expect(carregar(ruim, fase.id)).toBeNull();
+    expect(() => apagar(ruim)).not.toThrow();
+    const s = memoria();
+    s.setItem(CHAVE_SAVE, '{quebrado');
+    expect(carregar(s, fase.id)).toBeNull();
+  });
+});

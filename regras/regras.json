@@ -93,5 +93,23 @@
       "interruptor": ["4x2"],
       "chuveiro": ["4x2", "4x4"]
     }
+  },
+  "pontuacao": {
+    "descricao": "Pontuacao do jogo (nao e norma). Seguranca comeca em 100 e perde por falha/aviso; nota final ponderada.",
+    "penalidadeSeguranca": { "choque": 40, "aquecimento": 30, "desarme": 15, "fora_da_norma": 10, "incompleto": 10, "aviso": 3 },
+    "pesos": { "seguranca": 0.6, "custo": 0.25, "tempo": 0.15 },
+    "custo": { "notaCheiaAteRazao": 1.1, "notaZeroEmRazao": 2.0 },
+    "tempo": { "notaCheiaAteMin": 15, "notaZeroEmMin": 60 }
+  },
+
+  "sobrasFioM": { "porCaixa": 0.2, "quadro": 0.5 },
+
+  "precos": {
+    "descricao": "Valores aproximados em R$ (varejo, 2026). A validar pelo Kauan.",
+    "eletrodutoPorM": { "20": 2.0, "25": 2.6, "32": 3.8 },
+    "fioPorM": { "1.5": 1.6, "2.5": 2.4, "4": 3.9, "6": 5.8, "10": 9.6 },
+    "caixa": { "4x2": 2.5, "4x4": 4.5, "octogonal": 6.0 },
+    "disjuntor": { "10": 16, "16": 16, "20": 17, "25": 18, "32": 19, "40": 26, "50": 29 },
+    "dr": 140
   }
 }
