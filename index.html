@@ -3,12 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#15171b" />
     <title>Simulador de Eletricista</title>
   </head>
   <body>
-    <h1>Simulador de Eletricista — Fase R (motor elétrico)</h1>
-    <p>Ainda sem 3D. Abaixo, o resultado do motor para a instalação de referência do banheiro.</p>
-    <pre id="resultado"></pre>
+    <div id="app">
+      <div id="cena"></div>
+      <div id="rotulos" hidden></div>
+      <div id="hud" hidden></div>
+      <div id="tela-inicial"></div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
