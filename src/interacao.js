@@ -1,5 +1,7 @@
-// Liga mouse/teclado as acoes das etapas 2, 3 e 4. Le a mira da cena, chama as funcoes puras de
-// src/jogo e entrega ao HUD um resumo do que mostrar. Sem three.js aqui.
+// Liga mouse/teclado (e os controles de toque) as acoes das etapas. Le a mira da cena, chama as funcoes
+// puras de src/jogo e entrega ao HUD um resumo do que mostrar. Sem three.js aqui.
+// As acoes nomeadas (usar, segurarInicio/Fim, remover, desfazer, cancelar, ajustarAltura, ferramenta,
+// concluir, voltar) sao as mesmas para mouse, teclado e toque.
 import { etapaAtual, progressoEtapa, concluirEtapa, voltarEtapa } from './jogo/estado.js';
 import {
   FERRAMENTAS_PONTO, TIPOS_CAIXA, NOME_PONTO, validarMarcacao, marcarPonto, ajustarAltura, removerPonto,
@@ -12,6 +14,7 @@ import {
 import { NOME_TIPO_CIRCUITO } from './jogo/circuitos.js';
 import { erroPuxar, puxarFios, fiosPuxados } from './jogo/fios.js';
 import { resultadoDoTeste, efeitosDoTeste, alternarDisjuntor, alternarInterruptor, pendenciasTeste, GERAL } from './jogo/teste.js';
+import { modoAcao, botoesContextuais } from './ui/toqueLogica.js';
 
 const TEMPO_CHUMBAR_S = 1;
 const TEMPO_PUXAR_S = 1.5;
@@ -32,7 +35,11 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     mensagem: null,
     mensagemAte: 0,
     forcarMira: false, // modo dev: mira sem travar o mouse (capturas)
+    toque: false, // modo toque: sem pointer lock, a mira fica no centro e os botoes de toque agem
   };
+  const ouvintesVm = [];
+  // Texto da instrucao conforme o modo (mouse/teclado ou toque).
+  const tx = (pc, toque) => (ui.toque ? toque : pc);
   let alvo = null;
   let etapaAnterior = jogo.estado.etapa;
   let cacheResultado = { instalacao: null, resultado: null };
@@ -41,7 +48,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
   const etapaId = () => etapaAtual(estado()).id;
   const painelAberto = () => Object.values(paineis).some((p) => p?.aberto);
   const ativo = () => pronto() && estado().vista === 'primeira-pessoa' && !hud.pedidoAberto && !painelAberto()
-    && (ui.forcarMira || cena.controles.pointer.isLocked);
+    && (ui.forcarMira || ui.toque || cena.controles.pointer.isLocked);
 
   /** Resultado do motor para a instalacao atual (recalcula so quando ela muda). */
   function resultado() {
@@ -163,7 +170,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       }
       const pid = alvo?.tipo === 'interruptor' ? alvo.id : pontoMirado();
       if (pid && ponto(pid)?.tipo === 'interruptor') return void jogo.aplicar(alternarInterruptor, pid);
-      return avisar('Clique num disjuntor do quadro ou no interruptor.', 1600);
+      return avisar(tx('Clique num disjuntor do quadro ou no interruptor.', 'Mire num disjuntor do quadro ou no interruptor e toque em Usar.'), 1600);
     } else if (id === 'fios') {
       if (alvo?.tipo === 'disjuntor' && alvo.id !== GERAL) {
         const i = estado().instalacao.circuitos.findIndex((c) => c.id === alvo.id);
@@ -211,24 +218,44 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       const pid = pontoMirado();
       if (pid) jogo.aplicar(removerCaixa, idCaixa(pid));
     } else if (id === 'eletrodutos') {
-      if (ui.tracado) {
-        if (ui.historico.length) ui.tracado = ui.historico.pop();
-        else ui.tracado = null;
-        redesenhar();
-      } else if (alvo?.tipo === 'eletroduto') {
+      if (ui.tracado) desfazer();
+      else if (alvo?.tipo === 'eletroduto') {
         jogo.aplicar(removerEletroduto, alvo.id);
         avisar(`Eletroduto ${alvo.id} removido.`, 1400);
       }
     }
   }
 
-  function rolar(deltaY, rapido) {
-    if (etapaId() !== 'marcar-pontos' || !ui.selecionadoId) return;
-    const passo = (rapido ? 5 : 1) * (deltaY < 0 ? 1 : -1);
+  /** Etapa 4: desfaz o ultimo ponto de passagem (sem passagem, desiste do tracado). */
+  function desfazer() {
+    if (!ui.tracado) return false;
+    if (ui.historico.length) ui.tracado = ui.historico.pop();
+    else ui.tracado = null;
+    redesenhar();
+    return true;
+  }
+
+  /** Etapa 2: sobe (+) ou desce (-) o ponto selecionado, em cm. */
+  function ajustarAlturaSelecionado(deltaCm) {
+    if (etapaId() !== 'marcar-pontos' || !ui.selecionadoId || !deltaCm) return;
     if ((estado().instalacao.caixas || []).some((c) => c.pontoId === ui.selecionadoId)) {
       return avisar('Este ponto já tem caixa chumbada: tire a caixa (etapa 3) para mudar a altura.');
     }
-    jogo.aplicar(ajustarAltura, fase, ui.selecionadoId, passo);
+    jogo.aplicar(ajustarAltura, fase, ui.selecionadoId, deltaCm);
+  }
+
+  function rolar(deltaY, rapido) {
+    ajustarAlturaSelecionado((rapido ? 5 : 1) * (deltaY < 0 ? 1 : -1));
+  }
+
+  /** Comeca a segurar (tecla E ou botao de acao): chumbar caixa (etapa 3) ou puxar fios (etapa 6). */
+  function segurarInicio() {
+    if (!ativo()) return;
+    if (etapaId() === 'caixinhas') ui.segurar = { pontoId: pontoMirado(), t: 0 };
+    else if (etapaId() === 'fios') ui.puxar = { circuitoId: circuitoSelecionado(), t: 0 };
+  }
+  function segurarFim() {
+    ui.segurar = ui.puxar = null;
   }
 
   function escolher(n) {
@@ -268,7 +295,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
 
   function concluir() {
     if (etapaId() === 'pedido') return;
-    if (ui.tracado) return avisar('Termine ou cancele (Esc) o eletroduto antes.');
+    if (ui.tracado) return avisar(tx('Termine ou cancele (Esc) o eletroduto antes.', 'Termine ou cancele o eletroduto antes.'));
     if (etapaId() === 'testar') {
       const n = pendenciasTeste(estado()).length;
       if (!n) return aoFinalizar();
@@ -307,8 +334,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     if (!pronto() || hud.pedidoAberto || paineis.resultado?.aberto) return;
     if (emCampo(e)) return;
     if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('button')) return; // o botao focado ja age
-    if (e.code === 'KeyE' && !e.repeat && etapaId() === 'caixinhas' && ativo()) ui.segurar = { pontoId: pontoMirado(), t: 0 };
-    if (e.code === 'KeyE' && !e.repeat && etapaId() === 'fios' && ativo()) ui.puxar = { circuitoId: circuitoSelecionado(), t: 0 };
+    if (e.code === 'KeyE' && !e.repeat) segurarInicio();
     if (e.repeat) return;
     if (e.code === 'KeyQ') {
       if (painelDaEtapa()) e.preventDefault();
@@ -323,7 +349,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     else if (e.code === 'Escape') cancelarTracado();
   });
   document.addEventListener('keyup', (e) => {
-    if (e.code === 'KeyE') ui.segurar = ui.puxar = null;
+    if (e.code === 'KeyE') segurarFim();
   });
   // Esc com o mouse travado so solta o mouse (o navegador engole a tecla): cancela o tracado tambem.
   cena.controles.pointer.addEventListener('unlock', () => cancelarTracado());
@@ -338,9 +364,9 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.ferramentas = FERRAMENTAS_PONTO.map((f) => ({ tecla: f.tecla, nome: f.nome, ativa: f.tipo === ui.ferramenta }));
       vm.titulo = `Marcar: ${NOME_PONTO[ui.ferramenta]}`;
       vm.instrucoes = [
-        ['Clique', ui.ferramenta === 'luz' ? 'marca o ponto na laje' : ui.ferramenta === 'chuveiro' ? 'marca na parede do box' : 'marca o ponto na parede'],
-        ['Roda', 'sobe/desce o ponto selecionado (Shift: 5 cm)'],
-        ['Clique dir.', 'apaga o ponto mirado'],
+        [tx('Clique', 'Usar'), ui.ferramenta === 'luz' ? 'marca o ponto na laje' : ui.ferramenta === 'chuveiro' ? 'marca na parede do box' : 'marca o ponto na parede'],
+        tx(['Roda', 'sobe/desce o ponto selecionado (Shift: 5 cm)'], ['±1 ±5', 'sobe/desce o ponto selecionado (cm)']),
+        [tx('Clique dir.', 'Remover'), 'apaga o ponto mirado'],
       ];
       vm.contador = `Pedido com ponto: ${prog.feitos}/${prog.total} · ${estado().instalacao.pontos.length} marcado(s)`;
       if (alvo?.tipo === 'ponto') {
@@ -358,7 +384,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     } else if (id === 'caixinhas') {
       vm.ferramentas = TIPOS_CAIXA.map((c) => ({ tecla: c.tecla, nome: c.nome, ativa: c.tipo === ui.caixa }));
       vm.titulo = `Caixa: ${TIPOS_CAIXA.find((c) => c.tipo === ui.caixa).nome}`;
-      vm.instrucoes = [['Segure E', 'mirando no ponto: rasga e chumba'], ['Delete', 'tira a caixa mirada']];
+      vm.instrucoes = [[tx('Segure E', 'Segure'), tx('mirando no ponto: rasga e chumba', 'o botão mirando no ponto: rasga e chumba')], [tx('Delete', 'Remover'), 'tira a caixa mirada']];
       vm.contador = `Caixas chumbadas: ${prog.feitos}/${prog.total}`;
       const pid = pontoMirado();
       if (pid) {
@@ -370,9 +396,10 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     } else if (id === 'eletrodutos') {
       vm.ferramentas = DIAMETROS.map((d) => ({ tecla: d.tecla, nome: `Ø ${d.diametroMm} mm`, ativa: d.diametroMm === ui.diametro }));
       vm.titulo = `Eletroduto corrugado Ø ${ui.diametro} mm`;
+      const usar = tx('Clique', 'Usar');
       vm.instrucoes = ui.tracado
-        ? [['Clique', 'na parede/laje: ponto de passagem'], ['Clique', 'noutra caixa ou no QD: termina'], ['Clique dir.', 'desfaz o último ponto'], ['Esc', 'cancela o traçado']]
-        : [['Clique', 'no quadro (QD) ou numa caixa: começa'], ['Delete', 'remove o eletroduto mirado']];
+        ? [[usar, 'na parede/laje: ponto de passagem'], [usar, 'noutra caixa ou no QD: termina'], [tx('Clique dir.', 'Desfazer'), 'desfaz o último ponto'], [tx('Esc', 'Cancelar'), 'cancela o traçado']]
+        : [[usar, 'no quadro (QD) ou numa caixa: começa'], [tx('Delete', 'Remover'), 'remove o eletroduto mirado']];
       vm.contador = `Caixas ligadas ao quadro: ${prog.feitos}/${prog.total}`;
       const no = noMirado();
       if (ui.tracado) {
@@ -383,14 +410,14 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
     } else if (id === 'dimensionar') {
       vm.titulo = 'Prancheta: dimensionar circuitos';
-      vm.instrucoes = [['Q', 'abre a prancheta'], ['M', 'planta baixa para conferir os trajetos']];
+      vm.instrucoes = [[tx('Q', 'Prancheta'), 'abre a prancheta'], [tx('M', 'Planta'), 'planta baixa para conferir os trajetos']];
       vm.contador = `Pontos em circuito: ${prog.feitos}/${prog.total}`;
     } else if (id === 'fios') {
       const circs = estado().instalacao.circuitos;
       vm.ferramentas = circs.slice(0, 9).map((c, i) => ({ tecla: String(i + 1), nome: `${c.id} · ${NOME_TIPO_CIRCUITO[c.tipo]}${fiosPuxados(estado(), fase, c.id) ? ' ✓' : ''}`, ativa: i === ui.circuitoSel }));
       const sel = circs[ui.circuitoSel];
       vm.titulo = sel ? `Puxar fios: ${sel.id} · ${NOME_TIPO_CIRCUITO[sel.tipo]}` : 'Puxar fios';
-      vm.instrucoes = [['Segure E', 'mirando no quadro: puxa os fios do circuito'], ['1–9', 'escolhe o circuito'], ['Q', 'bancada de carretéis']];
+      vm.instrucoes = [[tx('Segure E', 'Segure'), tx('mirando no quadro: puxa os fios do circuito', 'o botão mirando no quadro: puxa os fios do circuito')], [tx('1–9', 'C1, C2…'), 'escolhe o circuito'], [tx('Q', 'Bancada'), 'bancada de carretéis']];
       vm.contador = `Circuitos com fios: ${prog.feitos}/${prog.total}`;
       if (alvo?.tipo === 'quadro' || alvo?.tipo === 'disjuntor') {
         vm.alvo = 'Mirando: quadro (QD)';
@@ -399,7 +426,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       if (ui.puxar && (alvo?.tipo === 'quadro' || alvo?.tipo === 'disjuntor')) vm.progresso = Math.min(1, ui.puxar.t / TEMPO_PUXAR_S);
     } else if (id === 'testar') {
       vm.titulo = 'Ligar e testar';
-      vm.instrucoes = [['Clique', 'no geral e em cada disjuntor do quadro'], ['Clique', 'no interruptor: liga/desliga a luz'], ['Enter', 'vê o resultado da obra']];
+      vm.instrucoes = [[tx('Clique', 'Usar'), 'no geral e em cada disjuntor do quadro'], [tx('Clique', 'Usar'), 'no interruptor: liga/desliga a luz'], [tx('Enter', 'Concluir'), 'vê o resultado da obra']];
       const t = estado().teste;
       vm.contador = `Geral ${t?.geral === 'ligado' ? 'ligado' : 'desligado'} · disjuntores testados: ${prog.feitos}/${prog.total}`;
       if (alvo?.tipo === 'disjuntor') {
@@ -418,6 +445,14 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       (e) => `${e.id} · Ø${e.diametroMm} mm · ${comprimentoM(e).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m · ${nomeNo(e.de)} → ${nomeNo(e.ate)}`,
     );
     if (ui.mensagem && performance.now() < ui.mensagemAte) vm.mensagem = ui.mensagem;
+    if (ui.toque) {
+      vm.toque = {
+        ativo: ativo(),
+        acao: modoAcao(id),
+        segurando: !!(ui.segurar || ui.puxar),
+        botoes: botoesContextuais({ etapaId: id, tracando: !!ui.tracado, podeDesfazer: ui.historico.length > 0, selecionado: !!ui.selecionadoId }),
+      };
+    }
     return vm;
   }
 
@@ -472,7 +507,9 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         }
       }
     }
-    hud.renderObra(painelEtapa());
+    const vm = painelEtapa();
+    hud.renderObra(vm);
+    for (const fn of ouvintesVm) fn(vm);
   }
   cena.aoQuadro(aCadaQuadro);
   redesenhar();
@@ -494,6 +531,16 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     concluir,
     voltar,
     cancelarTracado,
+    // Acoes nomeadas (mouse, teclado e toque chamam as mesmas).
+    usar: primaria,
+    segurarInicio,
+    segurarFim,
+    desfazer,
+    cancelar: cancelarTracado,
+    ajustarAltura: ajustarAlturaSelecionado,
+    ferramenta: escolher,
+    /** Recebe a cada quadro o resumo da etapa (o mesmo que vai ao HUD). */
+    aoVm: (fn) => ouvintesVm.push(fn),
     redesenhar,
     definirTracado(t) {
       ui.tracado = t;
