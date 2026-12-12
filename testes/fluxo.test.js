@@ -214,6 +214,26 @@ describe('etapa 7: ligar e testar', () => {
     expect(fx.luzesAcesas).toEqual([pid(e, 'luz')]); // C1 esta certo
   });
 
+  it('chuveiro: seco desligado, agua com o circuito certo, brasa e faisca com erro, seco sem neutro ou com desarme', () => {
+    const ch = (e, r) => efeitosDoTeste(e, fase, r).chuveiros[pid(e, 'chuveiro')];
+    const e0 = irParaEtapa(completo(), 'testar');
+    const r0 = resultadoDoTeste(e0, fase, regras);
+    expect(ch(e0, r0)).toEqual({ energizado: false, agua: false, aquecendo: false, choque: false });
+    expect(ch(ligarTudo(e0).e, r0)).toEqual({ energizado: true, agua: true, aquecendo: false, choque: false });
+    const { e: e1, r: r1 } = ligarTudo(irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar'));
+    expect(ch(e1, r1)).toEqual({ energizado: true, agua: true, aquecendo: true, choque: true }); // 2,5 mm2 em 32 A, sem DR
+    // Sem neutro: o circuito nao fecha.
+    let e2 = removerCondutor(irParaEtapa(completo(), 'fios'), 'C3', 1);
+    e2 = irParaEtapa(puxarFios(e2, fase, 'C3'), 'testar');
+    const l2 = ligarTudo(e2);
+    expect(ch(l2.e, l2.r)).toMatchObject({ energizado: true, agua: false });
+    // Disjuntor de 10 A desarma: sem agua.
+    let e3 = irParaEtapa(completo(), 'testar');
+    e3 = { ...e3, instalacao: { ...e3.instalacao, circuitos: e3.instalacao.circuitos.map((c) => (c.id === 'C3' ? { ...c, disjuntorA: 10 } : c)) } };
+    const l3 = ligarTudo(e3);
+    expect(ch(l3.e, l3.r).agua).toBe(false);
+  });
+
   it('nada aparece com o circuito desligado', () => {
     const e0 = irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar');
     const r = resultadoDoTeste(e0, fase, regras);

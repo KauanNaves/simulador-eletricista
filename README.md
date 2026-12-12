@@ -17,6 +17,12 @@ npx vite build  # build de produção em dist/
 npx vite preview  # serve o build; acrescente ?dev=1 na URL para o modo dev
 ```
 
+### Publicar (página estática)
+
+`npx vite build` gera `dist/` com caminhos **relativos** (`base: './'` no `vite.config.js`): `index.html` + `assets/` (um JS e um CSS).
+Copie o conteúdo de `dist/` para qualquer pasta do servidor (ex.: `https://site/jogos/eletricista/`) e abra o `index.html` por HTTP.
+Nada vem de CDN (three.js, fonte e ícone vão no build ou são do sistema). Abrir o `index.html` direto do disco (`file://`) não funciona: o navegador bloqueia script de módulo fora de HTTP.
+
 ## Controles
 
 Clique no canvas para travar o mouse (Esc solta). WASD/setas andam, Shift corre, M alterna obra ↔ planta baixa, P abre o pedido do cliente.
@@ -29,7 +35,7 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 4 · Eletrodutos | Ø 20, 25, 32 mm | clique no QD ou numa caixa começa; clique na parede/laje põe ponto de passagem (trechos ortogonais; parede ↔ laje pela quina, parede ↔ outra parede pela laje); clique noutra caixa/QD termina; clique direito desfaz o último ponto; Esc cancela; Delete remove o eletroduto mirado |
 | 5 · Dimensionar | — | prancheta em tela cheia (Q fecha/abre): cria circuitos (+ Iluminação/TUG/TUE), põe cada ponto num circuito, informa a potência prevista (vazia por padrão), escolhe qual luz o interruptor comanda, seção, disjuntor e DR (não, próprio do circuito ou geral do quadro). Mostra só a soma de potência e o comprimento (Dijkstra, sem sobra); calculadora de bolso W ÷ V |
 | 6 · Passar fios | 1–9 circuito | bancada (Q): para cada circuito, condutores com função, cor e seção (nada vem pronto). No 3D: mire o quadro e segure E ~1,5 s para puxar os fios do circuito escolhido; pontas coloridas saem das caixas e entram no disjuntor |
-| 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
+| 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
 Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug:
 `sim.posicionar(xCm, zCm, yawGraus, pitchGraus)`, `sim.vista('planta' | 'primeira-pessoa')`, `sim.fecharPedido()`, `sim.info()` (posição, chamadas de desenho, triângulos), `sim.jogo` (estado).
@@ -61,7 +67,7 @@ etapas 5–7: `sim.exemplo('dimensionar'|'fios'|'erros'|'dimensionar-erros')`, `
 | `src/jogo/exemplo.js` | Instalação correta do banheiro (e uma com erros) montada pelas mesmas funções da interface (testes, `sim.exemplo`, QA e custo de referência). |
 | `src/interacao.js` | Mouse/teclado → ações das etapas; entrega ao HUD o que mostrar. Sem three.js. |
 | `src/cena/eletrica.js` | Desenha pontos, caixas e eletrodutos a partir do estado; mira (raycast), fita 3D e prévia do traçado; símbolos na planta; eletroduto aquecendo. |
-| `src/cena/teste3d.js` | Disjuntores e DR no quadro, pontas de fio, espelhos de tomada/interruptor, lâmpada e efeitos do teste (estalo, faísca, marcadores). |
+| `src/cena/teste3d.js` | Disjuntores e DR (próprio ou geral) no quadro, pontas de fio, espelhos de tomada/interruptor, lâmpada, chuveiro (água, brasa, faísca) e efeitos do teste (estalo, faísca, marcadores). |
 | `src/cena/` | three.js: `planta.js` e `colisao.js` (puros, em cm), `construir.js` (obra), `texturas.js` (canvas), `materiais.js`, `controles.js` (PointerLockControls + WASD), `vistaPlanta.js` (câmera ortográfica, cotas), `index.js` (renderer e laço). |
 | `src/ui/` | HUD em HTML/CSS, tela inicial (Continuar obra), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
 | `src/main.js` | Liga estado, cena e HUD. |

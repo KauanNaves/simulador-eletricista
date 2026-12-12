@@ -66,7 +66,7 @@ export function criarPrancheta(raiz, { jogo, fase, regras, aoConcluir, aoVoltar,
     const rota = rotaCircuito(estado, fase, c.id, dist);
     const soma = somaPotencia(estado, c.id);
     const modo = modoDR(c);
-    const textoDR = { nenhum: 'Não', proprio: 'Próprio', geral: 'Geral do quadro' };
+    const textoDR = { nenhum: 'Não', proprio: 'Próprio', geral: 'Geral' };
     const dicaDR = { nenhum: 'Sem DR', proprio: 'Um DR só deste circuito', geral: 'O DR geral do quadro protege este e os outros circuitos marcados com ele (um DR só)' };
     const dr = (m) => h('button', { type: 'button', class: `alternar${modo === m ? ' ativo' : ''}`, 'aria-pressed': String(modo === m), 'data-chave': `dr-${c.id}-${m}`, title: dicaDR[m], onclick: () => aplicar(definirDR, c.id, m) }, textoDR[m]);
     const noGeral = circuitosNoDRGeral(estado.instalacao.circuitos);

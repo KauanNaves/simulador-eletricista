@@ -91,8 +91,11 @@ const GRAVIDADE = { choque: 4, aquecimento: 3, alerta: 2, ok: 1 };
  *   estados: { geral, [cid]: 'ligado'|'desligado'|'desarmado' }, tentativas,
  *   aquecidos: [eletrodutoId], faiscas: [pontoId],
  *   marcadores: [{ pontoId | eletrodutoId, tipo: 'choque'|'aquecimento'|'alerta'|'ok', tipos: [todos, do mais grave] }],
- *   luzesAcesas: [pontoId], interruptores: { pontoId: bool }
+ *   luzesAcesas: [pontoId], interruptores: { pontoId: bool },
+ *   chuveiros: { pontoId: { energizado, agua, aquecendo, choque } }
  * }
+ * Chuveiro: energizado sem desarme e com o circuito fechado (fase, neutro e ponto ligado) sai agua;
+ * `aquecendo` e `choque` sao as falhas do circuito/ponto dele (a cena mostra brasa e faisca no chuveiro).
  * So aparece o que esta energizado (geral e disjuntor do circuito ligados).
  */
 export function efeitosDoTeste(estado, fase, resultado) {
@@ -142,6 +145,16 @@ export function efeitosDoTeste(estado, fase, resultado) {
       }
     }
   }
+  // Sem fase/neutro (ou ponto solto) o circuito nao fecha: o chuveiro nao liga.
+  const NAO_FECHA = new Set(['condutores_basicos', 'ponto_ligado']);
+  const chuveiros = {};
+  for (const p of inst.pontos.filter((k) => k.tipo === 'chuveiro')) {
+    const energ = !!p.circuitoId && lig(p.circuitoId) && fiosPuxados(estado, fase, p.circuitoId, dist);
+    const doPonto = resultado.falhas.filter((f) => f.pontoId === p.id || (f.circuitoId && f.circuitoId === p.circuitoId));
+    const tem = (tipo) => doPonto.some((f) => f.tipo === tipo);
+    const agua = energ && !tem('desarme') && !doPonto.some((f) => NAO_FECHA.has(f.regra));
+    chuveiros[p.id] = { energizado: energ, agua, aquecendo: agua && tem('aquecimento'), choque: agua && tem('choque') };
+  }
   const estados = { [GERAL]: t.geral };
   for (const c of inst.circuitos) estados[c.id] = t.disjuntores[c.id] ?? 'desligado';
   return {
@@ -152,5 +165,6 @@ export function efeitosDoTeste(estado, fase, resultado) {
     marcadores: [...marcas.values()],
     luzesAcesas,
     interruptores: Object.fromEntries(inst.pontos.filter((p) => p.tipo === 'interruptor').map((p) => [p.id, t.interruptores[p.id] !== false])),
+    chuveiros,
   };
 }

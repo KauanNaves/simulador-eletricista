@@ -67,6 +67,21 @@ function texturaRotulo(linhas, largura, destaque) {
 }
 
 // Tomada 2P+T (NBR 14136) desenhada no modulo do espelho.
+// Agua do chuveiro: filetes verticais tracejados (transparente), repetidos no cone e rolando para baixo.
+function texturaAgua() {
+  const t = texturaCanvas(64, 256, (ctx) => {
+    ctx.clearRect(0, 0, 64, 256);
+    for (let i = 0; i < 9; i++) {
+      const x = 3 + i * 7 + (i % 3);
+      ctx.fillStyle = `rgba(225, 245, 255, ${0.45 + (i % 4) * 0.12})`;
+      for (let y = (i * 37) % 40; y < 256; y += 26 + (i % 5) * 6) ctx.fillRect(x, y, 2, 14 + (i % 3) * 5);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 2);
+  return t;
+}
+
 function texturaTomada() {
   return texturaCanvas(96, 160, (ctx, w, h) => {
     ctx.fillStyle = '#f3f2ee';
@@ -113,6 +128,16 @@ export function criarTeste3d(fase) {
     lampadaOff: new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.2, transparent: true, opacity: 0.92 }),
     lampadaOn: new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xffd98a, emissiveIntensity: 2.2, roughness: 0.2 }),
   };
+  // Chuveiro eletrico (etapa 7): corpo e braco de plastico branco, crivo cinza; agua so quando funciona.
+  const texAgua = texturaAgua();
+  Object.assign(mat, {
+    chuveiro: new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.35 }),
+    chuveiroBraco: new THREE.MeshStandardMaterial({ color: 0xe6e5df, roughness: 0.4 }),
+    crivo: new THREE.MeshStandardMaterial({ color: 0xa9adb4, roughness: 0.45, metalness: 0.3 }),
+    crivoQuente: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.4, metalness: 0.3, emissive: 0xff9a4a, emissiveIntensity: 0.35 }),
+    seletor: new THREE.MeshStandardMaterial({ color: 0x2c5fa8, roughness: 0.5 }),
+    agua: new THREE.MeshBasicMaterial({ map: texAgua, color: 0xbfe4ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+  });
   const fios = new Map();
   const matFio = (cor) => {
     if (!fios.has(cor)) {
@@ -158,6 +183,15 @@ export function criarTeste3d(fase) {
     tecla: new THREE.BoxGeometry(3.4, 5.6, 0.7),
     bocal: new THREE.CylinderGeometry(2, 2.3, 4.5, 20).rotateX(Math.PI / 2),
     lampada: new THREE.SphereGeometry(3.3, 24, 16),
+    // Chuveiro (cm, eixo z saindo da parede, y para cima).
+    canopla: new THREE.CylinderGeometry(3.4, 3.4, 0.8, 16).rotateX(Math.PI / 2),
+    braco: new THREE.CylinderGeometry(1.1, 1.1, 30, 10).rotateX(Math.PI / 2),
+    cotovelo: new THREE.SphereGeometry(1.25, 10, 8),
+    tampa: new THREE.SphereGeometry(8.6, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    corpo: new THREE.CylinderGeometry(8.6, 9.4, 6.5, 20),
+    crivo: new THREE.CylinderGeometry(8.2, 8.2, 0.7, 20),
+    seletor: new THREE.CylinderGeometry(1.1, 1.1, 1.6, 8).rotateZ(Math.PI / 2),
+    agua: new THREE.CylinderGeometry(7.2, 21, 1, 18, 1, true).translate(0, -0.5, 0),
   };
 
   // Luzes fixas (contagem constante: ligar/desligar nao recompila shader).
@@ -171,6 +205,7 @@ export function criarTeste3d(fase) {
   const vistas = new Map(); // id -> tentativas ja vistas
   let faiscas = [];
   let estalosSprites = [];
+  let brasas = []; // materiais do corpo do chuveiro pulsando (aquecimento)
   let tempo = 0;
   let ultimo = null;
 
@@ -180,6 +215,7 @@ export function criarTeste3d(fase) {
     alvos.length = 0;
     faiscas = [];
     estalosSprites = [];
+    brasas = [];
   }
   const malha = (g, m, alvo) => {
     const o = new THREE.Mesh(g, m);
@@ -259,12 +295,12 @@ export function criarTeste3d(fase) {
       descartaveis.push(t, mr);
       const rot = new THREE.Mesh(geo.rotulo, mr);
       rot.scale.set(w - 0.15, (w - 0.15) * (80 / (72 * m.largura)) / 0.6, 1);
-      rot.position.set(cx, -2.3, 0.31);
+      rot.position.set(cx, -3.4, 0.31); // abaixo do modulo: visto de cima, o corpo nao cobre a 1a linha
       conteudo.add(rot);
       if (sel) {
         const mo = new THREE.Mesh(geo.moldura, mat.selecao);
         mo.scale.set(w + 0.2, 0.35, 1);
-        mo.position.set(cx, -3.9, 0.32);
+        mo.position.set(cx, -5, 0.32);
         conteudo.add(mo);
       }
       // Fios entrando por cima do disjuntor do circuito.
@@ -364,6 +400,47 @@ export function criarTeste3d(fase) {
     g.add(l);
   }
 
+  /** Chuveiro no ponto (no lugar das pontas de fio). s = efeitos.chuveiros[pontoId] (agua, aquecendo, choque). */
+  function chuveiro(g, p, s = {}) {
+    const add = (geometria, material, x, y, z) => {
+      const m = new THREE.Mesh(geometria, material);
+      m.position.set(x, y, z);
+      g.add(m);
+      return m;
+    };
+    let corpoMat = mat.chuveiro;
+    if (s.aquecendo) {
+      corpoMat = mat.chuveiro.clone();
+      corpoMat.emissive = new THREE.Color(0xff4410);
+      descartaveis.push(corpoMat);
+      brasas.push(corpoMat);
+    }
+    add(geo.canopla, mat.chuveiroBraco, 0, 0, 0.4);
+    add(geo.braco, mat.chuveiroBraco, 0, 0, 15);
+    add(geo.cotovelo, mat.chuveiroBraco, 0, 0, 30);
+    const tampa = add(geo.tampa, corpoMat, 0, -1.2, 30);
+    tampa.scale.y = 0.32;
+    add(geo.corpo, corpoMat, 0, -4.45, 30);
+    add(geo.crivo, s.agua ? mat.crivoQuente : mat.crivo, 0, -8, 30);
+    add(geo.seletor, mat.seletor, 9.4, -4.2, 30);
+    if (s.agua) {
+      // Agua ate o piso (o grupo esta na altura do ponto).
+      const altura = Math.max(40, p.posicao.y - 8.5);
+      const a = add(geo.agua, mat.agua, 0, -8.4, 30);
+      a.scale.y = altura;
+      a.renderOrder = 3;
+    }
+    if (s.choque) {
+      // Faiscas no corpo do chuveiro (alem da do ponto).
+      const pos = (dx, dy) => frente(p, 30).add(new THREE.Vector3(dx, dy, 0));
+      [[-0.09, -0.06], [0.08, -0.08]].forEach(([dx, dy], i) => {
+        const sm = new THREE.SpriteMaterial({ map: texFaisca, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        descartaveis.push(sm);
+        faiscas.push({ s: sprite(sm, pos(dx, dy), 0.15), fase: 0.6 + i * 0.5, pos: pos(0, -0.05) });
+      });
+    }
+  }
+
   function sprite(materialSprite, pos, escalaM) {
     const s = new THREE.Sprite(materialSprite);
     s.position.copy(pos);
@@ -415,7 +492,8 @@ export function criarTeste3d(fase) {
           luzTeto.intensity = 5;
           sprite(halo, frente(p, 7.5), 0.42);
         }
-      } else if (conds) pontasDeFio(g, conds, laje);
+      } else if (testar && p.tipo === 'chuveiro') chuveiro(g, p, efeitos?.chuveiros?.[p.id]);
+      else if (conds) pontasDeFio(g, conds, laje);
     }
     if (!testar || !efeitos) return;
 
@@ -483,6 +561,9 @@ export function criarTeste3d(fase) {
       }
     }
     clarao.intensity = brilho * 2.5;
+    texAgua.offset.y = (texAgua.offset.y + dt * 1.6) % 1;
+    const pulso = 0.8 + 0.5 * Math.sin(tempo * 5.5);
+    for (const m of brasas) m.emissiveIntensity = pulso;
   }
 
   return {
