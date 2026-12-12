@@ -61,7 +61,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   const painelContador = h('div', { class: 'contador' });
   const painelPendencias = h('ul', { class: 'pendencias' });
   const painelAcoes = h('div', { class: 'acoes' },
-    h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, '⌫')),
+    h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, 'Backspace')),
     h('button', { class: 'botao', type: 'button', onclick: () => aoConcluir() }, 'Concluir etapa ', h('kbd', {}, 'Enter')),
   );
   const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, painelInstrucoes, painelAlvo, painelContador, painelPendencias, painelAcoes);
