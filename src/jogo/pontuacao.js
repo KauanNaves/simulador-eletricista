@@ -1,6 +1,6 @@
 // Pontuacao: seguranca, custo de material e tempo. Funcoes puras (sem three.js, sem DOM).
 // Pesos, precos e sobras vem de regras.json (pontuacao, precos, sobrasFioM).
-import { rotaCircuito } from './circuitos.js';
+import { rotaCircuito, contarDRs } from './circuitos.js';
 import { comprimentoM as comprimentoEletrodutoM, distanciasAoQuadro } from './tracado.js';
 import { criarEstado } from './estado.js';
 import { montarExemploCompleto } from './exemplo.js';
@@ -34,7 +34,7 @@ export function notaTempo(segundos, regras) {
 
 /**
  * Lista de material e custo (R$): eletroduto por diametro, fio por secao (comprimento do trajeto x
- * condutores + sobras nas caixas e no quadro), caixas por tipo, disjuntores e DR.
+ * condutores + sobras nas caixas e no quadro), caixas por tipo, disjuntores e DR (o DR geral conta uma vez).
  * @returns {{ itens: [{ grupo, chave, descricao, quantidade, unidade, precoUnitario, total }], total }}
  */
 export function custoMaterial(estado, fase, regras) {
@@ -55,7 +55,7 @@ export function custoMaterial(estado, fase, regras) {
   for (const c of inst.caixas || []) somar(caixas, c.tipo, 1);
   const disj = new Map();
   for (const c of inst.circuitos) if (c.disjuntorA > 0) somar(disj, c.disjuntorA, 1);
-  const drs = inst.circuitos.filter((c) => c.temDR === true).length;
+  const drs = contarDRs(inst.circuitos);
 
   const itens = [];
   const item = (grupo, chave, descricao, quantidade, unidade, preco) => {
@@ -67,7 +67,8 @@ export function custoMaterial(estado, fase, regras) {
   for (const [s, m] of ordem(fio)) item('fio', s, `Cabo flexível ${String(s).replace('.', ',')} mm²`, m, 'm', precos.fioPorM[String(s)]);
   for (const [t, n] of ordem(caixas)) item('caixa', t, `Caixa ${t}`, n, 'un', precos.caixa[t]);
   for (const [a, n] of ordem(disj)) item('disjuntor', a, `Disjuntor ${a} A`, n, 'un', precos.disjuntor[String(a)]);
-  if (drs) item('dr', 'dr', 'DR 30 mA', drs, 'un', precos.dr);
+  if (drs.proprios) item('dr', 'dr', 'DR 30 mA (próprio do circuito)', drs.proprios, 'un', precos.dr);
+  if (drs.geral) item('dr', 'dr-geral', 'DR 30 mA (geral do quadro)', drs.geral, 'un', precos.dr);
   return { itens, total: arred2(itens.reduce((s, i) => s + i.total, 0)) };
 }
 

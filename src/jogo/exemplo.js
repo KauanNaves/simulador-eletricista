@@ -2,7 +2,7 @@
 // Serve para os testes, para o modo dev (sim.exemplo()) e para as capturas do QA.
 import { marcarPonto, chumbarCaixa, idCaixa } from './obra.js';
 import { tracarEletroduto, QUADRO_ID } from './tracado.js';
-import { criarCircuito, atualizarCircuito, atribuirPonto, definirPotencia, comandoPadrao, sincronizarComprimentos } from './circuitos.js';
+import { criarCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirDR, comandoPadrao, sincronizarComprimentos } from './circuitos.js';
 import { adicionarCondutor, alterarCondutor, puxarFios } from './fios.js';
 
 export const PONTOS_EXEMPLO = [
@@ -38,13 +38,14 @@ export function montarExemplo(estado, fase) {
 }
 
 // ---------- etapas 5 e 6: circuitos e fios da instalacao correta ----------
-// C1 iluminacao (luz + interruptor), C2 TUG da pia, C3 TUE do chuveiro. Ver VALIDACAO.md.
+// C1 iluminacao (luz + interruptor), C2 TUG da pia, C3 TUE do chuveiro, os tres no DR geral do quadro
+// (banheiro e area molhada: todos precisam de DR, e um DR so protege os tres). Ver VALIDACAO.md.
 export const CIRCUITOS_EXEMPLO = [
-  { tipo: 'iluminacao', pontos: ['luz', 'interruptor'], secaoMm2: 1.5, disjuntorA: 10, temDR: true,
+  { tipo: 'iluminacao', pontos: ['luz', 'interruptor'], secaoMm2: 1.5, disjuntorA: 10, dr: 'geral',
     condutores: [['fase', 'preto'], ['neutro', 'azul-claro'], ['retorno', 'branco'], ['terra', 'verde-amarelo']] },
-  { tipo: 'tug', pontos: ['tomada'], secaoMm2: 2.5, disjuntorA: 16, temDR: true,
+  { tipo: 'tug', pontos: ['tomada'], secaoMm2: 2.5, disjuntorA: 16, dr: 'geral',
     condutores: [['fase', 'preto'], ['neutro', 'azul-claro'], ['terra', 'verde-amarelo']] },
-  { tipo: 'tue', pontos: ['chuveiro'], secaoMm2: 4, disjuntorA: 32, temDR: true,
+  { tipo: 'tue', pontos: ['chuveiro'], secaoMm2: 4, disjuntorA: 32, dr: 'geral',
     condutores: [['fase', 'preto'], ['neutro', 'azul-claro'], ['terra', 'verde-amarelo']] },
 ];
 export const POTENCIAS_EXEMPLO = { luz: 100, tomada: 600, chuveiro: 5500 };
@@ -55,7 +56,8 @@ export function dimensionarExemplo(estado, fase, circuitos = CIRCUITOS_EXEMPLO, 
   for (const c of circuitos) {
     e = criarCircuito(e, c.tipo);
     const id = e.instalacao.circuitos[e.instalacao.circuitos.length - 1].id;
-    e = atualizarCircuito(e, id, { secaoMm2: c.secaoMm2, disjuntorA: c.disjuntorA, temDR: c.temDR });
+    e = atualizarCircuito(e, id, { secaoMm2: c.secaoMm2, disjuntorA: c.disjuntorA });
+    e = definirDR(e, id, c.dr);
     for (const p of e.instalacao.pontos.filter((k) => c.pontos.includes(k.tipo))) e = atribuirPonto(e, p.id, id);
   }
   e = comandoPadrao(e);
@@ -84,7 +86,7 @@ export function montarExemploCompleto(estado, fase) {
 export const CIRCUITOS_COM_ERROS = [
   CIRCUITOS_EXEMPLO[0],
   { ...CIRCUITOS_EXEMPLO[1], condutores: [['fase', 'preto'], ['neutro', 'preto']] },
-  { tipo: 'tue', pontos: ['chuveiro'], secaoMm2: 2.5, disjuntorA: 32, temDR: false,
+  { tipo: 'tue', pontos: ['chuveiro'], secaoMm2: 2.5, disjuntorA: 32, dr: 'nenhum',
     condutores: [['fase', 'preto'], ['neutro', 'azul-claro'], ['terra', 'verde-amarelo']] },
 ];
 

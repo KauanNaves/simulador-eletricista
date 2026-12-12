@@ -193,8 +193,10 @@ export function criarTeste3d(fase) {
   // ---------- quadro ----------
   function modulos(circuitos) {
     const lista = [{ id: GERAL, largura: 2, rotulo: ['GERAL'], dr: false }];
+    // DR geral (um so, logo depois do geral, acompanha o geral); DR proprio fica junto do disjuntor do circuito.
+    if (circuitos.some((c) => c.temDR && c.drGeral)) lista.push({ id: GERAL, largura: 2, rotulo: ['DR', 'geral'], dr: true, parte: 'dr' });
     for (const c of circuitos) {
-      if (c.temDR) lista.push({ id: c.id, largura: 2, rotulo: ['DR', c.id], dr: true, parte: 'dr' });
+      if (c.temDR && !c.drGeral) lista.push({ id: c.id, largura: 2, rotulo: ['DR', c.id], dr: true, parte: 'dr' });
       lista.push({ id: c.id, largura: 1, rotulo: [c.id, `${c.disjuntorA ?? '?'}A`], dr: false });
     }
     return lista;

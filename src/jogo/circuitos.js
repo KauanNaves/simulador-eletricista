@@ -14,7 +14,30 @@ export const NOME_TIPO_CIRCUITO = Object.freeze({ iluminacao: 'Iluminação', tu
 export const secoesDisponiveis = (regras) => Object.keys(regras.capacidadeConducaoA).map(Number).sort((a, b) => a - b);
 export const disjuntoresDisponiveis = (regras) => [...regras.disjuntoresComerciaisA].sort((a, b) => a - b);
 
-const CAMPOS_CIRCUITO = ['tipo', 'nome', 'secaoMm2', 'disjuntorA', 'temDR'];
+// DR: 'nenhum' (temDR false), 'proprio' (um DR so do circuito) ou 'geral' (o DR geral do quadro, que protege
+// varios circuitos). Para o motor os dois ultimos sao temDR = true; `drGeral` so muda o quadro e o custo.
+export const MODOS_DR = Object.freeze([
+  { modo: 'nenhum', nome: 'Sem DR' },
+  { modo: 'proprio', nome: 'DR próprio' },
+  { modo: 'geral', nome: 'DR geral' },
+]);
+
+/** 'nenhum' | 'proprio' | 'geral', ou null se ainda nao decidido. */
+export function modoDR(c) {
+  if (c.temDR === false) return 'nenhum';
+  if (c.temDR !== true) return null;
+  return c.drGeral ? 'geral' : 'proprio';
+}
+
+const protegidoPeloGeral = (c) => c.temDR === true && !!c.drGeral;
+/** Quantos DR a obra usa: um por circuito com DR proprio e um so para todos os do DR geral. */
+export function contarDRs(circuitos) {
+  const proprios = circuitos.filter((c) => c.temDR === true && !c.drGeral).length;
+  return { proprios, geral: circuitos.some(protegidoPeloGeral) ? 1 : 0 };
+}
+export const circuitosNoDRGeral = (circuitos) => circuitos.filter(protegidoPeloGeral).map((c) => c.id);
+
+const CAMPOS_CIRCUITO = ['tipo', 'nome', 'secaoMm2', 'disjuntorA', 'temDR', 'drGeral'];
 const comInstalacao = (estado, mudanca) => ({ ...estado, instalacao: { ...estado.instalacao, ...mudanca } });
 const mudarPonto = (estado, pontoId, fn) => {
   if (!estado.instalacao.pontos.some((p) => p.id === pontoId)) return estado;
@@ -31,6 +54,7 @@ export function criarCircuito(estado, tipo = 'tug') {
     secaoMm2: null,
     disjuntorA: null,
     temDR: null,
+    drGeral: false, // true: protegido pelo DR geral do quadro (temDR tambem true)
     comprimentoM: null,
     condutores: [], // etapa 6 (bancada)
     puxado: null, // etapa 6: assinatura do trajeto quando os fios foram puxados
@@ -57,6 +81,12 @@ export function atualizarCircuito(estado, id, campos) {
   const mud = Object.fromEntries(Object.entries(campos).filter(([k]) => CAMPOS_CIRCUITO.includes(k)));
   if (Object.entries(mud).every(([k, v]) => c[k] === v)) return estado;
   return comInstalacao(estado, { circuitos: inst.circuitos.map((k) => (k.id === id ? { ...k, ...mud } : k)) });
+}
+
+/** Escolhe o DR do circuito: 'nenhum', 'proprio' ou 'geral'. Outro valor: estado igual. */
+export function definirDR(estado, id, modo) {
+  if (!MODOS_DR.some((m) => m.modo === modo)) return estado;
+  return atualizarCircuito(estado, id, { temDR: modo !== 'nenhum', drGeral: modo === 'geral' });
 }
 
 /** Liga o ponto ao circuito (null solta). Circuito inexistente: estado igual. */

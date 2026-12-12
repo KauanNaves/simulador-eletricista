@@ -6,7 +6,7 @@ import { criarEstado, irParaEtapa, progressoEtapa, concluirEtapa, voltarEtapa, e
 import { montarExemplo, montarExemploCompleto, montarExemploComErros, dimensionarExemplo } from '../src/jogo/exemplo.js';
 import {
   criarCircuito, removerCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirComando, comandoPadrao,
-  somaPotencia, rotaCircuito, sincronizarComprimentos, pendenciasDimensionar, secoesDisponiveis, disjuntoresDisponiveis,
+  definirDR, modoDR, contarDRs, circuitosNoDRGeral, somaPotencia, rotaCircuito, sincronizarComprimentos, pendenciasDimensionar, secoesDisponiveis, disjuntoresDisponiveis,
 } from '../src/jogo/circuitos.js';
 import { adicionarCondutor, alterarCondutor, removerCondutor, puxarFios, fiosPuxados, erroPuxar, pendenciasFios } from '../src/jogo/fios.js';
 import { alternarDisjuntor, alternarInterruptor, efeitosDoTeste, resultadoDoTeste, pendenciasTeste, GERAL, testeDe } from '../src/jogo/teste.js';
@@ -114,6 +114,45 @@ describe('etapa 5: dimensionar circuitos', () => {
     expect(disjuntoresDisponiveis(regras)).toEqual(regras.disjuntoresComerciaisA);
     expect(atualizarCircuito(criarCircuito(base()), 'C1', { secaoMm2: 4, disjuntorA: 32, temDR: true, lixo: 1 }).instalacao.circuitos[0])
       .toMatchObject({ secaoMm2: 4, disjuntorA: 32, temDR: true });
+  });
+});
+
+describe('DR geral do quadro', () => {
+  const tres = () => criarCircuito(criarCircuito(criarCircuito(base(), 'iluminacao'), 'tug'), 'tue');
+  it('sem DR, DR proprio ou DR geral; valor invalido nao muda nada', () => {
+    let e = tres();
+    expect(modoDR(e.instalacao.circuitos[0])).toBeNull();
+    e = definirDR(definirDR(definirDR(e, 'C1', 'geral'), 'C2', 'proprio'), 'C3', 'nenhum');
+    const [c1, c2, c3] = e.instalacao.circuitos;
+    expect([c1.temDR, c1.drGeral, modoDR(c1)]).toEqual([true, true, 'geral']);
+    expect([c2.temDR, c2.drGeral, modoDR(c2)]).toEqual([true, false, 'proprio']);
+    expect([c3.temDR, c3.drGeral, modoDR(c3)]).toEqual([false, false, 'nenhum']);
+    expect(definirDR(e, 'C1', 'talvez')).toBe(e);
+    expect(definirDR(e, 'C9', 'geral')).toBe(e);
+    expect(pendenciasDimensionar(e).some((p) => /DR/.test(p.texto))).toBe(false);
+    // Save antigo (sem drGeral) com temDR true continua sendo DR proprio.
+    expect(modoDR({ temDR: true })).toBe('proprio');
+  });
+
+  it('custo: o DR geral conta uma vez; cada DR proprio conta um', () => {
+    const doisNoGeral = definirDR(definirDR(definirDR(tres(), 'C1', 'geral'), 'C2', 'geral'), 'C3', 'proprio');
+    expect(contarDRs(doisNoGeral.instalacao.circuitos)).toEqual({ proprios: 1, geral: 1 });
+    expect(circuitosNoDRGeral(doisNoGeral.instalacao.circuitos)).toEqual(['C1', 'C2']);
+    expect(contarDRs(definirDR(tres(), 'C1', 'nenhum').instalacao.circuitos)).toEqual({ proprios: 0, geral: 0 });
+    const ref = completo();
+    const proprios = ref.instalacao.circuitos.reduce((e, c) => definirDR(e, c.id, 'proprio'), ref);
+    const m = (e) => custoMaterial(e, fase, regras);
+    expect(m(proprios).total - m(ref).total).toBeCloseTo(2 * regras.precos.dr, 2);
+    expect(m(proprios).itens.find((i) => i.chave === 'dr').quantidade).toBe(3);
+    expect(m(proprios).itens.some((i) => i.chave === 'dr-geral')).toBe(false);
+  });
+
+  it('motor: circuito no DR geral conta como temDR (passa na area molhada); referencia aprovada', () => {
+    const ref = completo();
+    expect(ref.instalacao.circuitos.every((c) => modoDR(c) === 'geral')).toBe(true);
+    expect(resultadoDoTeste(ref, fase, regras).aprovado).toBe(true);
+    const sem = definirDR(ref, 'C3', 'nenhum');
+    expect(resultadoDoTeste(sem, fase, regras).falhas.filter((f) => f.regra === 'dr_area_molhada').map((f) => f.circuitoId)).toEqual(['C3']);
   });
 });
 
@@ -236,7 +275,8 @@ describe('pontuacao', () => {
     expect(item('fio', '1.5').quantidade).toBeCloseTo(4 * (r1.fioM + 2 * 0.2 + 0.5), 2);
     expect(item('caixa', '4x2').quantidade).toBe(2);
     expect(item('disjuntor', '32').quantidade).toBe(1);
-    expect(item('dr', 'dr').quantidade).toBe(3);
+    expect(item('dr', 'dr')).toBeUndefined(); // os tres circuitos no DR geral: um DR so
+    expect(item('dr', 'dr-geral').quantidade).toBe(1);
     expect(m.total).toBeCloseTo(m.itens.reduce((s, i) => s + i.total, 0), 2);
     expect(custoReferencia(fase, regras)).toBe(m.total);
   });

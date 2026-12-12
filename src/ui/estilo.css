@@ -272,6 +272,7 @@ kbd {
 .circ-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .circ-campos label, .campo-dr { display: grid; gap: 4px; font-size: 0.74rem; color: var(--texto-2); }
 .campo-dr { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.dr-nota { grid-column: 1 / -1; font-size: 0.72rem; color: var(--texto-2); }
 .par { display: inline-flex; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 7px; overflow: hidden; justify-self: start; }
 .alternar { appearance: none; border: 0; background: #121418; color: var(--texto-2); padding: 0.4em 0.95em; cursor: pointer; font: inherit; font-size: 0.84rem; }
 .alternar + .alternar { border-left: 1px solid rgba(255, 255, 255, 0.16); }

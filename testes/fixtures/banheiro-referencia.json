@@ -8,7 +8,7 @@
   ],
   "circuitos": [
     {
-      "id": "1", "tipo": "iluminacao", "disjuntorA": 10, "temDR": true, "drSensibilidadeMa": 30, "secaoMm2": 1.5, "comprimentoM": 10,
+      "id": "1", "tipo": "iluminacao", "disjuntorA": 10, "temDR": true, "drGeral": true, "drSensibilidadeMa": 30, "secaoMm2": 1.5, "comprimentoM": 10,
       "condutores": [
         { "funcao": "fase", "cor": "preto", "secaoMm2": 1.5 },
         { "funcao": "neutro", "cor": "azul-claro", "secaoMm2": 1.5 },
@@ -17,7 +17,7 @@
       ]
     },
     {
-      "id": "2", "tipo": "tug", "disjuntorA": 16, "temDR": true, "drSensibilidadeMa": 30, "secaoMm2": 2.5, "comprimentoM": 9,
+      "id": "2", "tipo": "tug", "disjuntorA": 16, "temDR": true, "drGeral": true, "drSensibilidadeMa": 30, "secaoMm2": 2.5, "comprimentoM": 9,
       "condutores": [
         { "funcao": "fase", "cor": "vermelho", "secaoMm2": 2.5 },
         { "funcao": "neutro", "cor": "azul-claro", "secaoMm2": 2.5 },
@@ -25,7 +25,7 @@
       ]
     },
     {
-      "id": "3", "tipo": "tue", "disjuntorA": 32, "temDR": true, "drSensibilidadeMa": 30, "secaoMm2": 4, "comprimentoM": 8,
+      "id": "3", "tipo": "tue", "disjuntorA": 32, "temDR": true, "drGeral": true, "drSensibilidadeMa": 30, "secaoMm2": 4, "comprimentoM": 8,
       "condutores": [
         { "funcao": "fase", "cor": "preto", "secaoMm2": 4 },
         { "funcao": "neutro", "cor": "azul-claro", "secaoMm2": 4 },

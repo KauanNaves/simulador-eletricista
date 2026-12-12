@@ -3,6 +3,7 @@
 import { h, numBR, seletor, trocarConteudo } from './dom.js';
 import { NOME_PONTO } from '../jogo/obra.js';
 import {
+  MODOS_DR, modoDR, definirDR, circuitosNoDRGeral,
   TIPOS_CIRCUITO, NOME_TIPO_CIRCUITO, secoesDisponiveis, disjuntoresDisponiveis, criarCircuito, removerCircuito,
   atualizarCircuito, atribuirPonto, definirPotencia, definirComando, somaPotencia, rotaCircuito, temPotencia, pendenciasDimensionar,
 } from '../jogo/circuitos.js';
@@ -64,7 +65,11 @@ export function criarPrancheta(raiz, { jogo, fase, regras, aoConcluir, aoVoltar,
     const pontos = estado.instalacao.pontos.filter((p) => p.circuitoId === c.id);
     const rota = rotaCircuito(estado, fase, c.id, dist);
     const soma = somaPotencia(estado, c.id);
-    const dr = (v, t) => h('button', { type: 'button', class: `alternar${c.temDR === v ? ' ativo' : ''}`, 'aria-pressed': String(c.temDR === v), 'data-chave': `dr-${c.id}-${v}`, onclick: () => aplicar(atualizarCircuito, c.id, { temDR: v }) }, t);
+    const modo = modoDR(c);
+    const textoDR = { nenhum: 'Não', proprio: 'Próprio', geral: 'Geral do quadro' };
+    const dicaDR = { nenhum: 'Sem DR', proprio: 'Um DR só deste circuito', geral: 'O DR geral do quadro protege este e os outros circuitos marcados com ele (um DR só)' };
+    const dr = (m) => h('button', { type: 'button', class: `alternar${modo === m ? ' ativo' : ''}`, 'aria-pressed': String(modo === m), 'data-chave': `dr-${c.id}-${m}`, title: dicaDR[m], onclick: () => aplicar(definirDR, c.id, m) }, textoDR[m]);
+    const noGeral = circuitosNoDRGeral(estado.instalacao.circuitos);
     const comprimento = rota.comprimentoM != null ? `${numBR(rota.comprimentoM)} m` : pontos.length ? 'sem caminho' : '—';
     return h('article', { class: 'circ', 'aria-label': `Circuito ${c.id}` },
       h('header', {},
@@ -80,7 +85,8 @@ export function criarPrancheta(raiz, { jogo, fase, regras, aoConcluir, aoVoltar,
       h('div', { class: 'circ-campos' },
         h('label', {}, h('span', {}, 'Seção'), seletor(`secao-${c.id}`, secoesDisponiveis(regras).map((s) => ({ valor: s, texto: mm2(s) })), c.secaoMm2, (v) => aplicar(atualizarCircuito, c.id, { secaoMm2: v == null ? null : Number(v) }), { rotulo: 'Seção do condutor' })),
         h('label', {}, h('span', {}, 'Disjuntor'), seletor(`disj-${c.id}`, disjuntoresDisponiveis(regras).map((a) => ({ valor: a, texto: `${a} A` })), c.disjuntorA, (v) => aplicar(atualizarCircuito, c.id, { disjuntorA: v == null ? null : Number(v) }), { rotulo: 'Disjuntor' })),
-        h('div', { class: 'campo-dr', role: 'group', 'aria-label': 'DR 30 mA' }, h('span', {}, 'DR 30 mA'), h('div', { class: 'par' }, dr(true, 'Sim'), dr(false, 'Não'))),
+        h('div', { class: 'campo-dr', role: 'group', 'aria-label': 'DR 30 mA' }, h('span', {}, 'DR 30 mA'), h('div', { class: 'par' }, ...MODOS_DR.map((m) => dr(m.modo))),
+          modo === 'geral' ? h('small', { class: 'dr-nota' }, `DR geral protege: ${noGeral.join(', ')}`) : null),
       ),
     );
   }

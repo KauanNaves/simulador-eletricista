@@ -57,6 +57,7 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 18. **Ponto sem cômodo** (ou com cômodo que não existe na fase) gera falha `incompleto` (regra `comodo_ponto`). Antes ele escapava das regras de box, DR e 600 VA. **Decidido pelo Kauan.**
 
 ## Instalação de referência (testes/fixtures/banheiro-referencia.json) — a validar pelo Kauan
+- Os três circuitos ficam no **DR geral do quadro** (`drGeral: true`, ver item 25).
 - Circuito 1, iluminação: 1,5 mm², disjuntor 10 A, DR, 10 m. Fase preta, neutro azul-claro, retorno branco, terra verde-amarelo (o terra agora é obrigatório).
 - Todos os pontos informam `comodo: "banheiro"`; o interruptor (x 185, z 250) fica longe do box. A luz do teto fica a 270 cm (pé-direito da fase).
 - Circuito 2, TUG da pia: 2,5 mm², disjuntor 16 A, DR, 9 m, 600 VA, tomada a 120 cm.
@@ -80,7 +81,8 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
     | Caixa 4x2 / 4x4 / octogonal | R$ 2,50 / 4,50 / 6,00 |
     | Disjuntor 10–16 / 20 / 25 / 32 / 40 / 50 A | R$ 16 / 17 / 18 / 19 / 26 / 29 |
     | DR 30 mA | R$ 140 |
-25. **DR contado por circuito**: cada circuito com `temDR` conta um DR no custo (o motor também trata o DR por circuito). Numa obra real um DR bipolar costuma proteger vários circuitos; isso deixa a referência mais cara (3 DR = R$ 420 de R$ 701,85). A validar.
+25. **DR geral do quadro (decidido pelo coordenador)**: na prancheta cada circuito escolhe **sem DR**, **DR próprio** (um DR só dele) ou **DR geral do quadro** (um DR que protege vários circuitos). Para o motor, DR próprio e DR geral são `temDR = true` (o campo `drGeral` só muda o quadro 3D e o custo). No custo, cada DR próprio conta um e o DR geral conta **uma vez só**, não importa quantos circuitos ele protege. A referência usa o DR geral nos três circuitos do banheiro: 1 DR = R$ 140 e o custo de referência caiu de R$ 701,85 para **R$ 421,85**. No quadro 3D o DR geral fica ao lado do geral e acompanha o geral.
+    **A validar pelo Kauan**: (a) o preço do DR geral é o mesmo do DR por circuito (R$ 140, `precos.dr`), mas o DR geral precisa de corrente nominal maior (soma dos disjuntores do banheiro dá 58 A; na prática um DR bipolar 63 A, ou 40 A com estudo de demanda), que costuma custar mais; (b) com o chuveiro no mesmo DR, uma fuga do chuveiro desarma também a luz e a tomada (é o motivo de alguns eletricistas preferirem DR próprio no chuveiro). O jogo aceita as duas escolhas.
 26. **Metros de fio** = soma dos eletrodutos do trajeto do circuito (união dos caminhos do quadro até cada ponto) × número de condutores + 20 cm por caixa por onde o circuito passa + 50 cm no quadro, por condutor (`sobrasFioM`). Simplificação: todos os condutores percorrem o trajeto inteiro (o retorno, na prática, só vai do interruptor à luz).
 27. **Pontuação** (`pontuacao` em regras.json): segurança começa em 100 e perde **por falha** (choque −40, aquecimento −30, desarme −15, fora da norma −10, incompleto −10) e por aviso (−3), mínimo 0. Custo: até 110% da referência = 100, cai em linha reta até 0 em 200%. Tempo: 100 até 15 min, 0 em 60 min. Final = 60% segurança + 25% custo + 15% tempo. Reprovada se o motor reprovar, mesmo com nota. A validar.
 28. **Cronômetro**: conta da etapa 2 até abrir o resultado (para na tela final); "Corrigir" volta a contar. Não conta o tempo com o jogo fechado (é salvo junto da obra).

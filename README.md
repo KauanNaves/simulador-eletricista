@@ -27,7 +27,7 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 2 · Marcar pontos | tomada, interruptor, ponto de luz (só laje), chuveiro (só parede do box) | clique marca na mira (altura real do impacto, ao cm; a fita métrica mostra ao vivo); clique num ponto (ou na caixa dele) seleciona; roda ±1 cm (Shift ±5) — ponto que já tem caixa não muda de altura (tire a caixa na etapa 3); clique direito ou Delete apaga (junto com a caixa e os eletrodutos dela) |
 | 3 · Caixinhas | 4x2, 4x4, octogonal | segurar E ~1 s mirando o ponto rasga e chumba; Delete tira a caixa |
 | 4 · Eletrodutos | Ø 20, 25, 32 mm | clique no QD ou numa caixa começa; clique na parede/laje põe ponto de passagem (trechos ortogonais; parede ↔ laje pela quina, parede ↔ outra parede pela laje); clique noutra caixa/QD termina; clique direito desfaz o último ponto; Esc cancela; Delete remove o eletroduto mirado |
-| 5 · Dimensionar | — | prancheta em tela cheia (Q fecha/abre): cria circuitos (+ Iluminação/TUG/TUE), põe cada ponto num circuito, informa a potência prevista (vazia por padrão), escolhe qual luz o interruptor comanda, seção, disjuntor e DR. Mostra só a soma de potência e o comprimento (Dijkstra, sem sobra); calculadora de bolso W ÷ V |
+| 5 · Dimensionar | — | prancheta em tela cheia (Q fecha/abre): cria circuitos (+ Iluminação/TUG/TUE), põe cada ponto num circuito, informa a potência prevista (vazia por padrão), escolhe qual luz o interruptor comanda, seção, disjuntor e DR (não, próprio do circuito ou geral do quadro). Mostra só a soma de potência e o comprimento (Dijkstra, sem sobra); calculadora de bolso W ÷ V |
 | 6 · Passar fios | 1–9 circuito | bancada (Q): para cada circuito, condutores com função, cor e seção (nada vem pronto). No 3D: mire o quadro e segure E ~1,5 s para puxar os fios do circuito escolhido; pontas coloridas saem das caixas e entram no disjuntor |
 | 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
@@ -76,7 +76,7 @@ Na cena 3D, **1 unidade = 1 m**: `src/cena/construir.js` converte com `CM = 0,01
 Instalacao = {
   pontos: [{ id, tipo: 'tomada'|'interruptor'|'luz'|'chuveiro', comodo, alturaCm,
              posicao: { x, y, z }, potenciaVA, circuitoId }],
-  circuitos: [{ id: 'C1'…, nome?, tipo: 'iluminacao'|'tug'|'tue', disjuntorA, temDR, drSensibilidadeMa?,
+  circuitos: [{ id: 'C1'…, nome?, tipo: 'iluminacao'|'tug'|'tue', disjuntorA, temDR, drGeral?, drSensibilidadeMa?,
                 secaoMm2, comprimentoM,   // comprimentoM: Dijkstra ate o ponto mais distante, sem sobra
                 condutores: [{ funcao: 'fase'|'neutro'|'terra'|'retorno', cor, secaoMm2 }],
                 puxado }],                // etapa 6: assinatura do trajeto quando os fios foram puxados
@@ -86,6 +86,7 @@ Instalacao = {
 }
 // O ponto marcado pela interface também traz `normal` (para a cena); potenciaVA e circuitoId ficam null até a etapa 5.
 // O interruptor guarda `comandaId` (id da luz que ele comanda).
+// DR: sem DR (temDR false), DR próprio (temDR true) ou DR geral do quadro (temDR true + drGeral true; o motor só lê temDR, o custo conta o DR geral uma vez).
 // estado.teste (etapa 7): { geral, disjuntores: { C1: 'ligado'|'desligado'|'desarmado' }, testados, interruptores, tentativas }; zera ao sair da etapa 7.
 // Save (localStorage 'simulador-eletricista:obra'): { versao, faseId, salvoEm, tempoS, finalizado, estado }.
 

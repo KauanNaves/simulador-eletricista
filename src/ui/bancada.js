@@ -3,7 +3,7 @@
 import { h, seletor, trocarConteudo } from './dom.js';
 import { rodape } from './prancheta.js';
 import { NOME_PONTO } from '../jogo/obra.js';
-import { NOME_TIPO_CIRCUITO, secoesDisponiveis } from '../jogo/circuitos.js';
+import { NOME_TIPO_CIRCUITO, secoesDisponiveis, modoDR } from '../jogo/circuitos.js';
 import { FUNCOES_CONDUTOR, CORES_FIO, adicionarCondutor, alterarCondutor, removerCondutor, fiosPuxados, pendenciasFios } from '../jogo/fios.js';
 import { distanciasAoQuadro } from '../jogo/tracado.js';
 
@@ -44,7 +44,7 @@ export function criarBancada(raiz, { jogo, fase, regras, aoConcluir, aoVoltar, a
         h('span', { class: 'circ-tipo' }, `${NOME_TIPO_CIRCUITO[c.tipo]} · ${pontos.map((p) => NOME_PONTO[p.tipo]).join(', ') || 'sem pontos'}`),
         h('span', { class: `selo${puxado ? ' ok' : ''}` }, status),
       ),
-      h('div', { class: 'circ-projeto' }, `Projeto: ${c.secaoMm2 ? mm2(c.secaoMm2) : '—'} · disjuntor ${c.disjuntorA ?? '—'} A · DR ${c.temDR ? 'sim' : 'não'}`),
+      h('div', { class: 'circ-projeto' }, `Projeto: ${c.secaoMm2 ? mm2(c.secaoMm2) : '—'} · disjuntor ${c.disjuntorA ?? '—'} A · DR ${{ proprio: 'próprio', geral: 'geral do quadro', nenhum: 'não' }[modoDR(c)] ?? '—'}`),
       (c.condutores || []).length
         ? h('ul', { class: 'condutores' }, c.condutores.map((k, i) => linhaCondutor(c, k, i)))
         : h('p', { class: 'vazio' }, 'Nenhum condutor. Puxe dos carretéis abaixo.'),

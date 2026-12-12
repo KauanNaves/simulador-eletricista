@@ -404,7 +404,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.contador = `Geral ${t?.geral === 'ligado' ? 'ligado' : 'desligado'} · disjuntores testados: ${prog.feitos}/${prog.total}`;
       if (alvo?.tipo === 'disjuntor') {
         const s = alvo.id === GERAL ? t?.geral : t?.disjuntores?.[alvo.id];
-        vm.alvo = `Mirando: ${alvo.id === GERAL ? 'disjuntor geral' : `${alvo.dr ? 'DR de ' : 'disjuntor '}${alvo.id}`} · ${s ?? 'desligado'}`;
+        vm.alvo = `Mirando: ${alvo.id === GERAL ? (alvo.dr ? 'DR geral (acompanha o geral)' : 'disjuntor geral') : `${alvo.dr ? 'DR de ' : 'disjuntor '}${alvo.id}`} · ${s ?? 'desligado'}`;
         vm.mira = 'ok';
       } else if (alvo?.tipo === 'interruptor' || (pontoMirado() && ponto(pontoMirado())?.tipo === 'interruptor')) {
         vm.alvo = 'Mirando: interruptor';
