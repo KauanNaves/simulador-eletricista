@@ -31,7 +31,7 @@ function descreverCarga(pontosCircuito) {
   return 'a carga total do circuito';
 }
 
-// Ponto ligado a circuito que nao existe, ou eletroduto citando circuito inexistente.
+// Ponto ligado a circuito que nao existe, ponto sem comodo, ou eletroduto citando circuito inexistente.
 export function verificarReferencias(ctx) {
   const falhas = [];
   for (const p of ctx.pontos) {
@@ -39,6 +39,18 @@ export function verificarReferencias(ctx) {
       falhas.push(
         falha('incompleto', { pontoId: p.id }, 'ponto_ligado',
           `${nomePonto(p)} não está ligado a nenhum circuito existente.`),
+      );
+    }
+    // Sem comodo valido o ponto escaparia das regras de box, DR e 600 VA.
+    if (!p.comodo) {
+      falhas.push(
+        falha('incompleto', { pontoId: p.id }, 'comodo_ponto',
+          `${nomePonto(p)}: cômodo não informado.`),
+      );
+    } else if (!ctx.comodoPorId.has(p.comodo)) {
+      falhas.push(
+        falha('incompleto', { pontoId: p.id }, 'comodo_ponto',
+          `${nomePonto(p)}: o cômodo "${p.comodo}" não existe nesta fase.`),
       );
     }
   }

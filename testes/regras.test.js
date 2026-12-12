@@ -653,3 +653,22 @@ describe('qa: fronteiras das regras', () => {
     expect(f.circuitoId).toBe('5');
   });
 });
+
+// ---------- comodo do ponto ----------
+describe('incompleto: ponto precisa informar o comodo', () => {
+  it('referencia passa', () => esperaSemFalha(ref(), 'comodo_ponto'));
+
+  it('tomada sem comodo falha como incompleto', () => {
+    const inst = ref();
+    delete ponto(inst, 'tomada-pia').comodo;
+    const [f] = esperaFalha(inst, 'comodo_ponto', 'incompleto');
+    expect(f.pontoId).toBe('tomada-pia');
+  });
+
+  it('ponto com comodo inexistente falha como incompleto', () => {
+    const inst = ref();
+    ponto(inst, 'interruptor-entrada').comodo = 'cozinha';
+    const [f] = esperaFalha(inst, 'comodo_ponto', 'incompleto');
+    expect(f.mensagem).toContain('cozinha');
+  });
+});
