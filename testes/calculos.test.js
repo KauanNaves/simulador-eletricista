@@ -45,8 +45,8 @@ describe('calculos', () => {
   });
 
   it('queda de tensao monofasica segue a formula 2.rho.L.Ib/(S.V)', () => {
-    // 2 * 0,0172 * 8 * 25 / (4 * 220) * 100 = 0,7818%
-    expect(quedaTensaoPercent(25, 8, 4, 220, regras)).toBeCloseTo(0.7818, 3);
+    // 2 * 0,021 * 8 * 25 / (4 * 220) * 100 = 0,9545% (cobre a 70 °C)
+    expect(quedaTensaoPercent(25, 8, 4, 220, regras)).toBeCloseTo(0.9545, 3);
   });
 
   it('limite de ocupacao por numero de condutores', () => {

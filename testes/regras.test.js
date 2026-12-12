@@ -424,17 +424,17 @@ describe('regra 10: ocupacao do eletroduto', () => {
 describe('regra 11: queda de tensao maxima de 4%', () => {
   it('referencia passa', () => esperaSemFalha(ref(), 'queda_tensao'));
 
-  it('chuveiro a 40 m em 4 mm2 (~3,9%) passa', () => {
+  it('chuveiro a 32 m em 4 mm2 (~3,8%) passa', () => {
     const inst = ref();
-    circuito(inst, '3').comprimentoM = 40;
+    circuito(inst, '3').comprimentoM = 32;
     esperaSemFalha(inst, 'queda_tensao');
   });
 
-  it('chuveiro a 60 m em 4 mm2 (~5,9%) falha', () => {
+  it('chuveiro a 40 m em 4 mm2 (~4,8%) falha', () => {
     const inst = ref();
-    circuito(inst, '3').comprimentoM = 60;
+    circuito(inst, '3').comprimentoM = 40;
     const [f] = esperaFalha(inst, 'queda_tensao', 'fora_da_norma');
-    expect(f.mensagem).toContain('5,9%');
+    expect(f.mensagem).toContain('4,8%');
   });
 
   it('extra: circuito sem comprimento fica incompleto', () => {
