@@ -365,7 +365,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.titulo = `Marcar: ${NOME_PONTO[ui.ferramenta]}`;
       vm.instrucoes = [
         [tx('Clique', 'Usar'), ui.ferramenta === 'luz' ? 'marca o ponto na laje' : ui.ferramenta === 'chuveiro' ? 'marca na parede do box' : 'marca o ponto na parede'],
-        tx(['Roda', 'sobe/desce o ponto selecionado (Shift: 5 cm)'], ['±1 ±5', 'sobe/desce o ponto selecionado (cm)']),
+        tx(['Roda', 'sobe/desce o ponto selecionado (Shift: 5 cm)'], ['±1 ±5', 'sobe/desce o ponto selecionado']),
         [tx('Clique dir.', 'Remover'), 'apaga o ponto mirado'],
       ];
       vm.contador = `Pedido com ponto: ${prog.feitos}/${prog.total} · ${estado().instalacao.pontos.length} marcado(s)`;

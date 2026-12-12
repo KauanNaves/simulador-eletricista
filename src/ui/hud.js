@@ -69,7 +69,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, 'Backspace')),
     h('button', { class: 'botao', type: 'button', onclick: () => aoConcluir() }, 'Concluir etapa ', h('kbd', {}, 'Enter')),
   );
-  const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, painelInstrucoes, painelAlvo, painelContador, painelPendencias, painelAcoes);
+  const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, h('div', { class: 'faixa-meio' }, painelInstrucoes, painelAlvo, painelContador, painelPendencias), painelAcoes);
   const ferramentas = h('div', { class: 'hud-ferramentas', hidden: true, role: 'toolbar', 'aria-label': 'Ferramentas' });
   const fitaValor = h('strong');
   const fitaRotulo = h('span');
@@ -198,7 +198,9 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
       toque = v;
       travado = travado || v;
       ultimoObra = '';
-      render();
+      // Celular deitado: o painel comeca so com titulo, alvo, contador e botoes (toque no titulo mostra as instrucoes).
+      if (v && matchMedia('(max-height: 500px)').matches) faixa.classList.add('recolhida');
+      if (ultimo) render();
     },
     /** Painel de tela cheia aberto: some com faixa, mira, ferramentas e dicas. */
     definirPainel(v) {

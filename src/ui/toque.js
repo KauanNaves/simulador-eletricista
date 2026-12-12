@@ -143,7 +143,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto }) {
   const contextoBotoes = el('div', 'toque-contexto');
   const botoes = {};
   for (const [id, [texto, rotulo]] of Object.entries(ROTULOS)) {
-    const b = el('button', `toque-botao ${id.startsWith('alt') ? 'alt' : id}`, texto);
+    const b = el('button', `toque-botao tq-${id.startsWith('alt') ? 'alt' : id}`, texto);
     b.type = 'button';
     b.setAttribute('aria-label', rotulo);
     b.hidden = true;

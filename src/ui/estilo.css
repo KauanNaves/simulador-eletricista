@@ -378,17 +378,19 @@ html.toque .hud-etapa .trilha { margin-top: 5px; }
 /* painel da etapa: recolhivel (toque no titulo) */
 html.toque .hud-faixa {
   top: calc(var(--g-topo) + 48px); left: var(--g-esq); width: min(300px, calc(100% - var(--g-esq) - var(--g-dir)));
-  max-height: calc(100% - var(--g-topo) - 48px - var(--g-baixo) - 140px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 4px 10px 8px; font-size: 0.8rem; line-height: 1.35; touch-action: pan-y;
+  max-height: calc(100% - var(--g-topo) - 48px - var(--g-baixo) - 134px); display: flex; flex-direction: column;
+  padding: 4px 10px 8px; font-size: 0.8rem; line-height: 1.35;
 }
+html.toque .hud-faixa .faixa-meio { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+html.toque .hud-faixa :is(.contador, .alvo) { font-family: var(--fonte); font-size: 0.76rem; }
 html.toque .hud-faixa .titulo { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 0.88rem; }
 html.toque .hud-faixa .titulo::after { content: '▾'; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--texto); }
 html.toque .hud-faixa.recolhida .titulo::after { content: '▸'; }
-html.toque .hud-faixa.recolhida :is(.instrucoes, .alvo, .pendencias) { display: none; }
+html.toque .hud-faixa.recolhida .instrucoes { display: none; }
 html.toque .hud-faixa .instrucoes { margin-top: 2px; }
 html.toque .hud-faixa .instrucoes dt { font-family: var(--fonte); font-weight: 700; font-size: 0.76rem; color: var(--amarelo); }
 html.toque .hud-faixa .alvo, html.toque .hud-faixa .contador { margin-top: 6px; }
-html.toque .hud-faixa .acoes { margin-top: 8px; }
+html.toque .hud-faixa .acoes { margin-top: 8px; flex: none; }
 html.toque .hud-faixa .acoes .botao { min-height: 44px; padding: 0 14px; font-size: 0.85rem; }
 
 /* pedido do cliente: recolhido (so o titulo) ate tocar */
@@ -410,10 +412,10 @@ html.toque .hud-ferramentas {
 }
 html.toque .hud-ferramentas .ferramenta { appearance: none; font: inherit; font-size: 0.82rem; min-height: 44px; min-width: 44px; padding: 0 12px; justify-content: center; background: transparent; cursor: pointer; flex: none; }
 html.toque .hud-ferramentas .ferramenta.ativa { background: rgba(242, 183, 5, 0.22); }
-html.toque .hud-fps { left: auto; right: var(--g-dir); bottom: auto; top: calc(var(--g-topo) + 98px); }
+html.toque .hud-fps { left: calc(var(--g-esq) + 132px); bottom: var(--g-baixo); }
 
 /* camada dos controles */
-.toque-camada { position: absolute; inset: 0; pointer-events: none; }
+#hud > .toque-camada { position: absolute; inset: 0; pointer-events: none; }
 .toque-camada > * { pointer-events: auto; position: absolute; }
 .toque-botao {
   appearance: none; font: inherit; font-size: 0.82rem; font-weight: 600; min-width: 48px; min-height: 44px; padding: 0 12px;
@@ -428,7 +430,7 @@ html.toque .hud-fps { left: auto; right: var(--g-dir); bottom: auto; top: calc(v
   background: radial-gradient(circle, rgba(0, 0, 0, 0.1) 0 40%, rgba(0, 0, 0, 0.32) 41%); border: 2px solid rgba(255, 255, 255, 0.28);
   display: grid; place-items: center;
 }
-.toque-joystick::before { content: 'andar'; position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); text-shadow: 0 1px 2px #000; }
+.toque-joystick::before { content: 'andar'; position: absolute; bottom: 7px; left: 0; right: 0; text-align: center; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); text-shadow: 0 1px 2px #000; }
 .toque-pino { width: 54px; height: 54px; border-radius: 50%; background: rgba(236, 235, 230, 0.78); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); pointer-events: none; }
 .toque-joystick.ativo { border-color: rgba(242, 183, 5, 0.6); }
 .toque-joystick.correndo .toque-pino { background: var(--amarelo); }
@@ -441,10 +443,10 @@ html.toque .hud-fps { left: auto; right: var(--g-dir); bottom: auto; top: calc(v
 .toque-contexto {
   right: var(--g-dir); bottom: calc(var(--g-baixo) + 96px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 6px; max-width: min(320px, 46vw);
 }
-.toque-contexto .alt { font-family: var(--mono); min-width: 50px; padding: 0 6px; }
-.toque-contexto .remover, .toque-contexto .cancelar { border-color: rgba(229, 72, 77, 0.55); }
+.toque-contexto .tq-alt { font-family: var(--mono); min-width: 50px; padding: 0 6px; }
+.toque-contexto .tq-remover, .toque-contexto .tq-cancelar { border-color: rgba(229, 72, 77, 0.55); }
 .toque-girar {
-  left: 50%; transform: translateX(-50%); top: calc(var(--g-topo) + 52px); display: flex; align-items: center; gap: 6px;
+  left: 50%; transform: translateX(-50%); bottom: calc(var(--g-baixo) + 262px); display: flex; align-items: center; gap: 6px;
   padding: 0 0 0 12px; border-radius: 10px; background: rgba(12, 13, 15, 0.86); border: 1px solid rgba(242, 183, 5, 0.45);
   font-size: 0.82rem; white-space: nowrap; z-index: 2;
 }
@@ -467,7 +469,15 @@ html.toque .modal { padding: var(--g-topo) var(--g-dir) var(--g-baixo) var(--g-e
 html.toque .modal-caixa { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 html.toque #tela-inicial { place-items: initial; overflow-y: auto; touch-action: pan-y; padding: var(--g-topo) var(--g-dir) var(--g-baixo) var(--g-esq); }
 html.toque .inicial-caixa { margin: auto; padding: 12px 0; }
-html.toque .hud-planta { bottom: var(--g-baixo); left: var(--g-esq); max-height: calc(100% - var(--g-topo) - 60px - var(--g-baixo)); overflow-y: auto; font-size: 0.78rem; line-height: 1.4; touch-action: pan-y; }
+html.toque .hud-planta { bottom: var(--g-baixo); left: var(--g-esq); max-width: calc(100% - var(--g-esq) - var(--g-dir)); max-height: calc(100% - var(--g-topo) - 60px - var(--g-baixo)); overflow-y: auto; font-size: 0.76rem; line-height: 1.4; touch-action: pan-y; }
+/* legenda da planta em linhas corridas (cabe junto com o desenho) */
+html.toque .hud-planta br { display: none; }
+html.toque .hud-planta > strong { display: block; }
+html.toque .hud-planta .sim { margin-left: 8px; margin-right: 4px; }
+html.toque .hud-planta > .so-toque { display: block; margin-top: 2px; }
+html.toque .hud-planta .lista-eletrodutos { font-size: 0.68rem; margin-top: 6px; padding-top: 6px; }
+html.toque .condutor .cores { flex-wrap: wrap; min-width: 0; }
+html.toque .bancada-circ { min-width: 0; }
 
 /* telas baixas (celular deitado) */
 @media (max-height: 500px) {
@@ -487,7 +497,7 @@ html.toque .hud-planta { bottom: var(--g-baixo); left: var(--g-esq); max-height:
   html.toque .inicial-caixa h1 { font-size: 1.9rem; margin: 0.2em 0; }
   html.toque .inicial-caixa .sub { font-size: 0.92rem; margin-bottom: 0.9em; }
   html.toque .inicial-controles { margin-top: 0.9em; padding: 0.7em 0.9em; font-size: 0.84rem; gap: 0.35em 0.9em; }
-  html.toque .hud-planta { line-height: 1.3; font-size: 0.72rem; padding: 8px 10px; }
+  html.toque .hud-planta { line-height: 1.35; font-size: 0.72rem; padding: 8px 10px; max-width: min(300px, calc(50% - 110px)); }
 }
 
 /* celular em pe */
@@ -497,4 +507,16 @@ html.toque .hud-planta { bottom: var(--g-baixo); left: var(--g-esq); max-height:
   html.toque .hud-mensagem { top: calc(50% + 44px); max-width: calc(100% - var(--g-esq) - var(--g-dir)); }
   html.toque .toque-contexto { max-width: calc(100% - var(--g-esq) - var(--g-dir) - 140px); }
   html.toque .hud-pedido { display: none; }
+  html.toque .pc-topo p { display: none; }
+  html.toque .notas { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  html.toque .nota { padding: 4px 7px; }
+  html.toque .nota strong { font-size: 1.15rem; }
+  html.toque .pc-rodape .botao { padding: 0 12px; }
+  html.toque .toque-topo .toque-botao { min-width: 64px; padding: 0 10px; }
+  html.toque .hud-etapa { width: calc(100% - var(--g-esq) - var(--g-dir) - 150px); }
 }
+html.toque .carretel.grande { width: 18px; height: 18px; }
+html.toque .condutor .cores { display: flex; gap: 0; }
+html.toque .condutor .carretel { width: 44px; height: 44px; border-width: 6px; border-color: transparent; background-clip: padding-box; box-shadow: none; }
+html.toque .condutor .carretel.ativo { box-shadow: inset 0 0 0 3px var(--amarelo); }
+html.toque .condutor .cor-nome { display: none; }
