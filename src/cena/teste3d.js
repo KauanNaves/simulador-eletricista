@@ -133,6 +133,7 @@ export function criarTeste3d(fase) {
     return fios.get(cor);
   };
   const sprites = {
+    desarme: new THREE.SpriteMaterial({ map: texturaMarcador('#9b7bff', '!', '#ffffff'), depthWrite: false }),
     alerta: new THREE.SpriteMaterial({ map: texturaMarcador('#f2c11a', '!'), depthWrite: false }),
     choque: new THREE.SpriteMaterial({ map: texturaMarcador('#e5484d', '!', '#ffffff'), depthWrite: false }),
     aquecimento: new THREE.SpriteMaterial({ map: texturaMarcador('#f07d1a', '!', '#ffffff'), depthWrite: false }),
@@ -140,6 +141,7 @@ export function criarTeste3d(fase) {
   };
   const texFaisca = texturaBrilho('rgba(255,255,255,1)', 'rgba(140,200,255,0.85)');
   const texEstalo = texturaBrilho('rgba(255,255,240,1)', 'rgba(255,210,90,0.8)');
+  const halo = new THREE.SpriteMaterial({ map: texturaBrilho('rgba(255,250,235,1)', 'rgba(255,214,140,0.55)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const geo = {
     corpo1: new THREE.BoxGeometry(W_MOD - 0.08, H_MOD, PROF_MOD),
     corpo2: new THREE.BoxGeometry(W_MOD * 2 - 0.08, H_MOD, PROF_MOD),
@@ -159,7 +161,7 @@ export function criarTeste3d(fase) {
   };
 
   // Luzes fixas (contagem constante: ligar/desligar nao recompila shader).
-  const luzTeto = new THREE.PointLight(0xffe2b0, 0, 6, 1.4);
+  const luzTeto = new THREE.PointLight(0xffe2b0, 0, 0, 1.2);
   const clarao = new THREE.PointLight(0xbfe0ff, 0, 3, 1.6);
   grupo.add(luzTeto, clarao);
 
@@ -275,6 +277,13 @@ export function criarTeste3d(fase) {
           conteudo.add(new THREE.Mesh(tg, matFio(k.cor)));
         });
       }
+      // Disjuntor desarmado: marcador roxo acima do modulo (a alavanca ja caiu).
+      if (m.parte !== 'dr' && s === 'desarmado') {
+        const sp = new THREE.Sprite(sprites.desarme);
+        sp.scale.setScalar(3.2);
+        sp.position.set(cx, H_MOD + 3.2, PROF_MOD + 1);
+        conteudo.add(sp);
+      }
       // Estalo do desarme.
       const tent = efeitos?.tentativas?.[m.id] ?? 0;
       if (m.parte !== 'dr' && tent > (vistas.get(m.id) ?? 0)) {
@@ -287,8 +296,8 @@ export function criarTeste3d(fase) {
         const sm = new THREE.SpriteMaterial({ map: texEstalo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
         descartaveis.push(sm);
         const sp = new THREE.Sprite(sm);
-        sp.scale.setScalar(6);
-        sp.position.set(cx, 4, PROF_MOD + 1.5);
+        sp.scale.setScalar(10);
+        sp.position.set(cx, 4, PROF_MOD + 2.5);
         conteudo.add(sp);
         estalosSprites.push({ sp, id: m.id });
       }
@@ -401,7 +410,8 @@ export function criarTeste3d(fase) {
         lampada(g, acesas.has(p.id));
         if (acesas.has(p.id)) {
           luzTeto.position.copy(frente(p, 16));
-          luzTeto.intensity = 3.2;
+          luzTeto.intensity = 5;
+          sprite(halo, frente(p, 7.5), 0.42);
         }
       } else if (conds) pontasDeFio(g, conds, laje);
     }
@@ -454,7 +464,7 @@ export function criarTeste3d(fase) {
       const t = tempo - (estalos.get(id) ?? -9);
       sp.visible = t < 0.6;
       sp.material.opacity = Math.max(0, 1 - t / 0.6);
-      sp.scale.setScalar(5 + t * 14);
+      sp.scale.setScalar(8 + t * 22);
     }
     let brilho = 0;
     for (const f of faiscas) {

@@ -465,9 +465,9 @@ export function criarEletrica(fase, obra) {
     t += dt;
     const k = 0.5 + 0.5 * Math.sin(t * 5.5);
     // Vermelho em brasa pulsando ate laranja vivo (o corrugado da laje ja e laranja: precisa contrastar).
-    mat.tuboQuente.emissiveIntensity = 0.35 + 1.6 * k;
-    mat.tuboQuente.emissive.setRGB(1, 0.08 + 0.3 * k, 0);
-    mat.tuboQuente.color.setRGB(0.85, 0.05 + 0.15 * k, 0.03);
+    mat.tuboQuente.emissiveIntensity = 0.35 + 0.65 * k;
+    mat.tuboQuente.emissive.setRGB(1, 0.03 + 0.12 * k, 0);
+    mat.tuboQuente.color.setRGB(0.7, 0.02, 0.01);
   }
 
   return { grupo, grupoPlanta, desenhar, mirar, definirPrevia, definirFita, animar };
