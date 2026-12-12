@@ -348,3 +348,153 @@ kbd {
 .aviso-entrada h1 { margin: 0; font-size: clamp(28px, 6vw, 40px); line-height: 1.05; letter-spacing: -0.02em; color: var(--amarelo); }
 .aviso-entrada p { margin: 0; font-size: 16px; line-height: 1.55; color: var(--texto); }
 .aviso-entrada button { justify-self: start; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 8px; background: var(--amarelo); color: #15171b; font: inherit; font-weight: 700; cursor: pointer; }
+
+/* ---------- modo toque (celular/tablet): html.toque ---------- */
+/* So vale com a classe .toque (ligada por main.js): no PC nada muda. */
+.so-toque { display: none; }
+html.toque .so-pc, html.toque kbd, html.toque .hud-controles, html.toque .hud-aviso { display: none !important; }
+html.toque span.so-toque { display: inline; }
+html.toque dl.so-toque { display: grid; }
+html.toque {
+  --g-topo: max(8px, env(safe-area-inset-top)); --g-esq: max(12px, env(safe-area-inset-left));
+  --g-dir: max(12px, env(safe-area-inset-right)); --g-baixo: max(10px, env(safe-area-inset-bottom));
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+html.toque body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+html.toque #cena, html.toque #cena canvas, html.toque .toque-camada > * { touch-action: none; }
+html.toque button, html.toque select, html.toque input { touch-action: manipulation; }
+html.toque .painel-cheio input, html.toque .painel-cheio select, html.toque .painel-cheio textarea { -webkit-user-select: text; user-select: text; font-size: 16px; }
+
+/* etapa: uma linha compacta no canto superior esquerdo */
+html.toque .hud-etapa {
+  top: var(--g-topo); left: var(--g-esq); min-width: 0; width: min(320px, calc(100% - var(--g-esq) - var(--g-dir) - 172px));
+  padding: 6px 10px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.toque .hud-etapa .rotulo { display: inline; font-size: 0.64rem; }
+html.toque .hud-etapa .nome { display: inline; font-size: 0.88rem; margin-left: 6px; }
+html.toque .hud-etapa .tempo { margin-top: 1px; margin-left: 8px; font-size: 0.72rem; }
+html.toque .hud-etapa .trilha { margin-top: 5px; }
+
+/* painel da etapa: recolhivel (toque no titulo) */
+html.toque .hud-faixa {
+  top: calc(var(--g-topo) + 48px); left: var(--g-esq); width: min(300px, calc(100% - var(--g-esq) - var(--g-dir)));
+  max-height: calc(100% - var(--g-topo) - 48px - var(--g-baixo) - 140px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 10px 8px; font-size: 0.8rem; line-height: 1.35; touch-action: pan-y;
+}
+html.toque .hud-faixa .titulo { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 0.88rem; }
+html.toque .hud-faixa .titulo::after { content: '▾'; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--texto); }
+html.toque .hud-faixa.recolhida .titulo::after { content: '▸'; }
+html.toque .hud-faixa.recolhida :is(.instrucoes, .alvo, .pendencias) { display: none; }
+html.toque .hud-faixa .instrucoes { margin-top: 2px; }
+html.toque .hud-faixa .instrucoes dt { font-family: var(--fonte); font-weight: 700; font-size: 0.76rem; color: var(--amarelo); }
+html.toque .hud-faixa .alvo, html.toque .hud-faixa .contador { margin-top: 6px; }
+html.toque .hud-faixa .acoes { margin-top: 8px; }
+html.toque .hud-faixa .acoes .botao { min-height: 44px; padding: 0 14px; font-size: 0.85rem; }
+
+/* pedido do cliente: recolhido (so o titulo) ate tocar */
+html.toque .hud-pedido { top: calc(var(--g-topo) + 52px); right: var(--g-dir); width: 230px; padding: 0 12px; font-size: 0.8rem; }
+html.toque .hud-pedido h2 { margin: 0; min-height: 40px; align-items: center; cursor: pointer; }
+html.toque .hud-pedido h2::after { content: '▸'; color: var(--texto); }
+html.toque .hud-pedido.aberto h2::after { content: '▾'; }
+html.toque .hud-pedido:not(.aberto) .lista-pedido { display: none; }
+html.toque .hud-pedido.aberto { padding-bottom: 10px; }
+
+/* mensagem curta: no alto, entre a etapa e os botoes do topo */
+html.toque .hud-mensagem {
+  top: calc(var(--g-topo) + 2px); width: max-content; max-width: min(420px, calc(100% - 2 * (var(--g-esq) + 330px)));
+  min-width: 180px; text-align: center; font-size: 0.82rem; line-height: 1.35; padding: 6px 10px;
+}
+/* ferramentas: botoes de 44 px no meio, embaixo */
+html.toque .hud-ferramentas {
+  bottom: var(--g-baixo); max-width: calc(100% - 2 * (var(--g-esq) + 150px)); overflow-x: auto; padding: 4px; gap: 4px; touch-action: pan-x;
+}
+html.toque .hud-ferramentas .ferramenta { appearance: none; font: inherit; font-size: 0.82rem; min-height: 44px; min-width: 44px; padding: 0 12px; justify-content: center; background: transparent; cursor: pointer; flex: none; }
+html.toque .hud-ferramentas .ferramenta.ativa { background: rgba(242, 183, 5, 0.22); }
+html.toque .hud-fps { left: auto; right: var(--g-dir); bottom: auto; top: calc(var(--g-topo) + 98px); }
+
+/* camada dos controles */
+.toque-camada { position: absolute; inset: 0; pointer-events: none; }
+.toque-camada > * { pointer-events: auto; position: absolute; }
+.toque-botao {
+  appearance: none; font: inherit; font-size: 0.82rem; font-weight: 600; min-width: 48px; min-height: 44px; padding: 0 12px;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: var(--painel); color: var(--texto);
+  backdrop-filter: blur(6px); cursor: pointer;
+}
+.toque-botao:active { background: rgba(242, 183, 5, 0.28); }
+.toque-topo { top: var(--g-topo); right: var(--g-dir); display: flex; gap: 6px; }
+.toque-topo .toque-botao { min-width: 74px; }
+.toque-joystick {
+  left: var(--g-esq); bottom: var(--g-baixo); width: 124px; height: 124px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.1) 0 40%, rgba(0, 0, 0, 0.32) 41%); border: 2px solid rgba(255, 255, 255, 0.28);
+  display: grid; place-items: center;
+}
+.toque-joystick::before { content: 'andar'; position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); text-shadow: 0 1px 2px #000; }
+.toque-pino { width: 54px; height: 54px; border-radius: 50%; background: rgba(236, 235, 230, 0.78); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.toque-joystick.ativo { border-color: rgba(242, 183, 5, 0.6); }
+.toque-joystick.correndo .toque-pino { background: var(--amarelo); }
+.toque-acao {
+  right: var(--g-dir); bottom: var(--g-baixo); width: 88px; height: 88px; border-radius: 50%; border: 0;
+  background: var(--amarelo); color: #17140a; font: inherit; font-size: 1rem; font-weight: 800; box-shadow: 0 3px 0 var(--amarelo-escuro), 0 4px 14px rgba(0, 0, 0, 0.4); cursor: pointer;
+}
+.toque-acao.segurar { font-size: 0.9rem; }
+.toque-acao.apertado { transform: translateY(2px) scale(0.96); filter: brightness(1.12); box-shadow: 0 1px 0 var(--amarelo-escuro); }
+.toque-contexto {
+  right: var(--g-dir); bottom: calc(var(--g-baixo) + 96px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 6px; max-width: min(320px, 46vw);
+}
+.toque-contexto .alt { font-family: var(--mono); min-width: 50px; padding: 0 6px; }
+.toque-contexto .remover, .toque-contexto .cancelar { border-color: rgba(229, 72, 77, 0.55); }
+.toque-girar {
+  left: 50%; transform: translateX(-50%); top: calc(var(--g-topo) + 52px); display: flex; align-items: center; gap: 6px;
+  padding: 0 0 0 12px; border-radius: 10px; background: rgba(12, 13, 15, 0.86); border: 1px solid rgba(242, 183, 5, 0.45);
+  font-size: 0.82rem; white-space: nowrap; z-index: 2;
+}
+.toque-girar-fechar { appearance: none; border: 0; background: transparent; color: var(--texto); font-size: 1.3rem; width: 44px; height: 40px; cursor: pointer; }
+
+/* paineis em tela cheia: ocupam a tela, rolam por dentro, rodape sempre a vista */
+html.toque .painel-cheio { padding: var(--g-topo) var(--g-dir) var(--g-baixo) var(--g-esq); }
+html.toque .pc-caixa { height: 100%; border-radius: 10px; }
+html.toque .pc-corpo { overscroll-behavior: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; padding: 12px 14px; gap: 14px; }
+html.toque .pc-topo { padding: 10px 14px 8px; gap: 10px; }
+html.toque .pc-rodape { padding: 8px 12px 10px; gap: 8px; }
+html.toque .pc-rodape .botao, html.toque .botao.pequeno, html.toque .modal-rodape .botao, html.toque .inicial-botoes .botao { min-height: 44px; }
+html.toque .painel-cheio select, html.toque .painel-cheio input { min-height: 40px; }
+html.toque .icone { width: 40px; height: 40px; }
+html.toque .alternar { min-height: 40px; }
+html.toque .carretel { width: 32px; height: 32px; }
+html.toque .rolagem, html.toque .rolagem-x { overflow-x: auto; touch-action: pan-x pan-y; }
+html.toque .tabela-pontos { min-width: 520px; }
+html.toque .modal { padding: var(--g-topo) var(--g-dir) var(--g-baixo) var(--g-esq); }
+html.toque .modal-caixa { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+html.toque #tela-inicial { place-items: initial; overflow-y: auto; touch-action: pan-y; padding: var(--g-topo) var(--g-dir) var(--g-baixo) var(--g-esq); }
+html.toque .inicial-caixa { margin: auto; padding: 12px 0; }
+html.toque .hud-planta { bottom: var(--g-baixo); left: var(--g-esq); max-height: calc(100% - var(--g-topo) - 60px - var(--g-baixo)); overflow-y: auto; font-size: 0.78rem; line-height: 1.4; touch-action: pan-y; }
+
+/* telas baixas (celular deitado) */
+@media (max-height: 500px) {
+  html.toque .hud-faixa .instrucoes { gap: 1px 8px; }
+  html.toque .pc-topo h2 { font-size: 1.05rem; margin: 2px 0; }
+  html.toque .pc-topo p { display: none; }
+  html.toque .pc-topo .rotulo { font-size: 0.64rem; }
+  html.toque .pc-status .pendencias { max-height: 64px; }
+  html.toque .notas { grid-template-columns: repeat(4, minmax(80px, 1fr)); }
+  html.toque .nota { padding: 4px 8px; }
+  html.toque .nota strong { font-size: 1.15rem; }
+  html.toque .modal-topo { padding: 10px 16px 8px; }
+  html.toque .modal-topo h2 { font-size: 1.1rem; margin: 2px 0; }
+  html.toque .modal-corpo { padding: 4px 16px 0; }
+  html.toque .modal-corpo .lista-pedido li { padding: 7px 0; font-size: 0.9rem; }
+  html.toque .modal-rodape { padding: 8px 16px 10px; }
+  html.toque .inicial-caixa h1 { font-size: 1.9rem; margin: 0.2em 0; }
+  html.toque .inicial-caixa .sub { font-size: 0.92rem; margin-bottom: 0.9em; }
+  html.toque .inicial-controles { margin-top: 0.9em; padding: 0.7em 0.9em; font-size: 0.84rem; gap: 0.35em 0.9em; }
+  html.toque .hud-planta { line-height: 1.3; font-size: 0.72rem; padding: 8px 10px; }
+}
+
+/* celular em pe */
+@media (orientation: portrait) {
+  html.toque .hud-faixa { max-height: calc(100% - var(--g-topo) - 48px - var(--g-baixo) - 330px); }
+  html.toque .hud-ferramentas { left: var(--g-esq); right: var(--g-dir); transform: none; max-width: none; bottom: calc(var(--g-baixo) + 200px); justify-content: flex-start; }
+  html.toque .hud-mensagem { top: calc(50% + 44px); max-width: calc(100% - var(--g-esq) - var(--g-dir)); }
+  html.toque .toque-contexto { max-width: calc(100% - var(--g-esq) - var(--g-dir) - 140px); }
+  html.toque .hud-pedido { display: none; }
+}

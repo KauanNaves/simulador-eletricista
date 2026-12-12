@@ -16,12 +16,18 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null) {
         <button class="botao${save ? ' secundario' : ''}" type="button" id="botao-iniciar">${save ? 'Nova obra' : 'Iniciar obra'}</button>
       </div>
       ${save ? `<p class="inicial-save">Obra salva na etapa ${save.estado.etapa + 1} · ${ETAPAS[save.estado.etapa]?.nome ?? ''}${quando(save.salvoEm)}</p>` : ''}
-      <dl class="inicial-controles">
+      <dl class="inicial-controles so-pc">
         <dt>Clique na tela</dt><dd>trava o mouse para olhar em volta</dd>
         <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>andar (segure <kbd>Shift</kbd> para ir mais rápido)</dd>
         <dt><kbd>M</kbd></dt><dd>alterna entre a obra e a planta baixa</dd>
         <dt><kbd>P</kbd></dt><dd>abre o pedido do cliente</dd>
         <dt><kbd>Esc</kbd></dt><dd>solta o mouse</dd>
+      </dl>
+      <dl class="inicial-controles so-toque">
+        <dt>Joystick</dt><dd>no canto esquerdo: anda (empurre até o fim para correr)</dd>
+        <dt>Arrastar</dt><dd>na metade direita da tela: olha em volta</dd>
+        <dt>Usar</dt><dd>age no que está na mira; nas etapas de segurar, segure o botão</dd>
+        <dt>Planta · Pedido</dt><dd>botões no topo: planta baixa e pedido do cliente</dd>
       </dl>
     </div>`;
   const botao = raiz.querySelector('#botao-iniciar');
