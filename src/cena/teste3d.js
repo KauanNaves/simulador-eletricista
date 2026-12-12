@@ -416,6 +416,9 @@ export function criarTeste3d(fase) {
         const pos = frente(p, p.tipo === 'luz' ? 22 : 13);
         if (p.normal.y !== -1) pos.y += 0.1;
         sprite(sprites[m.tipo] ?? sprites.alerta, pos, m.tipo === 'ok' ? 0.055 : 0.075);
+        // Outros problemas do mesmo ponto: marcadores menores ao lado (ex.: choque + cor errada).
+        const lado = p.normal.y === -1 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(p.normal.z, 0, -p.normal.x);
+        (m.tipos ?? []).slice(1).forEach((t, i) => sprite(sprites[t] ?? sprites.alerta, pos.clone().addScaledVector(lado, 0.07 * (i + 1)).setY(pos.y - 0.012), 0.05));
       } else if (m.eletrodutoId) {
         const e = inst.eletrodutos.find((x) => x.id === m.eletrodutoId);
         if (!e?.caminho?.length) continue;
@@ -455,8 +458,8 @@ export function criarTeste3d(fase) {
     }
     let brilho = 0;
     for (const f of faiscas) {
-      const ciclo = (tempo + f.fase) % 2.2;
-      const ativa = ciclo < 0.9;
+      const ciclo = (tempo + f.fase) % 2;
+      const ativa = ciclo < 1.5;
       const pisca = ativa ? 0.35 + Math.random() * 0.65 : 0;
       f.s.visible = pisca > 0.05;
       f.s.material.opacity = pisca;

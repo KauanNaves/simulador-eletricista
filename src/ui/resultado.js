@@ -46,7 +46,7 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
           ),
           h('div', { class: 'notas' },
             nota('Nota final', p.final, p.aprovado ? 'aprovada' : 'reprovada', 'final'),
-            nota('Segurança', p.seguranca, '60%'),
+            nota('Segurança', p.seguranca, `${r.falhas.length} falha(s) · ${r.avisos.length} aviso(s)`),
             nota('Custo', p.custo, `${reais(material.total)} · ${razao}% da ref.`),
             nota('Tempo', p.tempo, mmss(tempoS)),
           ),

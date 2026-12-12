@@ -90,7 +90,7 @@ const GRAVIDADE = { choque: 4, aquecimento: 3, alerta: 2, ok: 1 };
  * O que a cena desenha no teste: {
  *   estados: { geral, [cid]: 'ligado'|'desligado'|'desarmado' }, tentativas,
  *   aquecidos: [eletrodutoId], faiscas: [pontoId],
- *   marcadores: [{ pontoId | eletrodutoId, tipo: 'choque'|'aquecimento'|'alerta'|'ok' }],
+ *   marcadores: [{ pontoId | eletrodutoId, tipo: 'choque'|'aquecimento'|'alerta'|'ok', tipos: [todos, do mais grave] }],
  *   luzesAcesas: [pontoId], interruptores: { pontoId: bool }
  * }
  * So aparece o que esta energizado (geral e disjuntor do circuito ligados).
@@ -101,9 +101,13 @@ export function efeitosDoTeste(estado, fase, resultado) {
   const dist = distanciasAoQuadro(estado, fase);
   const lig = (cid) => energizado(t, cid);
   const marcas = new Map();
+  // Um marcador por alvo com o tipo mais grave; `tipos` guarda todos (a cena mostra os menores ao lado).
   const marcar = (chave, alvo, tipo) => {
     const ant = marcas.get(chave);
-    if (!ant || GRAVIDADE[tipo] > GRAVIDADE[ant.tipo]) marcas.set(chave, { ...alvo, tipo });
+    let tipos = [...new Set([...(ant?.tipos ?? []), tipo])];
+    if (tipos.some((t) => t !== 'ok')) tipos = tipos.filter((t) => t !== 'ok');
+    tipos.sort((a, b) => GRAVIDADE[b] - GRAVIDADE[a]);
+    marcas.set(chave, { ...alvo, tipo: tipos[0], tipos });
   };
   const aquecidos = new Set();
   const faiscas = new Set();

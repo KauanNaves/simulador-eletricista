@@ -171,7 +171,7 @@ describe('etapa 7: ligar e testar', () => {
     const fx = efeitosDoTeste(e, fase, r);
     expect(fx.aquecidos).toEqual(['E4']);
     expect(fx.faiscas.sort()).toEqual([pid(e, 'chuveiro'), pid(e, 'tomada')].sort());
-    expect(fx.marcadores.find((m) => m.pontoId === pid(e, 'tomada')).tipo).toBe('choque');
+    expect(fx.marcadores.find((m) => m.pontoId === pid(e, 'tomada')).tipos).toEqual(['choque', 'alerta']); // sem terra + neutro preto
     expect(fx.luzesAcesas).toEqual([pid(e, 'luz')]); // C1 esta certo
   });
 

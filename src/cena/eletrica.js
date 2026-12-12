@@ -93,7 +93,7 @@ export function criarEletrica(fase, obra) {
   const mat = {
     tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, roughness: 0.55 }),
     tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, roughness: 0.55 }),
-    tuboQuente: new THREE.MeshStandardMaterial({ color: 0xff5a1f, map: corrugado, roughness: 0.5, emissive: 0xff3a00, emissiveIntensity: 0.6 }),
+    tuboQuente: new THREE.MeshStandardMaterial({ color: 0xd0180a, map: corrugado, roughness: 0.5, emissive: 0xff2a00, emissiveIntensity: 0.6 }),
     tuboPrevia: new THREE.MeshStandardMaterial({ color: 0xcfe8ff, map: corrugado, roughness: 0.55, transparent: true, opacity: 0.7 }),
     caixa: new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
     caixaAlerta: new THREE.MeshStandardMaterial({ color: 0xe5484d, roughness: 0.6, emissive: 0x5a0d10 }),
@@ -464,8 +464,10 @@ export function criarEletrica(fase, obra) {
   function animar(dt) {
     t += dt;
     const k = 0.5 + 0.5 * Math.sin(t * 5.5);
-    mat.tuboQuente.emissiveIntensity = 0.25 + 1.1 * k;
-    mat.tuboQuente.color.setRGB(1, 0.3 + 0.18 * k, 0.1);
+    // Vermelho em brasa pulsando ate laranja vivo (o corrugado da laje ja e laranja: precisa contrastar).
+    mat.tuboQuente.emissiveIntensity = 0.35 + 1.6 * k;
+    mat.tuboQuente.emissive.setRGB(1, 0.08 + 0.3 * k, 0);
+    mat.tuboQuente.color.setRGB(0.85, 0.05 + 0.15 * k, 0.03);
   }
 
   return { grupo, grupoPlanta, desenhar, mirar, definirPrevia, definirFita, animar };
