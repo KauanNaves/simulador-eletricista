@@ -23,7 +23,7 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 
 | Etapa | Teclas 1–4 | Ações |
 |---|---|---|
-| 2 · Marcar pontos | tomada, interruptor, ponto de luz (só laje), chuveiro (só parede do box) | clique marca na mira (altura real do impacto, ao cm; a fita métrica mostra ao vivo); clique num ponto seleciona; roda ±1 cm (Shift ±5); clique direito ou Delete apaga |
+| 2 · Marcar pontos | tomada, interruptor, ponto de luz (só laje), chuveiro (só parede do box) | clique marca na mira (altura real do impacto, ao cm; a fita métrica mostra ao vivo); clique num ponto (ou na caixa dele) seleciona; roda ±1 cm (Shift ±5) — ponto que já tem caixa não muda de altura (tire a caixa na etapa 3); clique direito ou Delete apaga (junto com a caixa e os eletrodutos dela) |
 | 3 · Caixinhas | 4x2, 4x4, octogonal | segurar E ~1 s mirando o ponto rasga e chumba; Delete tira a caixa |
 | 4 · Eletrodutos | Ø 20, 25, 32 mm | clique no QD ou numa caixa começa; clique na parede/laje põe ponto de passagem (trechos ortogonais; parede ↔ laje pela quina, parede ↔ outra parede pela laje); clique noutra caixa/QD termina; clique direito desfaz o último ponto; Esc cancela; Delete remove o eletroduto mirado |
 
