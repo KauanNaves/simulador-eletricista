@@ -63,3 +63,10 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 - Circuito 3, TUE do chuveiro: 5500 W / 220 V = 25,0 A, cabo de **4 mm² com disjuntor de 32 A** (25 ≤ 32 ≤ 32), DR, 8 m, queda de 0,95% (com ρ = 0,021). Muitos eletricistas usam 6 mm² + 40 A. As duas opções passam no motor.
 - Eletrodutos: E1 de 25 mm com os circuitos 1 e 2 (≈20% de ocupação). E2 de 20 mm com o circuito 3 (≈23%).
 - Na prática, DR de 30 mA no chuveiro pode desarmar com chuveiro de resistência exposta. Fica a observação para o roteiro do jogo.
+
+## Fase P (etapas 2 a 4) — a validar pelo Kauan
+19. **Boa prática de caixa** (`boasPraticas.caixaPorPonto`): luz → octogonal; tomada e interruptor → 4x2; chuveiro → 4x2 ou 4x4. Gera aviso, não reprova. Ponto sem caixa também gera aviso.
+20. **Medidas das caixas no 3D**: 4x2 = 5,5 × 10,5 cm (em pé), 4x4 = 10,5 × 10,5 cm, octogonal ≈ 10,5 cm.
+21. **Rota do eletroduto**: na parede só trechos horizontais e verticais; saindo de caixa/QD sobe ou desce primeiro; entre pontos de passagem anda primeiro na horizontal. Da parede para outra parede ele passa sempre pela laje (não contorna o canto na horizontal).
+22. **Comprimento até o quadro** = soma dos eletrodutos no caminho mais curto do grafo, do centro da caixa até o topo do QD (sem sobra de fio nas caixas e no quadro). Na etapa 5 vira `comprimentoM` do circuito — falta decidir se soma uma sobra (ex.: 30 cm por caixa).
+23. **Cores**: corrugado amarelo na parede, laranja (reforçado) na laje.
