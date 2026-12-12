@@ -6,6 +6,9 @@ import { NOME_PONTO } from '../jogo/obra.js';
 import { QUADRO_ID, comprimentoM } from '../jogo/tracado.js';
 
 const ALCANCE_M = 4.5;
+// Eletrodutos na laje em camadas (so desenho), para os que se cruzam nao se atravessarem.
+// 3,4 cm > soma dos raios de dois eletrodutos de 32 mm.
+const PASSO_CAMADA_CM = 3.4;
 const DIMENSOES_CAIXA = { '4x2': [5.5, 10.5], '4x4': [10.5, 10.5], octogonal: [10.5, 10.5] }; // cm (largura, altura)
 
 const v3 = (p, d = { x: 0, y: 0, z: 0 }, s = 0) => new THREE.Vector3((p.x + d.x * s) * CM, (p.y + d.y * s) * CM, (p.z + d.z * s) * CM);
@@ -153,20 +156,71 @@ export function criarEletrica(fase, obra) {
   }
 
   // Posicao de desenho de um ponto do caminho: afastado da parede e/ou abaixo da laje.
-  function deslocar(p, o) {
+  // extraLaje: cm a mais abaixo da laje (camada do eletroduto, para os que se cruzam nao se atravessarem).
+  function deslocar(p, o, extraLaje = 0) {
     const naLaje = p.y >= pe - 0.5;
     const n = p.normal || { x: 0, y: 0, z: 0 };
     const dx = n.y === -1 ? 0 : n.x * o;
     const dz = n.y === -1 ? 0 : n.z * o;
-    return new THREE.Vector3((p.x + dx) * CM, (p.y - (naLaje ? o : 0)) * CM, (p.z + dz) * CM);
+    return new THREE.Vector3((p.x + dx) * CM, (p.y - (naLaje ? o + extraLaje : 0)) * CM, (p.z + dz) * CM);
+  }
+
+  // Camada so visual: as pontas ficam na caixa/QD; numa caixa de laje o tubo desce para a camada
+  // num trecho curto (rampa) junto da caixa. Os comprimentos continuam saindo de e.caminho.
+  const RAMPA_CM = 12;
+  function comCamada(caminho, camadaCm) {
+    const r = caminho.map((p, i) => ({ p, extra: i === 0 || i === caminho.length - 1 ? 0 : camadaCm }));
+    if (!camadaCm || r.length < 2) return r;
+    const ehLaje = (p) => p.y >= pe - 0.5 && p.normal?.y === -1;
+    const rampa = (a, b) => {
+      const d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      const t = Math.min(RAMPA_CM, d / 2) / d;
+      return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, normal: a.normal }, extra: camadaCm };
+    };
+    const n = r.length;
+    if (ehLaje(caminho[n - 1])) r.splice(n - 1, 0, rampa(caminho[n - 1], caminho[n - 2]));
+    if (ehLaje(caminho[0])) r.splice(1, 0, rampa(caminho[0], caminho[1]));
+    return r;
+  }
+
+  // Camada de cada eletroduto na laje: a menor que nao esteja ocupada por um eletroduto anterior
+  // cujo trecho na laje cruze ou encoste no dele (trechos ortogonais, folga = soma dos raios).
+  function camadasNaLaje(eletrodutos) {
+    const trechos = (e) => {
+      const r = [];
+      for (let i = 1; i < (e.caminho || []).length; i++) {
+        const a = e.caminho[i - 1];
+        const b = e.caminho[i];
+        if (a.y >= pe - 0.5 && b.y >= pe - 0.5) r.push({ x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x), z1: Math.min(a.z, b.z), z2: Math.max(a.z, b.z) });
+      }
+      return r;
+    };
+    const feitos = [];
+    const camadas = new Map();
+    for (const e of eletrodutos) {
+      const t = trechos(e);
+      const usadas = new Set();
+      for (const f of feitos) {
+        const m = (e.diametroMm + f.e.diametroMm) / 20;
+        if (t.some((a) => f.t.some((b) => a.x1 - m <= b.x2 && b.x1 - m <= a.x2 && a.z1 - m <= b.z2 && b.z1 - m <= a.z2))) usadas.add(camadas.get(f.e.id));
+      }
+      let k = 0;
+      while (usadas.has(k)) k++;
+      camadas.set(e.id, k);
+      feitos.push({ e, t });
+    }
+    return camadas;
   }
 
   // Trechos seguidos na mesma superficie viram um tubo; curvas suaves nas mudancas de direcao.
   // aparar: cm cortados no inicio/fim (o tubo entra na borda da caixa, nao vai ate o centro).
-  function tubos(caminho, diametroMm, materialParede, materialLaje, alvo, aparar = [0, 0]) {
+  // camadaCm: deslocamento extra abaixo da laje (so desenho).
+  function tubos(caminhoDados, diametroMm, materialParede, materialLaje, alvo, aparar = [0, 0], camadaCm = 0) {
     const r = diametroMm / 20; // cm
     const o = r * 0.6;
-    const pts = caminho.map((p) => deslocar(p, o));
+    const vis = comCamada(caminhoDados, camadaCm);
+    const caminho = vis.map((k) => k.p);
+    const pts = vis.map((k) => deslocar(k.p, o, k.extra));
     const cortar = (i, j, cm) => {
       const d = pts[j].clone().sub(pts[i]);
       if (cm > 0 && d.length() > 0) pts[i].add(d.setLength(Math.min(cm * CM, d.length() / 2)));
@@ -305,9 +359,11 @@ export function criarEletrica(fase, obra) {
       const texto = `${p.tipo === 'luz' ? 'Luz' : `${NOME_PONTO[p.tipo]} ${p.alturaCm}`}${c ? ` · ${c.tipo}` : ''}`;
       rotulos.push({ texto, x: q.x, z: q.z + (p.normal.x ? 12 : 0) + (p.tipo === 'luz' ? -17 : 0), classe: `marca${alerta ? ' alerta' : ''}` });
     }
-    for (const e of inst.eletrodutos) {
+    const camadas = camadasNaLaje(inst.eletrodutos);
+    inst.eletrodutos.forEach((e) => {
       const aparar = [e.de === QUADRO_ID ? 0 : 5, e.ate === QUADRO_ID ? 0 : 5];
-      for (const t of tubos(e.caminho, e.diametroMm, mat.tuboParede, mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar)) grupo.add(t);
+      const camada = camadas.get(e.id) * PASSO_CAMADA_CM;
+      for (const t of tubos(e.caminho, e.diametroMm, mat.tuboParede, mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada)) grupo.add(t);
       for (let i = 1; i < e.caminho.length; i++) {
         const a = e.caminho[i - 1];
         const b = e.caminho[i];
@@ -323,7 +379,7 @@ export function criarEletrica(fase, obra) {
         if (!melhor || len > melhor.len) melhor = { len, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, emZ: Math.abs(b.z - a.z) > Math.abs(b.x - a.x) };
       }
       if (melhor?.len > 20) rotulos.push({ texto: e.id, x: melhor.x, z: melhor.z, classe: 'eletroduto' });
-    }
+    });
     if (tracado && tracado.caminho.length > 1) {
       for (const t of tubos(tracado.caminho, tracado.diametroMm, mat.tuboPrevia, mat.tuboPrevia, null, [tracado.de === QUADRO_ID ? 0 : 5, 0])) grupo.add(t);
     }
