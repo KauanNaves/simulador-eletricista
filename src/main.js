@@ -1,5 +1,5 @@
 // Liga estado do jogo, cena 3D e HUD.
-import './ui/estilo.css';
+// estilo.css é carregado por inicio.js
 import fase from '../fases/banheiro.json';
 import regras from '../regras/regras.json';
 import { criarJogo, avancarEtapa, alternarVista, criarEstado, etapaAtual } from './jogo/estado.js';
