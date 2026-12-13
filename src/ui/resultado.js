@@ -64,7 +64,7 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
           ),
           h('section', { class: 'res-medidas' },
             h('h3', {}, 'Medidas por circuito'),
-            h('table', { class: 'tabela-medidas' },
+            h('div', { class: 'rolagem-x' }, h('table', { class: 'tabela-medidas' },
               h('thead', {}, h('tr', {}, ['Circuito', 'Ib (A)', 'In (A)', 'Iz (A)', 'Seção', 'Compr.', 'Queda'].map((t) => h('th', {}, t)))),
               h('tbody', {}, r.medidas.circuitos.map((m) => {
                 const c = circ.get(m.id);
@@ -78,10 +78,10 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
                   h('td', { class: r.falhas.some((f) => f.circuitoId === m.id && f.regra === 'queda_tensao') ? 'ruim' : '' }, m.quedaTensaoPercent == null ? '—' : `${numBR(m.quedaTensaoPercent, 2)}%`),
                 );
               })),
-            ),
+            )),
             h('p', { class: 'nota-tabela' }, 'Ib = corrente de projeto (potência ÷ tensão) · In = disjuntor · Iz = capacidade do cabo. Precisa Ib ≤ In ≤ Iz e queda ≤ 4%.'),
             h('h3', {}, 'Ocupação dos eletrodutos'),
-            h('table', { class: 'tabela-medidas' },
+            h('div', { class: 'rolagem-x' }, h('table', { class: 'tabela-medidas' },
               h('thead', {}, h('tr', {}, ['Eletroduto', 'Ø', 'Condutores', 'Ocupação', 'Máximo'].map((t) => h('th', {}, t)))),
               h('tbody', {}, r.medidas.eletrodutos.map((m) => {
                 const e = instalacao.eletrodutos.find((x) => x.id === m.id);
@@ -94,9 +94,9 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
                   h('td', {}, `${numBR(m.limitePercent, 0)}%`),
                 );
               })),
-            ),
+            )),
             h('h3', {}, 'Material'),
-            h('table', { class: 'tabela-medidas material' },
+            h('div', { class: 'rolagem-x' }, h('table', { class: 'tabela-medidas material' },
               h('thead', {}, h('tr', {}, ['Item', 'Qtd.', 'Preço', 'Total'].map((t) => h('th', {}, t)))),
               h('tbody', {}, material.itens.map((i) => h('tr', {},
                 h('th', { scope: 'row' }, i.descricao),
@@ -104,7 +104,7 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
                 h('td', {}, reais(i.precoUnitario)),
                 h('td', {}, reais(i.total))))),
               h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('td', {}, ''), h('td', {}, `ref. ${reais(referencia)}`), h('td', {}, reais(material.total)))),
-            ),
+            )),
           ),
         ),
         h('footer', { class: 'pc-rodape' },

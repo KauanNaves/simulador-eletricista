@@ -28,6 +28,8 @@ Nada vem de CDN (three.js, fonte e ícone vão no build ou são do sistema). Abr
 Clique no canvas para travar o mouse (Esc solta). WASD/setas andam, Shift corre, M alterna obra ↔ planta baixa, P abre o pedido do cliente.
 Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (nada é apagado).
 
+**Celular/tablet (modo toque)**: liga sozinho em tela de toque (`pointer: coarse`) ou no primeiro toque. Joystick no canto esquerdo anda (até o fim = correr); arrastar na metade direita olha (sem pointer lock, mira no centro); botão **Usar** = clique esquerdo na mira e, nas etapas 3 e 6, **Segurar** = segurar E. Botões contextuais ao lado: Remover, Desfazer, Cancelar, ±1/±5 cm (etapa 2, ponto selecionado), Prancheta/Bancada. No topo: Planta e Pedido. Toque simples na cena não age. Lógica pura em `src/ui/toqueLogica.js` (testada), DOM em `src/ui/toque.js`; os botões chamam as mesmas ações nomeadas de `src/interacao.js` (`usar`, `segurarInicio/Fim`, `remover`, `desfazer`, `cancelar`, `ajustarAltura`, `ferramenta`, `concluir`, `voltar`). No PC nada muda.
+
 | Etapa | Teclas 1–4 | Ações |
 |---|---|---|
 | 2 · Marcar pontos | tomada, interruptor, ponto de luz (só laje), chuveiro (só parede do box) | clique marca na mira (altura real do impacto, ao cm; a fita métrica mostra ao vivo); clique num ponto (ou na caixa dele) seleciona; roda ±1 cm (Shift ±5) — ponto que já tem caixa não muda de altura (tire a caixa na etapa 3); clique direito ou Delete apaga (junto com a caixa e os eletrodutos dela) |

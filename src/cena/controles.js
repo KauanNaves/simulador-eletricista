@@ -1,4 +1,5 @@
 // Primeira pessoa: PointerLockControls (mouse olha) + WASD (anda) com colisao em cm.
+// Modo toque: sem pointer lock; o joystick entra por definirAnalogico e o arrasto por olhar(dYaw, dPitch).
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { CM } from './construir.js';
@@ -22,6 +23,9 @@ export function criarControles(camera, elemento, obstaculos) {
   pointer.pointerSpeed = 0.8;
   const apertadas = { frente: false, tras: false, esquerda: false, direita: false, correr: false };
   let ativo = true; // falso na planta baixa ou com painel aberto
+  let toque = false;
+  const analogico = { frente: 0, lado: 0, correr: false }; // joystick: frente/lado em -1..1
+  const LIMITE_PITCH = Math.PI / 2 - 0.01;
 
   function tecla(e, valor) {
     const acao = TECLAS[e.code];
@@ -49,13 +53,21 @@ export function criarControles(camera, elemento, obstaculos) {
   }
 
   function atualizar(dt) {
-    if (!ativo || !pointer.isLocked) return;
-    const f = (apertadas.frente ? 1 : 0) - (apertadas.tras ? 1 : 0);
-    const l = (apertadas.direita ? 1 : 0) - (apertadas.esquerda ? 1 : 0);
+    if (!ativo || !(pointer.isLocked || toque)) return;
+    let f = (apertadas.frente ? 1 : 0) - (apertadas.tras ? 1 : 0);
+    let l = (apertadas.direita ? 1 : 0) - (apertadas.esquerda ? 1 : 0);
+    let correr = apertadas.correr;
+    let forca = 1; // teclado: sempre passo cheio
+    if (toque && !f && !l && (analogico.frente || analogico.lado)) {
+      f = analogico.frente;
+      l = analogico.lado;
+      correr = analogico.correr;
+      forca = Math.min(1, Math.hypot(f, l));
+    }
     if (!f && !l) return;
     const y = yaw();
     const norma = Math.hypot(f, l);
-    const passo = (VELOCIDADE_CM_S * (apertadas.correr ? CORRENDO : 1) * Math.min(dt, 0.1)) / norma;
+    const passo = (VELOCIDADE_CM_S * (correr ? CORRENDO : 1) * Math.min(dt, 0.1) * forca) / norma;
     // Frente = (-sen y, -cos y); direita = (cos y, -sen y) no plano x/z.
     const dx = (-Math.sin(y) * f + Math.cos(y) * l) * passo;
     const dz = (-Math.cos(y) * f - Math.sin(y) * l) * passo;
@@ -65,16 +77,40 @@ export function criarControles(camera, elemento, obstaculos) {
     camera.position.z = novo.z * CM;
   }
 
+  /** Toque: gira o olhar (radianos somados ao yaw e ao pitch). */
+  function olhar(dYaw, dPitch) {
+    if (!ativo) return;
+    euler.setFromQuaternion(camera.quaternion);
+    euler.y += dYaw;
+    euler.x = Math.max(-LIMITE_PITCH, Math.min(LIMITE_PITCH, euler.x + dPitch));
+    camera.quaternion.setFromEuler(euler);
+  }
+
   return {
     pointer,
     posicionar,
     atualizar,
     yaw,
-    travar: () => ativo && pointer.lock(),
+    olhar,
+    /** Joystick: { frente, lado } em -1..1 e correr (deflexao total). */
+    definirAnalogico({ frente = 0, lado = 0, correr = false } = {}) {
+      Object.assign(analogico, { frente, lado, correr });
+    },
+    set modoToque(v) {
+      toque = v;
+      if (v) pointer.unlock();
+    },
+    get modoToque() {
+      return toque;
+    },
+    travar: () => ativo && !toque && pointer.lock(),
     soltar: () => pointer.unlock(),
     set ativo(v) {
       ativo = v;
-      if (!v) Object.keys(apertadas).forEach((k) => (apertadas[k] = false));
+      if (!v) {
+        Object.keys(apertadas).forEach((k) => (apertadas[k] = false));
+        Object.assign(analogico, { frente: 0, lado: 0, correr: false });
+      }
     },
     get ativo() {
       return ativo;

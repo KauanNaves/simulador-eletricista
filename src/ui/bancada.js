@@ -62,7 +62,7 @@ export function criarBancada(raiz, { jogo, fase, regras, aoConcluir, aoVoltar, a
           h('div', {},
             h('div', { class: 'rotulo' }, `Bancada · ${fase.nome}`),
             h('h2', {}, 'Passar fios'),
-            h('p', {}, 'Monte os condutores de cada circuito: função, cor e seção. Depois vá até o quadro, escolha o circuito e segure E para puxar.'),
+            h('p', {}, 'Monte os condutores de cada circuito: função, cor e seção. Depois vá até o quadro, escolha o circuito e ', h('span', { class: 'so-pc' }, 'segure E'), h('span', { class: 'so-toque' }, 'segure o botão Segurar'), ' para puxar.'),
           ),
           h('ul', { class: 'carreteis', 'aria-label': 'Carretéis na bancada' },
             CORES_FIO.map((c) => h('li', {}, h('span', { class: 'carretel grande', style: `--cor:${fundoCor(c)}`, 'aria-hidden': 'true' }), c.nome))),

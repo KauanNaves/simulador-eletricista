@@ -111,6 +111,8 @@ export function criarVistaPlanta(fase, camadaRotulos) {
     // Cabe a obra inteira na tela, mantendo a proporcao.
     let meiaL = larg / 2;
     let meiaP = prof / 2;
+    // Tela em pe (celular): mais margem dos lados para os rotulos das paredes nao sairem da tela.
+    if (aspecto < 0.8) meiaL *= 1.3;
     if (meiaL / meiaP < aspecto) meiaL = meiaP * aspecto;
     else meiaP = meiaL / aspecto;
     camera.left = -meiaL;

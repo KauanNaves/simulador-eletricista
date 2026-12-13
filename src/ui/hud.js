@@ -36,7 +36,8 @@ function listaPedido(fase) {
   );
 }
 
-export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {} }) {
+export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {} }) {
+  let toque = false; // modo toque: mira sempre no centro, ferramentas tocaveis, paineis recolhiveis
   const etapaRotulo = h('div', { class: 'rotulo' });
   const etapaNome = h('div', { class: 'nome' });
   const tempo = h('span', { class: 'tempo', title: 'Tempo de obra' });
@@ -44,7 +45,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   const caixaEtapa = h('div', { class: 'hud-etapa', role: 'status' }, tempo, etapaRotulo, etapaNome, trilha);
 
   const pedido = h('aside', { class: 'hud-pedido', 'aria-label': 'Pedido do cliente' },
-    h('h2', {}, h('span', {}, 'Pedido do cliente'), h('span', {}, h('kbd', {}, 'P'))),
+    h('h2', { onclick: () => toque && pedido.classList.toggle('aberto') }, h('span', {}, 'Pedido do cliente'), h('span', {}, h('kbd', {}, 'P'))),
     listaPedido(fase),
   );
 
@@ -59,7 +60,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   const aviso = h('div', { class: 'hud-aviso' }, 'Clique na tela para olhar e andar');
   const mira = h('div', { class: 'hud-mira', hidden: true });
   // Painel da etapa (2 a 7): ferramenta atual, instrucoes, contador, pendencias e botoes.
-  const painelTitulo = h('div', { class: 'titulo' });
+  const painelTitulo = h('div', { class: 'titulo', onclick: () => toque && faixa.classList.toggle('recolhida') });
   const painelInstrucoes = h('dl', { class: 'instrucoes' });
   const painelAlvo = h('div', { class: 'alvo' });
   const painelContador = h('div', { class: 'contador' });
@@ -68,7 +69,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, 'Backspace')),
     h('button', { class: 'botao', type: 'button', onclick: () => aoConcluir() }, 'Concluir etapa ', h('kbd', {}, 'Enter')),
   );
-  const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, painelInstrucoes, painelAlvo, painelContador, painelPendencias, painelAcoes);
+  const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, h('div', { class: 'faixa-meio' }, painelInstrucoes, painelAlvo, painelContador, painelPendencias), painelAcoes);
   const ferramentas = h('div', { class: 'hud-ferramentas', hidden: true, role: 'toolbar', 'aria-label': 'Ferramentas' });
   const fitaValor = h('strong');
   const fitaRotulo = h('span');
@@ -82,8 +83,9 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     h('span', { class: 'sim', style: 'background:#f2b705' }), 'você', h('br'),
     h('span', { class: 'sim fino', style: 'background:#e0701a' }), 'eletroduto na laje', h('br'),
     h('span', { class: 'sim fino', style: 'background:#c99600' }), 'eletroduto na parede', h('br'),
-    '▲ tomada · ● luz/interruptor · ■ chuveiro', h('br'),
-    h('kbd', {}, 'M'), ' volta para a obra',
+    ' ▲ tomada · ● luz/interruptor · ■ chuveiro', h('br'),
+    h('span', { class: 'so-pc' }, h('kbd', {}, 'M'), ' volta para a obra'),
+    h('span', { class: 'so-toque' }, 'Toque em Obra para voltar'),
   );
   const listaEletrodutos = h('ul', { class: 'lista-eletrodutos' });
   legendaPlanta.append(listaEletrodutos);
@@ -106,6 +108,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   raiz.append(caixaEtapa, faixa, pedido, aviso, mira, fita, progresso, mensagem, legendaPlanta, ferramentas, controles, fps, modalPedido);
 
   let travado = false;
+  let chaveFerramentas = '';
   let pedidoAberto = false;
   let painel = false; // prancheta, bancada ou resultado aberto (tela cheia)
   let ultimo = null;
@@ -127,7 +130,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     modalPedido.hidden = !pedidoAberto;
     legendaPlanta.hidden = !emPlanta;
     aviso.hidden = travado || pedidoAberto || emPlanta || painel;
-    mira.hidden = !travado || emPlanta || painel;
+    mira.hidden = !travado || emPlanta || painel || pedidoAberto;
     controles.hidden = emPlanta || painel;
     ferramentas.hidden = emPlanta || painel || !ferramentas.childElementCount;
     if (emPlanta || !travado) fita.hidden = progresso.hidden = true;
@@ -149,7 +152,14 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     painelContador.classList.toggle('completo', !!vm.completo);
     painelPendencias.replaceChildren(...vm.pendencias.map((t) => h('li', {}, t)));
     painelPendencias.hidden = !vm.pendencias.length;
-    ferramentas.replaceChildren(...vm.ferramentas.map((f) => h('span', { class: `ferramenta${f.ativa ? ' ativa' : ''}` }, h('kbd', {}, f.tecla), f.nome)));
+    // So recria a barra quando ela muda (senao o toque num botao se perde entre o toque e o clique).
+    const chaveF = JSON.stringify(vm.ferramentas) + toque;
+    if (chaveF !== chaveFerramentas) {
+      chaveFerramentas = chaveF;
+      ferramentas.replaceChildren(...vm.ferramentas.map((f) => (toque
+        ? h('button', { type: 'button', class: `ferramenta${f.ativa ? ' ativa' : ''}`, 'aria-pressed': String(!!f.ativa), onclick: () => aoFerramenta(Number(f.tecla)) }, f.nome)
+        : h('span', { class: `ferramenta${f.ativa ? ' ativa' : ''}` }, h('kbd', {}, f.tecla), f.nome))));
+    }
     ferramentas.hidden = emPlanta || painel || !vm.ferramentas.length;
     const mostrarMira = travado && !emPlanta;
     fita.hidden = !mostrarMira || !vm.fita;
@@ -180,8 +190,17 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
       render();
     },
     definirTravado(v) {
-      travado = v;
+      travado = v || toque;
       render();
+    },
+    /** Modo toque: sem pointer lock (a mira fica no centro), ferramentas viram botoes, pedido recolhido. */
+    definirToque(v) {
+      toque = v;
+      travado = travado || v;
+      ultimoObra = '';
+      // Celular deitado: o painel comeca so com titulo, alvo, contador e botoes (toque no titulo mostra as instrucoes).
+      if (v && matchMedia('(max-height: 500px)').matches) faixa.classList.add('recolhida');
+      if (ultimo) render();
     },
     /** Painel de tela cheia aberto: some com faixa, mira, ferramentas e dicas. */
     definirPainel(v) {

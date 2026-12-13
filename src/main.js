@@ -20,6 +20,7 @@ import { salvar, carregar, apagar } from './jogo/salvamento.js';
 import { criarPrancheta } from './ui/prancheta.js';
 import { criarBancada } from './ui/bancada.js';
 import { criarResultado } from './ui/resultado.js';
+import { criarToque } from './ui/toque.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -57,6 +58,7 @@ const hud = criarHud(document.querySelector('#hud'), fase, {
   },
   aoConcluir: () => interacao.concluir(),
   aoVoltar: () => interacao.voltar(),
+  aoFerramenta: (n) => interacao.ferramenta(n),
 });
 
 let iniciado = false;
@@ -143,21 +145,57 @@ cena.renderer.domElement.addEventListener('click', () => {
   cena.controles.travar();
 });
 
+/** Obra <-> planta baixa (tecla M ou botao Planta no toque). */
+function alternarPlanta() {
+  if (hud.pedidoAberto) return;
+  jogo.aplicar(alternarVista);
+  if (jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
+}
+/** Abre/fecha o pedido do cliente (tecla P ou botao Pedido no toque). */
+function alternarPedido() {
+  const abrir = !hud.pedidoAberto;
+  if (abrir) cena.controles.soltar();
+  hud.abrirPedido(abrir);
+  sincronizar(jogo.estado);
+  if (!abrir && jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
+}
+
 document.addEventListener('keydown', (e) => {
   if (!iniciado || e.repeat || e.target?.closest?.('input, select, textarea')) return;
   if (interacao.painelAberto()) return;
-  if (e.code === 'KeyM') {
-    if (hud.pedidoAberto) return;
-    jogo.aplicar(alternarVista);
-    if (jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
-  } else if (e.code === 'KeyP') {
-    const abrir = !hud.pedidoAberto;
-    if (abrir) cena.controles.soltar();
-    hud.abrirPedido(abrir);
-    sincronizar(jogo.estado);
-    if (!abrir && jogo.estado.vista === 'primeira-pessoa') cena.controles.travar();
-  }
+  if (e.code === 'KeyM') alternarPlanta();
+  else if (e.code === 'KeyP') alternarPedido();
 });
+
+// ---------- modo toque (celular/tablet) ----------
+// Liga quando a tela e de toque (pointer: coarse) ou no primeiro toque. Sem pointer lock: a mira fica
+// no centro e os botoes de toque chamam as mesmas acoes do mouse e do teclado.
+let toque = null;
+function ativarToque() {
+  if (toque) return;
+  document.documentElement.classList.add('toque');
+  // Sem zoom por pinca durante o jogo (o iOS ignora user-scalable; o gesturestart cobre).
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  cena.controles.modoToque = true;
+  interacao.ui.toque = true;
+  hud.definirToque(true);
+  toque = criarToque(raizHud, {
+    canvas: cena.renderer.domElement,
+    controles: cena.controles,
+    acoes: { ...interacao, alternarPlanta, alternarPedido },
+    contexto: () => ({ iniciado, vista: jogo.estado.vista, pedidoAberto: hud.pedidoAberto, painel: interacao.painelAberto() }),
+  });
+  interacao.aoVm((vm) => toque.render(vm));
+}
+let telaDeToque = false;
+try {
+  telaDeToque = matchMedia('(pointer: coarse)').matches;
+} catch {
+  /* navegador sem matchMedia: espera o primeiro toque */
+}
+if (telaDeToque) ativarToque();
+else window.addEventListener('touchstart', ativarToque, { once: true, capture: true, passive: true });
 
 const save = carregar(storage, fase.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
@@ -263,5 +301,6 @@ if (DEV) {
     concluir: () => interacao.concluir(),
     voltar: () => interacao.voltar(),
     interacao,
+    toque: () => !!toque,
   };
 }

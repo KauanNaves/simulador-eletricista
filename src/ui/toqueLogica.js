@@ -1,0 +1,66 @@
+// Regras puras dos controles de toque (sem DOM e sem three.js): joystick, olhar e quais botoes
+// aparecem em cada etapa. A parte de DOM fica em toque.js.
+
+export const ZONA_MORTA = 0.15; // fracao do raio do joystick que nao anda (dedo tremendo)
+export const LIMIAR_CORRER = 0.92; // deflexao (0..1) a partir da qual corre (no lugar do Shift)
+
+/**
+ * Deslocamento do dedo (px) a partir do centro do joystick → direcao e forca.
+ * dy > 0 e dedo para baixo (tela). frente/lado em -1..1, com |(frente, lado)| = forca.
+ */
+export function eixoJoystick(dx, dy, raioPx) {
+  const r = raioPx > 0 ? Math.hypot(dx, dy) / raioPx : 0;
+  if (!(r > ZONA_MORTA)) return { frente: 0, lado: 0, forca: 0, correr: false };
+  const m = Math.min(r, 1);
+  const forca = (m - ZONA_MORTA) / (1 - ZONA_MORTA);
+  const ang = Math.atan2(dy, dx);
+  return { frente: -Math.sin(ang) * forca, lado: Math.cos(ang) * forca, forca, correr: m >= LIMIAR_CORRER };
+}
+
+/** Posicao do pino do joystick, presa dentro do raio. */
+export function pinoJoystick(dx, dy, raioPx) {
+  const r = Math.hypot(dx, dy);
+  if (r <= raioPx || r === 0) return { x: dx, y: dy };
+  return { x: (dx / r) * raioPx, y: (dy / r) * raioPx };
+}
+
+/**
+ * Arrasto do dedo (px) → giro da camera (radianos, ja com o sinal para somar ao yaw/pitch).
+ * Arrastar meia tela de largura gira 90°: o olhar nao depende do tamanho do celular.
+ */
+export function deltaOlhar(dxPx, dyPx, larguraPx, sensibilidade = 1) {
+  const k = (Math.PI / Math.max(larguraPx || 0, 320)) * sensibilidade;
+  return { yaw: -dxPx * k, pitch: -dyPx * k };
+}
+
+/** O botao grande de acao: 'usar' (toque = clique), 'segurar' (segura = E) ou null (escondido). */
+export function modoAcao(etapaId) {
+  if (etapaId === 'caixinhas' || etapaId === 'fios') return 'segurar';
+  if (etapaId === 'marcar-pontos' || etapaId === 'eletrodutos' || etapaId === 'testar') return 'usar';
+  return null;
+}
+
+/**
+ * Botoes pequenos ao lado do botao de acao, so quando fazem sentido na etapa.
+ * ids: remover, desfazer, cancelar, alt-5, alt-1, alt+1, alt+5, prancheta, bancada.
+ */
+export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = false, selecionado = false }) {
+  switch (etapaId) {
+    case 'marcar-pontos':
+      return selecionado ? ['remover', 'alt-5', 'alt-1', 'alt+1', 'alt+5'] : ['remover'];
+    case 'caixinhas':
+      return ['remover'];
+    case 'eletrodutos':
+      if (!tracando) return ['remover'];
+      return podeDesfazer ? ['desfazer', 'cancelar'] : ['cancelar'];
+    case 'dimensionar':
+      return ['prancheta'];
+    case 'fios':
+      return ['bancada'];
+    default:
+      return [];
+  }
+}
+
+/** Ajuste de altura (cm) de cada botao alt±n. */
+export const DELTA_ALTURA = { 'alt-5': -5, 'alt-1': -1, 'alt+1': 1, 'alt+5': 5 };
