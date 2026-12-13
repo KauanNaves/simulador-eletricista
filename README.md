@@ -15,20 +15,31 @@ npm test        # roda os testes (Vitest)
 npm run dev     # jogo em modo dev (contador de FPS e window.sim no console)
 npx vite build  # build de produção em dist/
 npx vite preview  # serve o build; acrescente ?dev=1 na URL para o modo dev
+node scripts/gerar-icones.mjs  # regera os ícones do app (public/icones) a partir do SVG do raio
 ```
+
+Testes de ponta a ponta (fora do `npm test`; precisam de Chrome e Playwright, `PLAYWRIGHT_PATH`/`CHROME` se não estiverem no lugar padrão):
+`npx vite build && npx vite preview --port 4173 & node testes/e2e/toque.e2e.mjs` (celular 844×390, toques pelo CDP: dedo cancelado, dois dedos, toque longo, blur, rotação) e
+`node testes/e2e/pwa.e2e.mjs [pasta-capturas]` (serve `dist/` em `/simulador-eletricista/`: manifest, service worker, offline, aviso de versão nova, sem suporte a service worker).
 
 ### Publicar (página estática)
 
-`npx vite build` gera `dist/` com caminhos **relativos** (`base: './'` no `vite.config.js`): `index.html` + `assets/` (um JS e um CSS).
+`npx vite build` gera `dist/` com caminhos **relativos** (`base: './'` no `vite.config.js`): `index.html` + `assets/` + `manifest.webmanifest`, `sw.js` e `icones/`.
 Copie o conteúdo de `dist/` para qualquer pasta do servidor (ex.: `https://site/jogos/eletricista/`) e abra o `index.html` por HTTP.
 Nada vem de CDN (three.js, fonte e ícone vão no build ou são do sistema). Abrir o `index.html` direto do disco (`file://`) não funciona: o navegador bloqueia script de módulo fora de HTTP.
 
+**App instalável (PWA)**: o build traz `manifest.webmanifest` (tela cheia, paisagem, ícones 192/512/maskable em `public/icones/`) e `sw.js` (service worker do `vite-plugin-pwa` com precache de todo o build: depois da primeira visita abre sem internet). Versão nova publicada → aviso discreto "Nova versão disponível — atualizar". Na tela inicial aparece **Instalar app** quando o navegador oferece (Chrome/Android) ou a dica "Compartilhar → Adicionar à Tela de Início" no iOS; nada disso quando já está instalado. Ao tocar em Iniciar obra no celular o jogo pede tela cheia e trava em paisagem (se o navegador ou o iframe não deixar, segue normal). Sem suporte a service worker (ex.: visualizador do app do Claude) a página funciona igual, só sem offline. Service worker exige HTTPS (ou localhost).
+
+**GitHub Pages**: `.github/workflows/pages.yml` roda a cada push na `main`: `npm ci`, `npm test`, `npm run build` e publica `dist/`. No repositório: *Settings → Pages → Source: GitHub Actions* (uma vez). O jogo fica em `https://<usuario>.github.io/<repositorio>/`.
+
 ## Controles
+
+Câmera de uma pessoa de ~1,70 m: olhos a 158 cm, FOV horizontal de 80° em telas largas (o vertical sai da proporção e fica entre 50° e 70°; celular deitado: 50° × ~91°), balanço de caminhada de ±1 cm (parado não balança; desliga com `prefers-reduced-motion` ou `sim.balanco(false)`). Valores em `src/cena/camera.js`.
 
 Clique no canvas para travar o mouse (Esc solta). WASD/setas andam, Shift corre, M alterna obra ↔ planta baixa, P abre o pedido do cliente.
 Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (nada é apagado).
 
-**Celular/tablet (modo toque)**: liga sozinho em tela de toque (`pointer: coarse`) ou no primeiro toque. Joystick no canto esquerdo anda (até o fim = correr); arrastar na metade direita olha (sem pointer lock, mira no centro); botão **Usar** = clique esquerdo na mira e, nas etapas 3 e 6, **Segurar** = segurar E. Botões contextuais ao lado: Remover, Desfazer, Cancelar, ±1/±5 cm (etapa 2, ponto selecionado), Prancheta/Bancada. No topo: Planta e Pedido. Toque simples na cena não age. Lógica pura em `src/ui/toqueLogica.js` (testada), DOM em `src/ui/toque.js`; os botões chamam as mesmas ações nomeadas de `src/interacao.js` (`usar`, `segurarInicio/Fim`, `remover`, `desfazer`, `cancelar`, `ajustarAltura`, `ferramenta`, `concluir`, `voltar`). No PC nada muda.
+**Celular/tablet (modo toque)**: liga sozinho em tela de toque (`pointer: coarse`) ou no primeiro toque. Joystick no canto esquerdo anda (até o fim = correr); arrastar em qualquer parte da tela que não seja botão, joystick ou área de rolagem olha (sem pointer lock, mira no centro); botão **Usar** = clique esquerdo na mira e, nas etapas 3 e 6, **Segurar** = segurar E. Botões contextuais ao lado: Remover, Desfazer, Cancelar, ±1/±5 cm (etapa 2, ponto selecionado), Prancheta/Bancada. No topo: Planta e Pedido. Toque simples na cena não age. Pointer Events com captura por controle; cada dedo é rastreado pelo `pointerId` e um dedo novo assume o papel de um dedo perdido. Tudo solta (joystick ao centro, olhar livre, Segurar solto) em `pointercancel`, `lostpointercapture`, blur da janela, aba escondida, rotação e no primeiro dedo de um toque novo. `touch-action: none`, sem overscroll, seleção nem menu de toque longo (o iframe não rouba o gesto). Com outro dedo no joystick, tocar num botão do HUD também funciona. Lógica pura em `src/ui/toqueLogica.js` (testada, inclusive `criarDedos`), DOM em `src/ui/toque.js`; os botões chamam as mesmas ações nomeadas de `src/interacao.js` (`usar`, `segurarInicio/Fim`, `remover`, `desfazer`, `cancelar`, `ajustarAltura`, `ferramenta`, `concluir`, `voltar`). No PC nada muda.
 
 | Etapa | Teclas 1–4 | Ações |
 |---|---|---|
@@ -40,7 +51,7 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
 Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug:
-`sim.posicionar(xCm, zCm, yawGraus, pitchGraus)`, `sim.vista('planta' | 'primeira-pessoa')`, `sim.fecharPedido()`, `sim.info()` (posição, chamadas de desenho, triângulos), `sim.jogo` (estado).
+`sim.posicionar(xCm, zCm, yawGraus, pitchGraus)`, `sim.cena.projetar(xCm, yCm, zCm)` (ponto → pixel), `sim.toqueEstado()` (dedos presos), `sim.balanco(v)`, `sim.vista('planta' | 'primeira-pessoa')`, `sim.fecharPedido()`, `sim.info()` (posição, chamadas de desenho, triângulos), `sim.jogo` (estado).
 Etapas 2–4 por código: `sim.etapa(id)`, `sim.marcarPonto(tipo, x, y, z)`, `sim.ajustarAltura(pontoId, ±cm)`, `sim.chumbarCaixa(pontoId, '4x2'|'4x4'|'octogonal')`,
 `sim.tracarEletroduto(de, [{x,y,z}...], ate, diametroMm)` (nós: `'QD'` ou `'cx-<pontoId>'`), `sim.tracadoEmAndamento(de, passagens)`, `sim.exemplo('marcar-pontos'|'caixinhas'|'eletrodutos')`
 (instalação correta do banheiro), `sim.comprimentos()` (Dijkstra até o QD),
