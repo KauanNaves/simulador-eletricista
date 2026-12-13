@@ -2,19 +2,29 @@
 import { ETAPAS } from '../jogo/estado.js';
 import { ofertaInstalacao, instalar, aoMudarOferta } from '../pwa.js';
 
-/** aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. */
-export function criarTelaInicial(raiz, fase, aoIniciar, save = null) {
+/** aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. aoCasa(): abre "Construir casa". */
+export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = null) {
   const banho = fase.comodos.find((c) => c.id === 'banheiro') ?? fase.comodos[0];
   const m = (cm) => (cm / 100).toLocaleString('pt-BR', { minimumFractionDigits: 1 });
   raiz.innerHTML = `
     <div class="inicial-caixa">
-      <div class="inicial-selo">Obra 1 · ${fase.nome}</div>
+      <div class="inicial-selo">Simulador · eletricista residencial</div>
       <h1>Simulador de Eletricista</h1>
-      <p class="sub">Banheiro de ${m(banho.larguraCm)} × ${m(banho.profundidadeCm)} m, ainda no reboco. Leia o pedido do cliente,
-        confira a obra e prepare a instalação elétrica dentro da norma.</p>
-      <div class="inicial-botoes">
-        ${save ? `<button class="botao" type="button" id="botao-continuar">Continuar obra</button>` : ''}
-        <button class="botao${save ? ' secundario' : ''}" type="button" id="botao-iniciar">${save ? 'Nova obra' : 'Iniciar obra'}</button>
+      <div class="inicial-modos">
+        <section class="inicial-modo">
+          <h2>Treino: banheiro</h2>
+          <p class="sub">Banheiro de ${m(banho.larguraCm)} × ${m(banho.profundidadeCm)} m, ainda no reboco. Leia o pedido do cliente,
+            confira a obra e prepare a instalação elétrica dentro da norma.</p>
+          <div class="inicial-botoes">
+            ${save ? `<button class="botao" type="button" id="botao-continuar">Continuar obra</button>` : ''}
+            <button class="botao${save ? ' secundario' : ''}" type="button" id="botao-iniciar">${save ? 'Nova obra' : 'Iniciar obra'}</button>
+          </div>
+        </section>
+        ${aoCasa ? `<section class="inicial-modo">
+          <h2>Construir casa</h2>
+          <p class="sub">Desenhe a planta baixa (paredes, portas, janelas e cômodos) e entre na casa em 3D.</p>
+          <div class="inicial-botoes"><button class="botao secundario" type="button" id="botao-casa">Construir casa</button></div>
+        </section>` : ''}
       </div>
       <div class="inicial-instalar" hidden>
         <button class="botao secundario" type="button" id="botao-instalar">Instalar app</button>
@@ -40,6 +50,10 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null) {
   botao.addEventListener('click', () => {
     raiz.hidden = true;
     aoIniciar(false);
+  });
+  raiz.querySelector('#botao-casa')?.addEventListener('click', () => {
+    raiz.hidden = true;
+    aoCasa();
   });
   continuar?.addEventListener('click', () => {
     raiz.hidden = true;

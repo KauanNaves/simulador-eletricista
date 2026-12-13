@@ -7,34 +7,58 @@ function eixoDaParede(p) {
 }
 
 /**
+ * Vaos de cada parede: { paredeId, inicio, fim, y1, y2 } (ao longo do eixo da parede; y em cm).
+ * Fase da casa: geometria.aberturas (portas e janelas, varias por parede). Banheiro: fase.porta.
+ */
+export function vaosDaFase(fase) {
+  const geo = fase.geometria;
+  if (geo.aberturas) {
+    return geo.aberturas.map((a) => ({ paredeId: a.paredeId, inicio: a.inicio, fim: a.fim, y1: a.y1 ?? a.peitorilCm ?? 0, y2: a.y2 ?? (a.peitorilCm ?? 0) + a.alturaCm }));
+  }
+  return [].concat(fase.porta || []).filter((v) => v.paredeId).map((v) => {
+    const p = geo.paredes.find((q) => q.id === v.paredeId);
+    const emX = p ? eixoDaParede(p) === 'x' : v.xInicio != null;
+    return { paredeId: v.paredeId, inicio: emX ? v.xInicio : v.zInicio, fim: emX ? v.xFim : v.zFim, y1: 0, y2: v.alturaCm };
+  });
+}
+
+/**
  * Blocos solidos da obra, em cm: { id, tipo, x1, z1, x2, z2, y1, y2 }.
- * As paredes com vao (porta) sao cortadas em pedacos e ganham a verga acima do vao.
+ * As paredes com vao sao cortadas em pedacos: trechos cheios (-a, -b...), peitoril embaixo da janela
+ * (-peitoril) e verga em cima do vao (-verga). Os pedacos herdam `acabamentos` da parede.
  */
 export function blocosDaFase(fase) {
   const geo = fase.geometria;
   const pe = fase.peDireitoCm;
-  const vaos = [].concat(fase.porta || []).filter((v) => v.paredeId);
+  const vaos = vaosDaFase(fase);
   const blocos = [];
 
   for (const p of geo.paredes) {
-    const base = { tipo: 'parede', y1: 0, y2: pe };
-    const vao = vaos.find((v) => v.paredeId === p.id);
-    if (!vao) {
-      blocos.push({ id: p.id, ...base, x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2 });
+    const h = p.alturaCm ?? pe;
+    const herda = p.acabamentos ? { acabamentos: p.acabamentos } : {};
+    const meus = p.canto ? [] : vaos.filter((v) => v.paredeId === p.id).sort((a, b) => a.inicio - b.inicio);
+    if (!meus.length) {
+      blocos.push({ id: p.id, tipo: 'parede', y1: 0, y2: h, x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, ...herda });
       continue;
     }
-    const eixo = eixoDaParede(p);
-    const ini = eixo === 'x' ? vao.xInicio : vao.zInicio;
-    const fim = eixo === 'x' ? vao.xFim : vao.zFim;
+    const eixo = p.eixo ?? eixoDaParede(p);
     const a1 = eixo === 'x' ? p.x1 : p.z1;
     const a2 = eixo === 'x' ? p.x2 : p.z2;
     const pedaco = (id, de, ate, y1, y2, tipo = 'parede') =>
       eixo === 'x'
-        ? { id, tipo, x1: de, z1: p.z1, x2: ate, z2: p.z2, y1, y2 }
-        : { id, tipo, x1: p.x1, z1: de, x2: p.x2, z2: ate, y1, y2 };
-    if (ini > a1) blocos.push(pedaco(`${p.id}-a`, a1, ini, 0, pe));
-    if (fim < a2) blocos.push(pedaco(`${p.id}-b`, fim, a2, 0, pe));
-    if (vao.alturaCm < pe) blocos.push(pedaco(`${p.id}-verga`, ini, fim, vao.alturaCm, pe, 'verga'));
+        ? { id, tipo, x1: de, z1: p.z1, x2: ate, z2: p.z2, y1, y2, ...herda }
+        : { id, tipo, x1: p.x1, z1: de, x2: p.x2, z2: ate, y1, y2, ...herda };
+    const letra = (i) => String.fromCharCode(97 + i);
+    const sufixo = (nome, i) => (i ? `${nome}${i + 1}` : nome);
+    let cursor = a1;
+    let cheios = 0;
+    meus.forEach((v, i) => {
+      if (v.inicio > cursor) blocos.push(pedaco(`${p.id}-${letra(cheios++)}`, cursor, v.inicio, 0, h));
+      if (v.y1 > 0) blocos.push(pedaco(`${p.id}-${sufixo('peitoril', i)}`, v.inicio, v.fim, 0, v.y1));
+      if (v.y2 < h) blocos.push(pedaco(`${p.id}-${sufixo('verga', i)}`, v.inicio, v.fim, v.y2, h, 'verga'));
+      cursor = v.fim;
+    });
+    if (cursor < a2) blocos.push(pedaco(`${p.id}-${letra(cheios++)}`, cursor, a2, 0, h));
   }
 
   const b = geo.bancada;
@@ -67,10 +91,19 @@ export function limitesDaFase(fase) {
  * Um lado do box que encosta na borda do comodo vira uma face: { eixo, valor, de, ate, normal }.
  * eixo 'x' = face no plano x = valor (corre em z); normal aponta para dentro do comodo.
  */
+/** Area (retangulo do comodo) que contem o box. */
+export function areaDoBox(fase, box) {
+  const doComodo = fase.geometria.areas.filter((a) => a.comodo === box.comodo);
+  return (
+    doComodo.find((a) => box.x >= a.x - 0.01 && box.z >= a.z - 0.01 && box.x + box.larguraCm <= a.x + a.larguraCm + 0.01 && box.z + box.profundidadeCm <= a.z + a.profundidadeCm + 0.01) ??
+    doComodo[0]
+  );
+}
+
 export function facesDoBox(fase) {
   const faces = [];
   for (const box of [].concat(fase.box || [])) {
-    const area = fase.geometria.areas.find((a) => a.comodo === box.comodo);
+    const area = areaDoBox(fase, box);
     if (!area) continue;
     const bx2 = box.x + box.larguraCm;
     const bz2 = box.z + box.profundidadeCm;
@@ -90,7 +123,7 @@ export function soleirasDoBox(fase) {
   const larg = fase.geometria.soleiraBox?.larguraCm ?? 5;
   const lista = [];
   for (const box of [].concat(fase.box || [])) {
-    const area = fase.geometria.areas.find((a) => a.comodo === box.comodo);
+    const area = areaDoBox(fase, box);
     if (!area) continue;
     const bx2 = box.x + box.larguraCm;
     const bz2 = box.z + box.profundidadeCm;
@@ -102,8 +135,9 @@ export function soleirasDoBox(fase) {
   return lista;
 }
 
-/** Posicao inicial do jogador (cm): na porta, olhando para dentro do banheiro. */
+/** Posicao inicial do jogador (cm): casa = fora, de frente para a porta; banheiro = no corredor, olhando a porta. */
 export function posicaoInicial(fase) {
+  if (fase.entrada) return { x: fase.entrada.x, z: fase.entrada.z, yawGraus: fase.entrada.yawGraus };
   const porta = [].concat(fase.porta || [])[0];
   const corr = fase.geometria.areas.find((a) => a.comodo !== porta?.comodo);
   if (porta && corr) {
