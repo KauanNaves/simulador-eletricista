@@ -302,5 +302,9 @@ if (DEV) {
     voltar: () => interacao.voltar(),
     interacao,
     toque: () => !!toque,
+    /** Modo toque: dedos presos por papel (joystick, olhar, acao), segurando e posicao do pino. */
+    toqueEstado: () => toque?.estadoDebug() ?? null,
+    /** Liga/desliga o balanco de caminhada. */
+    balanco: (v) => (cena.controles.balanco = v),
   };
 }

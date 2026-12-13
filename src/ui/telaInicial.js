@@ -25,7 +25,7 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null) {
       </dl>
       <dl class="inicial-controles so-toque">
         <dt>Joystick</dt><dd>no canto esquerdo: anda (empurre até o fim para correr)</dd>
-        <dt>Arrastar</dt><dd>na metade direita da tela: olha em volta</dd>
+        <dt>Arrastar</dt><dd>em qualquer parte da tela fora dos botões: olha em volta</dd>
         <dt>Usar</dt><dd>age no que está na mira; nas etapas de segurar, segure o botão</dd>
         <dt>Planta · Pedido</dt><dd>botões no topo: planta baixa e pedido do cliente</dd>
       </dl>
