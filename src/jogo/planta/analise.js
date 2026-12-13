@@ -216,17 +216,14 @@ export function analisarProjeto(projeto) {
   const pe = projeto.peDireitoCm ?? PE_DIREITO.padrao;
   if (pe < PE_DIREITO.min || pe > PE_DIREITO.max) pend('pe-direito', `Pé-direito de ${pe} cm: use de ${PE_DIREITO.min} a ${PE_DIREITO.max} cm.`);
 
-  // ---------- cotas: medidas internas de cada comodo, ao longo das paredes ----------
+  // ---------- cotas: medidas internas de cada comodo (a maior parede em x e a maior em z) ----------
   const cotas = [];
   for (const c of comodos) {
-    const trechos = contorno(c.regiao.interior, solidos);
-    const vistos = new Set();
-    for (const t of trechos) {
+    const trechos = contorno(c.regiao.interior, solidos).filter((t) => t.parede && t.ate - t.de >= 30);
+    for (const eixo of ['x', 'z']) {
+      const t = trechos.filter((q) => q.eixo === eixo).sort((a, b) => b.ate - b.de - (a.ate - a.de) || (b.normal.x + b.normal.z) - (a.normal.x + a.normal.z))[0];
+      if (!t) continue;
       const len = t.ate - t.de;
-      if (len < 30) continue;
-      const k = `${t.eixo}|${arred(t.de, 0)}|${arred(t.ate, 0)}`;
-      if (vistos.has(k)) continue; // lado oposto igual (comodo retangular): uma cota so
-      vistos.add(k);
       const off = 22;
       const de = t.eixo === 'x' ? { x: t.de, z: t.linha + t.normal.z * off } : { x: t.linha + t.normal.x * off, z: t.de };
       const ate = t.eixo === 'x' ? { x: t.ate, z: de.z } : { x: de.x, z: t.ate };
@@ -240,7 +237,7 @@ export function analisarProjeto(projeto) {
   const preferida = externas.find((p) => p.comodos.some((id) => id && id.startsWith('sala'))) ?? externas[0];
   if (preferida) {
     const s = preferida.ladoFora;
-    const dist = preferida.espessura / 2 + 150;
+    const dist = preferida.espessura / 2 + 360; // longe o bastante para ver a fachada
     const x = preferida.eixo === 'x' ? preferida.centro : preferida.linha + s * dist;
     const z = preferida.eixo === 'x' ? preferida.linha + s * dist : preferida.centro;
     // yaw 0 olha para -z; 90 olha para -x

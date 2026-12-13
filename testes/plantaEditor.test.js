@@ -167,7 +167,7 @@ describe('aberturas', () => {
     expect(porta.externa).toBe(true);
     expect(porta.ladoFora).toBe(1); // parede c em z = 300: fora e +z
     expect(porta.ladoDentro).toBe(-1);
-    expect(a.entrada).toMatchObject({ x: 150, z: 300 + 7.5 + 150, yawGraus: 0 });
+    expect(a.entrada).toMatchObject({ x: 150, z: 300 + 7.5 + 360, yawGraus: 0 });
   });
 });
 

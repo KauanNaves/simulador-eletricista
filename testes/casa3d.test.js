@@ -17,7 +17,7 @@ describe('casa 3D gerada pela planta', () => {
     obra.traverse((o) => o.isMesh && malhas++);
     expect(malhas).toBeLessThan(60);
     const paredes = obra.children.find((o) => o.name === 'paredes');
-    expect(paredes.children.length).toBeLessThanOrEqual(3); // reboco, chapisco, corte
+    expect(paredes.children.length).toBeLessThanOrEqual(3); // reboco, fachada, corte
   });
 
   it('janela vira peitoril + verga; porta so verga', () => {
@@ -33,7 +33,7 @@ describe('casa 3D gerada pela planta', () => {
     expect(ini.z).toBeGreaterThan(640);
     expect(colideComAlgum(ini.x, ini.z, RAIO, todos)).toBe(false);
     let p = { x: ini.x, z: ini.z };
-    for (let i = 0; i < 60; i++) p = moverComColisao(p, { x: 0, z: -5 }, RAIO, todos);
+    for (let i = 0; i < 100; i++) p = moverComColisao(p, { x: 0, z: -5 }, RAIO, todos);
     expect(p.z).toBeLessThan(560); // passou do vao (640) e entrou na sala
   });
 

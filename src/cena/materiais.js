@@ -80,6 +80,14 @@ function pbr(tipo, extra = {}, aoCanto = false) {
   return aoCanto ? comAOCantos(m) : m;
 }
 
+/** Soma um termo emissivo modulado pela cor da textura (luz difusa do ceu, so nas superficies de fora). */
+function diurno(m, forca) {
+  m.emissive = new THREE.Color(0xd8dde4);
+  m.emissiveIntensity = forca;
+  if (m.map) m.emissiveMap = m.map;
+  return m;
+}
+
 const std = (color, roughness, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
 // Sombra de contato: retangulo arredondado com borda esfumada (alfa).
@@ -132,7 +140,10 @@ export function criarMateriais() {
     bloco: pbr('bloco', {}, true),
     concreto: pbr('concreto', {}, true),
     contrapiso: pbr('contrapiso', {}, true),
-    terreno: pbr('contrapiso', { color: 0x9c8a72 }, true),
+    // Casa: faces de fora e terreno com "luz do dia" falsa (emissivo pela propria textura): um sol de
+    // verdade iluminaria tambem o lado de dentro das paredes (sem sombra no celular).
+    terreno: diurno(pbr('contrapiso', { color: 0x9c8a72 }, true), 0.55),
+    fachada: diurno(pbr('chapisco', {}, true), 0.5),
     azulejo: pbr('azulejo', { envMapIntensity: 0.5 }, true),
     porcelanato: pbr('porcelanato', { envMapIntensity: 0.35 }, true),
     // Topo da parede cortada: so aparece na planta baixa.

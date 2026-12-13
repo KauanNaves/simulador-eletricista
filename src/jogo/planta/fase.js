@@ -8,15 +8,15 @@ export const VERSAO_FASE_CASA = 2;
 const arred = (v) => Math.round(v * 10) / 10;
 const ret = (r) => ({ x: arred(r.x1), z: arred(r.z1), larguraCm: arred(r.x2 - r.x1), profundidadeCm: arred(r.z2 - r.z1) });
 
-/** Faces dos solidos que dao para fora ficam no chapisco (casa em obra); as de dentro, rebocadas. */
+/** Faces dos solidos que dao para fora: 'fachada' (chapisco iluminado pelo dia); as de dentro, rebocadas. */
 function acabamentos(s, analise) {
   const fora = (x, z) => analise.regiaoEm(x, z) === 'exterior';
   const mx = (s.x1 + s.x2) / 2, mz = (s.z1 + s.z2) / 2;
   const a = {};
-  a['+x'] = fora(s.x2 + 1, mz) ? 'chapisco' : 'reboco';
-  a['-x'] = fora(s.x1 - 1, mz) ? 'chapisco' : 'reboco';
-  a['+z'] = fora(mx, s.z2 + 1) ? 'chapisco' : 'reboco';
-  a['-z'] = fora(mx, s.z1 - 1) ? 'chapisco' : 'reboco';
+  a['+x'] = fora(s.x2 + 1, mz) ? 'fachada' : 'reboco';
+  a['-x'] = fora(s.x1 - 1, mz) ? 'fachada' : 'reboco';
+  a['+z'] = fora(mx, s.z2 + 1) ? 'fachada' : 'reboco';
+  a['-z'] = fora(mx, s.z1 - 1) ? 'fachada' : 'reboco';
   return a;
 }
 

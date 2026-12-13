@@ -152,6 +152,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   cena.add(new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
   const { obra, teto, obstaculos } = construirObra(fase);
   cena.add(obra);
+  const terreno = obra.getObjectByName('terreno');
   // Fora de `obra`: a mira (raycast) nao enxerga a lampada nem o fio.
   const casa = fase.tipo === 'casa';
   const ilum = casa ? iluminacaoCasa(fase, qualidade, renderer) : iluminacaoObra(fase, qualidade);
@@ -201,6 +202,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     vista = nova;
     const emPlanta = vista === 'planta';
     teto.visible = !emPlanta;
+    if (terreno) terreno.visible = !emPlanta; // planta 'no papel'
     ilum.grupo.children.forEach((o) => !o.isLight && (o.visible = !emPlanta));
     cena.background.set(emPlanta ? 0xe9e7e1 : fundo); // planta 'no papel'
     planta.extras.visible = emPlanta;

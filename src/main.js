@@ -198,6 +198,25 @@ try {
 if (telaDeToque) ativarToque();
 else window.addEventListener('touchstart', ativarToque, { once: true, capture: true, passive: true });
 
+// "Construir casa": o banheiro para e libera o 3D; o modo casa usa o mesmo #cena e #rotulos.
+// Voltar ao inicio recarrega a pagina (o banheiro volta do jeito que estava salvo).
+let modoCasa = null;
+async function abrirCasa() {
+  if (modoCasa) return modoCasa;
+  iniciado = false;
+  raizHud.hidden = true;
+  cena.destruir();
+  const { abrirModoCasa } = await import('./casa/modoCasa.js');
+  modoCasa = abrirModoCasa({
+    app: document.querySelector('#app'),
+    storage,
+    aoInicio: () => location.reload(),
+    ehToque: () => !!toque || telaDeToque,
+  });
+  if (window.sim) window.sim.casa = modoCasa;
+  return modoCasa;
+}
+
 const save = carregar(storage, fase.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
   if (toque) telaCheiaPaisagem(); // celular: tela cheia e paisagem (no iframe pode falhar; segue igual)
@@ -223,7 +242,7 @@ criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
   apagar(storage);
   hud.abrirPedido(true); // etapa 1: o pedido do cliente
   sincronizar(jogo.estado);
-}, save);
+}, save, () => abrirCasa());
 hud.render(jogo.estado);
 
 if (DEV) {
@@ -234,6 +253,11 @@ if (DEV) {
     cena,
     hud,
     iniciar: () => document.querySelector('#botao-iniciar')?.click(),
+    /** Abre "Construir casa" (devolve a API do modo casa: lista, editor, construir, info...). */
+    abrirCasa: () => {
+      document.querySelector('#tela-inicial').hidden = true;
+      return abrirCasa();
+    },
     posicionar: (x, z, yaw = 0, pitch = 0) => cena.posicionar(x, z, yaw, pitch),
     vista: (v) => {
       if (jogo.estado.vista !== v) jogo.aplicar(alternarVista);
