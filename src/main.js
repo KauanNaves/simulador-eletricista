@@ -21,6 +21,7 @@ import { criarPrancheta } from './ui/prancheta.js';
 import { criarBancada } from './ui/bancada.js';
 import { criarResultado } from './ui/resultado.js';
 import { criarToque } from './ui/toque.js';
+import { telaCheiaPaisagem } from './pwa.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -199,6 +200,7 @@ else window.addEventListener('touchstart', ativarToque, { once: true, capture: t
 
 const save = carregar(storage, fase.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => {
+  if (toque) telaCheiaPaisagem(); // celular: tela cheia e paisagem (no iframe pode falhar; segue igual)
   iniciado = true;
   raizHud.hidden = false;
   if (continuar && save) {
@@ -302,5 +304,9 @@ if (DEV) {
     voltar: () => interacao.voltar(),
     interacao,
     toque: () => !!toque,
+    /** Modo toque: dedos presos por papel (joystick, olhar, acao), segurando e posicao do pino. */
+    toqueEstado: () => toque?.estadoDebug() ?? null,
+    /** Liga/desliga o balanco de caminhada. */
+    balanco: (v) => (cena.controles.balanco = v),
   };
 }

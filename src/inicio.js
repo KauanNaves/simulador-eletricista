@@ -1,6 +1,9 @@
 // Ponto de entrada: confere se o aparelho roda o simulador antes de carregar o jogo.
 // Sem WebGL o three.js não funciona. Em tela de toque o jogo carrega direto (controles de toque).
 import './ui/estilo.css';
+import { iniciarPwa } from './pwa.js';
+
+iniciarPwa(); // service worker e pedido de instalacao (opcionais: sem suporte, nada muda)
 
 function temWebGL() {
   try {

@@ -1,7 +1,8 @@
 // Liga renderer, luzes, obra, cameras e controles. Unico ponto de entrada do three.js.
 import * as THREE from 'three';
 import { construirObra, CM } from './construir.js';
-import { criarControles, ALTURA_OLHOS_CM } from './controles.js';
+import { criarControles } from './controles.js';
+import { ALTURA_OLHOS_CM, fovVertical, fovHorizontal } from './camera.js';
 import { criarVistaPlanta } from './vistaPlanta.js';
 import { obstaculosDaFase, posicaoInicial } from './planta.js';
 import { criarEletrica } from './eletrica.js';
@@ -27,7 +28,8 @@ export function criarCena({ container, camadaRotulos, fase }) {
   const { obra, teto } = construirObra(fase);
   cena.add(obra);
 
-  const camFP = new THREE.PerspectiveCamera(70, 1, 0.05, 50);
+  // FOV vertical sai da proporcao (horizontal ~80°, vertical entre 50° e 70°): ver camera.js.
+  const camFP = new THREE.PerspectiveCamera(fovVertical(16 / 9), 16 / 9, 0.05, 50);
   const controles = criarControles(camFP, renderer.domElement, obstaculosDaFase(fase));
   const ini = posicaoInicial(fase);
   controles.posicionar(ini.x, ini.z, ini.yawGraus);
@@ -53,10 +55,13 @@ export function criarCena({ container, camadaRotulos, fase }) {
     altura = container.clientHeight || window.innerHeight;
     renderer.setSize(largura, altura);
     camFP.aspect = largura / altura;
+    camFP.fov = fovVertical(camFP.aspect);
     camFP.updateProjectionMatrix();
     planta.ajustar(largura / altura);
   }
   window.addEventListener('resize', redimensionar);
+  window.addEventListener('orientationchange', () => setTimeout(redimensionar, 250)); // iOS mede tarde
+  if (window.ResizeObserver) new ResizeObserver(redimensionar).observe(container);
   redimensionar();
 
   function definirVista(nova) {
@@ -109,11 +114,19 @@ export function criarCena({ container, camadaRotulos, fase }) {
     desenharTeste: (opcoes) => teste3d.desenhar(opcoes),
     definirPrevia: (pontos) => eletrica.definirPrevia(pontos),
     definirFita: (pos, normal) => eletrica.definirFita(pos, normal),
+    /** Debug: ponto do mundo (cm) → pixel na tela (primeira pessoa). */
+    projetar(xCm, yCm, zCm) {
+      camFP.updateMatrixWorld();
+      const v = new THREE.Vector3(xCm * CM, yCm * CM, zCm * CM).project(camFP);
+      return { x: ((v.x + 1) / 2) * largura, y: ((1 - v.y) / 2) * altura, visivel: v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
+    },
     /** Debug: posiciona o jogador (cm) e o olhar (graus). */
     posicionar: (x, z, yawGraus, pitchGraus) => controles.posicionar(x, z, yawGraus, pitchGraus),
     infoDebug: () => ({
       posicaoCm: { x: camFP.position.x / CM, y: camFP.position.y / CM, z: camFP.position.z / CM },
       alturaOlhosCm: ALTURA_OLHOS_CM,
+      fovVerticalGraus: camFP.fov,
+      fovHorizontalGraus: fovHorizontal(camFP.fov, camFP.aspect),
       yawGraus: THREE.MathUtils.radToDeg(controles.yaw()),
       chamadas: renderer.info.render.calls,
       triangulos: renderer.info.render.triangles,

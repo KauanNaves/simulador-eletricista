@@ -137,20 +137,32 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   }
 
   // Chamado a cada quadro pela interacao; so mexe no DOM quando algo muda.
+  const chaves = new WeakMap();
+  function trocarLista(alvo, itens, criar) {
+    const k = JSON.stringify(itens);
+    if (chaves.get(alvo) === k) return;
+    chaves.set(alvo, k);
+    alvo.replaceChildren(...itens.flatMap(criar));
+  }
+  function trocarTexto(alvo, texto) {
+    if (alvo.textContent !== texto) alvo.textContent = texto;
+  }
   let ultimoObra = '';
   function renderObra(vm) {
     const chave = JSON.stringify(vm) + travado + painel + (ultimo?.vista ?? '');
     if (chave === ultimoObra) return;
     ultimoObra = chave;
     const emPlanta = ultimo?.vista === 'planta';
-    painelTitulo.textContent = vm.titulo ?? '';
-    painelInstrucoes.replaceChildren(...vm.instrucoes.flatMap(([k, t]) => [h('dt', {}, k), h('dd', {}, t)]));
-    painelAlvo.textContent = vm.alvo ?? '';
+    // Texto que muda a cada quadro (fita, alvo) nao pode recriar listas: um dedo que comecou num item
+    // removido perde os eventos. So troca cada parte quando ela muda.
+    trocarTexto(painelTitulo, vm.titulo ?? '');
+    trocarLista(painelInstrucoes, vm.instrucoes, ([k, t]) => [h('dt', {}, k), h('dd', {}, t)]);
+    trocarTexto(painelAlvo, vm.alvo ?? '');
     painelAlvo.hidden = !vm.alvo;
-    painelContador.textContent = vm.contador ?? '';
+    trocarTexto(painelContador, vm.contador ?? '');
     painelContador.hidden = !vm.contador;
     painelContador.classList.toggle('completo', !!vm.completo);
-    painelPendencias.replaceChildren(...vm.pendencias.map((t) => h('li', {}, t)));
+    trocarLista(painelPendencias, vm.pendencias, (t) => [h('li', {}, t)]);
     painelPendencias.hidden = !vm.pendencias.length;
     // So recria a barra quando ela muda (senao o toque num botao se perde entre o toque e o clique).
     const chaveF = JSON.stringify(vm.ferramentas) + toque;
@@ -164,17 +176,17 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     const mostrarMira = travado && !emPlanta;
     fita.hidden = !mostrarMira || !vm.fita;
     if (vm.fita) {
-      fitaValor.textContent = vm.fita.valor;
-      fitaRotulo.textContent = vm.fita.rotulo;
+      trocarTexto(fitaValor, vm.fita.valor);
+      trocarTexto(fitaRotulo, vm.fita.rotulo);
       fita.classList.toggle('erro', !vm.fita.ok);
     }
     progresso.hidden = !mostrarMira || vm.progresso == null;
     if (vm.progresso != null) progresso.firstChild.style.width = `${Math.round(vm.progresso * 100)}%`;
     mira.className = `hud-mira ${vm.mira}`;
-    listaEletrodutos.replaceChildren(...(vm.eletrodutos || []).map((t) => h('li', {}, t)));
+    trocarLista(listaEletrodutos, vm.eletrodutos || [], (t) => [h('li', {}, t)]);
     listaEletrodutos.hidden = !vm.eletrodutos?.length;
     mensagem.hidden = !vm.mensagem || emPlanta || painel;
-    mensagem.textContent = vm.mensagem ?? '';
+    trocarTexto(mensagem, vm.mensagem ?? '');
   }
 
   return {

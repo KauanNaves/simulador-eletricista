@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eixoJoystick, pinoJoystick, deltaOlhar, modoAcao, botoesContextuais, DELTA_ALTURA, ZONA_MORTA } from '../src/ui/toqueLogica.js';
+import { eixoJoystick, pinoJoystick, deltaOlhar, modoAcao, botoesContextuais, DELTA_ALTURA, ZONA_MORTA, criarDedos } from '../src/ui/toqueLogica.js';
 
 describe('joystick', () => {
   it('parado e na zona morta nao anda', () => {
@@ -71,5 +71,42 @@ describe('botao de acao e botoes contextuais', () => {
     expect(botoesContextuais({ etapaId: 'dimensionar' })).toEqual(['prancheta']);
     expect(botoesContextuais({ etapaId: 'fios' })).toEqual(['bancada']);
     expect(botoesContextuais({ etapaId: 'testar' })).toEqual([]);
+  });
+});
+
+describe('dedos (pointerId por papel)', () => {
+  it('cada papel tem um dedo e cada dedo um papel', () => {
+    const d = criarDedos();
+    expect(d.tomar('joystick', 1)).toBe(null);
+    expect(d.tomar('olhar', 2)).toBe(null);
+    expect(d.papelDe(1)).toBe('joystick');
+    expect(d.dedo('olhar')).toBe(2);
+    expect(d.quantos).toBe(2);
+    d.tomar('acao', 2); // o mesmo dedo nao fica em dois papeis
+    expect(d.dedo('olhar')).toBe(null);
+    expect(d.papelDe(2)).toBe('acao');
+  });
+  it('dedo novo substitui o perdido: o joystick nunca fica preso', () => {
+    const d = criarDedos();
+    d.tomar('joystick', 7); // dedo que saiu sem pointerup
+    expect(d.tomar('joystick', 8)).toBe(7);
+    expect(d.soltar(7)).toBe(null); // o fim tardio do dedo velho nao solta o novo
+    expect(d.dedo('joystick')).toBe(8);
+    expect(d.soltar(8)).toBe('joystick');
+    expect(d.quantos).toBe(0);
+  });
+  it('zerar esquece tudo (blur, aba escondida, rotacao)', () => {
+    const d = criarDedos();
+    d.tomar('joystick', 1);
+    d.tomar('olhar', 2);
+    d.tomar('acao', 3);
+    expect(d.zerar().sort()).toEqual(['acao', 'joystick', 'olhar']);
+    expect(d.quantos).toBe(0);
+    expect(d.soltar(1)).toBe(null);
+  });
+  it('tomar de novo com o mesmo dedo nao devolve ele mesmo como antigo', () => {
+    const d = criarDedos();
+    d.tomar('olhar', 4);
+    expect(d.tomar('olhar', 4)).toBe(null);
   });
 });

@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { CM } from './construir.js';
 import { moverComColisao } from './colisao.js';
+import { ALTURA_OLHOS_CM, criarBalanco, avancarBalanco } from './camera.js';
 
-export const ALTURA_OLHOS_CM = 165;
+export { ALTURA_OLHOS_CM };
 export const RAIO_JOGADOR_CM = 20;
 const VELOCIDADE_CM_S = 140; // passo de obra, sem pressa
 const CORRENDO = 1.8; // Shift
@@ -26,6 +27,14 @@ export function criarControles(camera, elemento, obstaculos) {
   let toque = false;
   const analogico = { frente: 0, lado: 0, correr: false }; // joystick: frente/lado em -1..1
   const LIMITE_PITCH = Math.PI / 2 - 0.01;
+  const balanco = criarBalanco();
+  let balancoLigado = true;
+  try {
+    balancoLigado = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    /* sem matchMedia: fica ligado */
+  }
+  const aplicarAltura = (cm) => (camera.position.y = (ALTURA_OLHOS_CM + cm) * CM);
 
   function tecla(e, valor) {
     const acao = TECLAS[e.code];
@@ -53,7 +62,12 @@ export function criarControles(camera, elemento, obstaculos) {
   }
 
   function atualizar(dt) {
-    if (!ativo || !(pointer.isLocked || toque)) return;
+    if (!ativo || !(pointer.isLocked || toque)) return aplicarAltura(avancarBalanco(balanco, 0, dt, balancoLigado));
+    aplicarAltura(avancarBalanco(balanco, andar(dt), dt, balancoLigado));
+  }
+
+  /** Anda (com colisao) e devolve a distancia percorrida em cm. */
+  function andar(dt) {
     let f = (apertadas.frente ? 1 : 0) - (apertadas.tras ? 1 : 0);
     let l = (apertadas.direita ? 1 : 0) - (apertadas.esquerda ? 1 : 0);
     let correr = apertadas.correr;
@@ -64,7 +78,7 @@ export function criarControles(camera, elemento, obstaculos) {
       correr = analogico.correr;
       forca = Math.min(1, Math.hypot(f, l));
     }
-    if (!f && !l) return;
+    if (!f && !l) return 0;
     const y = yaw();
     const norma = Math.hypot(f, l);
     const passo = (VELOCIDADE_CM_S * (correr ? CORRENDO : 1) * Math.min(dt, 0.1) * forca) / norma;
@@ -75,6 +89,7 @@ export function criarControles(camera, elemento, obstaculos) {
     const novo = moverComColisao(atual, { x: dx, z: dz }, RAIO_JOGADOR_CM, obstaculos);
     camera.position.x = novo.x * CM;
     camera.position.z = novo.z * CM;
+    return Math.hypot(novo.x - atual.x, novo.z - atual.z);
   }
 
   /** Toque: gira o olhar (radianos somados ao yaw e ao pitch). */
@@ -95,6 +110,13 @@ export function criarControles(camera, elemento, obstaculos) {
     /** Joystick: { frente, lado } em -1..1 e correr (deflexao total). */
     definirAnalogico({ frente = 0, lado = 0, correr = false } = {}) {
       Object.assign(analogico, { frente, lado, correr });
+    },
+    /** Balanco de caminhada (±1 cm); parado nao balanca. */
+    set balanco(v) {
+      balancoLigado = !!v;
+    },
+    get balanco() {
+      return balancoLigado;
     },
     set modoToque(v) {
       toque = v;
