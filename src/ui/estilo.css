@@ -670,3 +670,4 @@ html.toque .casa-info { top: var(--g-topo); left: var(--g-esq); padding: 5px 10p
 html.toque .casa-onde { font-size: 0.88rem; }
 html.toque .casa-aviso { bottom: var(--g-baixo); font-size: 0.72rem; }
 html.toque .projetos { padding: 12px var(--g-dir) 12px var(--g-esq); }
+#hud-casa.em-planta .casa-botoes .botao.secundario { background: #23262c; color: var(--texto); }
