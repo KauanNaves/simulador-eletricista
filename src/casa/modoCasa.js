@@ -80,6 +80,7 @@ export function abrirModoCasa({ app, storage, aoInicio, ehToque }) {
 
   function sair3d() {
     if (!atual) return;
+    rotulos.hidden = true;
     atual.desligar();
     atual.cena.destruir();
     atual.hud.remover();
@@ -127,6 +128,7 @@ export function abrirModoCasa({ app, storage, aoInicio, ehToque }) {
     };
     document.addEventListener('keydown', tecla);
     let toque = null;
+    let vivo = true; // falso depois de sair: os ouvintes globais do toque antigo param de agir
     const ligarToque = () => {
       if (toque) return;
       document.documentElement.classList.add('toque');
@@ -134,7 +136,7 @@ export function abrirModoCasa({ app, storage, aoInicio, ehToque }) {
       toque = criarToque(hud.elemento, {
         canvas, controles: cena.controles, semPedido: true,
         acoes: { alternarPlanta, alternarPedido() {}, usar() {}, segurarInicio() {}, segurarFim() {}, painelDaEtapa() {} },
-        contexto: () => ({ iniciado: true, vista, pedidoAberto: false, painel: false }),
+        contexto: () => ({ iniciado: vivo, vista, pedidoAberto: false, painel: false }),
       });
       toque.render({ toque: { acao: null, botoes: [] } });
       if (atual) atual.toque = toque;
@@ -152,6 +154,9 @@ export function abrirModoCasa({ app, storage, aoInicio, ehToque }) {
     atual = {
       cena, hud, toque, fase, projeto,
       desligar() {
+        vivo = false;
+        toque?.zerar();
+        toque?.render({ toque: { acao: null, botoes: [] } });
         document.removeEventListener('keydown', tecla);
         window.removeEventListener('touchstart', aoPrimeiroToque, { capture: true });
         canvas.removeEventListener('click', travar);

@@ -247,10 +247,10 @@ function quadro(fase, mat) {
   const L = q.larguraCm, y1 = q.yCentroCm - q.alturaCm / 2, y2 = q.yCentroCm + q.alturaCm / 2, P = q.profundidadeCm;
   g.add(caixaCm({ x1: -L / 2, x2: L / 2, z1: 0, z2: P, y1, y2 }, mat.quadroCaixa));
   g.add(caixaCm({ x1: -L / 2 - 1, x2: L / 2 + 1, z1: P, z2: P + 1, y1: y1 - 1, y2: y2 + 1 }, mat.quadroTampa));
-  // Fecho e visor dos disjuntores (faixa escura).
+  // Fecho (a esquerda de quem olha) e visor dos disjuntores (faixa escura), como no banheiro.
   const zFrente = P + 1.4;
-  g.add(caixaCm({ x1: L / 2 - 4.5, x2: L / 2 - 3.5, z1: P, z2: zFrente, y1: q.yCentroCm - 4, y2: q.yCentroCm + 4 }, mat.escuro));
-  g.add(caixaCm({ x1: -L / 2 + 4, x2: L / 2 - 8, z1: P, z2: P + 1.2, y1: q.yCentroCm + 2, y2: q.yCentroCm + 8 }, mat.visor));
+  g.add(caixaCm({ x1: -L / 2 + 3.5, x2: -L / 2 + 4.5, z1: P, z2: zFrente, y1: q.yCentroCm - 4, y2: q.yCentroCm + 4 }, mat.escuro));
+  g.add(caixaCm({ x1: -L / 2 + 8, x2: L / 2 - 4, z1: P, z2: P + 1.2, y1: q.yCentroCm + 2, y2: q.yCentroCm + 8 }, mat.visor));
   const adesivo = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), new THREE.MeshStandardMaterial({ map: adesivoQuadro(), transparent: true, roughness: 0.6 }));
   adesivo.position.set(0, (q.yCentroCm - 10) * CM, zFrente * CM);
   g.add(adesivo);
