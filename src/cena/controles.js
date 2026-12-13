@@ -43,9 +43,10 @@ export function criarControles(camera, elemento, obstaculos) {
   }
   const baixo = (e) => tecla(e, true);
   const cima = (e) => tecla(e, false);
+  const soltarTudo = () => Object.keys(apertadas).forEach((k) => (apertadas[k] = false));
   document.addEventListener('keydown', baixo);
   document.addEventListener('keyup', cima);
-  window.addEventListener('blur', () => Object.keys(apertadas).forEach((k) => (apertadas[k] = false)));
+  window.addEventListener('blur', soltarTudo);
 
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -103,6 +104,14 @@ export function criarControles(camera, elemento, obstaculos) {
 
   return {
     pointer,
+    /** Tira os ouvintes (a cena foi destruida). */
+    destruir() {
+      document.removeEventListener('keydown', baixo);
+      document.removeEventListener('keyup', cima);
+      window.removeEventListener('blur', soltarTudo);
+      pointer.unlock();
+      pointer.dispose();
+    },
     posicionar,
     atualizar,
     yaw,

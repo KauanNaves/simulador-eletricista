@@ -6,24 +6,33 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { texturaPBR, texturaCanvas } from './texturas.js';
 
-const MAX_AREAS = 12;
+const MAX_AREAS = 24;
 const aoUniforms = {
   uAreasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uBordasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(1, 1, 1, 1)) },
   uNAreasAO: { value: 0 },
   uPeAO: { value: 2.7 },
   uForcaAO: { value: 0.5 },
 };
 
-/** Informa ao AO de canto os comodos (cm) e o pe-direito (cm) da fase. */
+/**
+ * Informa ao AO de canto os comodos (cm) e o pe-direito (cm) da fase. Area com `bordas` (casa): so os lados
+ * 'parede' escurecem (emenda de comodo em L e linha virtual nao).
+ */
 export function configurarAOCantos(fase) {
   const areas = fase.geometria.areas.slice(0, MAX_AREAS);
-  areas.forEach((a, i) => aoUniforms.uAreasAO.value[i].set(a.x / 100, a.z / 100, (a.x + a.larguraCm) / 100, (a.z + a.profundidadeCm) / 100));
+  const b = (v) => (v == null || v === 'parede' ? 1 : 0);
+  areas.forEach((a, i) => {
+    aoUniforms.uAreasAO.value[i].set(a.x / 100, a.z / 100, (a.x + a.larguraCm) / 100, (a.z + a.profundidadeCm) / 100);
+    aoUniforms.uBordasAO.value[i].set(b(a.bordas?.x1), b(a.bordas?.z1), b(a.bordas?.x2), b(a.bordas?.z2));
+  });
   aoUniforms.uNAreasAO.value = areas.length;
   aoUniforms.uPeAO.value = fase.peDireitoCm / 100;
 }
 
 const GLSL_AO = /* glsl */ `
 uniform vec4 uAreasAO[${MAX_AREAS}];
+uniform vec4 uBordasAO[${MAX_AREAS}];
 uniform int uNAreasAO;
 uniform float uPeAO;
 uniform float uForcaAO;
@@ -37,7 +46,10 @@ float aoCantos(vec3 p, vec3 n) {
     if (i >= uNAreasAO) break;
     vec4 a = uAreasAO[i];
     if (p.x > a.x - 0.03 && p.x < a.z + 0.03 && p.z > a.y - 0.03 && p.z < a.w + 0.03) {
-      ao *= termoAO(min(p.x - a.x, a.z - p.x), 1.0 - an.x) * termoAO(min(p.z - a.y, a.w - p.z), 1.0 - an.z);
+      vec4 b = uBordasAO[i];
+      float dx = min(mix(9.0, p.x - a.x, b.x), mix(9.0, a.z - p.x, b.z));
+      float dz = min(mix(9.0, p.z - a.y, b.y), mix(9.0, a.w - p.z, b.w));
+      ao *= termoAO(dx, 1.0 - an.x) * termoAO(dz, 1.0 - an.z);
       break;
     }
   }
@@ -120,6 +132,7 @@ export function criarMateriais() {
     bloco: pbr('bloco', {}, true),
     concreto: pbr('concreto', {}, true),
     contrapiso: pbr('contrapiso', {}, true),
+    terreno: pbr('contrapiso', { color: 0x9c8a72 }, true),
     azulejo: pbr('azulejo', { envMapIntensity: 0.5 }, true),
     porcelanato: pbr('porcelanato', { envMapIntensity: 0.35 }, true),
     // Topo da parede cortada: so aparece na planta baixa.

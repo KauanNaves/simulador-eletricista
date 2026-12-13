@@ -1,6 +1,6 @@
 // Liga renderer, luzes, obra, cameras e controles. Unico ponto de entrada do three.js.
 import * as THREE from 'three';
-import { construirObra, CM } from './construir.js';
+import { construirObra, fundirPorMaterial, CM } from './construir.js';
 import { criarControles } from './controles.js';
 import { ALTURA_OLHOS_CM, fovVertical, fovHorizontal } from './camera.js';
 import { criarVistaPlanta } from './vistaPlanta.js';
@@ -61,7 +61,74 @@ function iluminacaoObra(fase, qualidade) {
   return { grupo: g, luzes };
 }
 
-export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida }) {
+// Casa: uma lampada de obra por comodo, mas so LUZES_CASA luzes de verdade (as mais perto do jogador,
+// o comodo atual primeiro). O numero de luzes nao muda: nada de recompilar shader quando o jogador anda.
+const LUZES_CASA = { alta: 4, baixa: 2 };
+
+function iluminacaoCasa(fase, qualidade, renderer) {
+  const g = new THREE.Group();
+  g.name = 'iluminacao-obra';
+  const pe = fase.peDireitoCm;
+  const FIO = 40;
+  const lampadas = fase.geometria.lampadas.map((l) => ({
+    ...l,
+    pos: new THREE.Vector3(l.x * CM, (pe - FIO - 13) * CM, l.z * CM),
+    // luz proporcional ao comodo (banheiro ~5, sala ~8)
+    intensidade: Math.max(4, Math.min(9, 3 + l.areaM2 * 0.35)),
+  }));
+  const pendentes = new THREE.Group();
+  for (const l of lampadas) pendentes.add(colocar(lampadaPendente({ fioCm: FIO }), { x: l.x, z: l.z, y: pe }));
+  const malhas = fundirPorMaterial(pendentes, 'lampadas');
+  malhas.traverse((o) => {
+    o.castShadow = false;
+    o.receiveShadow = false;
+  });
+  g.add(malhas);
+  const n = Math.min(lampadas.length, LUZES_CASA[qualidade.nome] ?? 2);
+  const luzes = [];
+  for (let i = 0; i < n; i++) {
+    const luz = new THREE.PointLight(0xfff0dc, 0, 0, 2);
+    if (i === 0 && qualidade.sombras) {
+      luz.castShadow = true;
+      luz.shadow.mapSize.set(qualidade.tamSombra, qualidade.tamSombra);
+      luz.shadow.camera.near = 0.05;
+      luz.shadow.camera.far = 9;
+      luz.shadow.bias = -0.002;
+      luz.shadow.normalBias = 0.03;
+      luz.shadow.radius = 3;
+    }
+    g.add(luz);
+    luzes.push(luz);
+  }
+  const areas = fase.geometria.areas;
+  const comodoEm = (xCm, zCm) => areas.find((a) => xCm >= a.x && xCm <= a.x + a.larguraCm && zCm >= a.z && zCm <= a.z + a.profundidadeCm)?.comodo ?? null;
+  let chave = '';
+  let espera = 0;
+  /** A cada 0,2 s: as n lampadas mais perto do jogador (a do comodo atual primeiro) acendem. */
+  function atualizar(posCamera, dt, forcar = false) {
+    espera -= dt;
+    if (espera > 0 && !forcar) return;
+    espera = 0.2;
+    const aqui = comodoEm(posCamera.x / CM, posCamera.z / CM);
+    const ordem = lampadas
+      .map((l) => ({ l, d: (l.comodo === aqui ? -100 : 0) + l.pos.distanceTo(posCamera) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, n)
+      .map((o) => o.l);
+    const nova = ordem.map((l) => l.comodo).join('|');
+    if (nova === chave) return;
+    const sombraMudou = ordem[0]?.comodo !== chave.split('|')[0];
+    chave = nova;
+    ordem.forEach((l, i) => {
+      luzes[i].position.copy(l.pos);
+      luzes[i].intensity = l.intensidade;
+    });
+    if (sombraMudou && qualidade.sombras) renderer.shadowMap.needsUpdate = true;
+  }
+  return { grupo: g, luzes, atualizar, comodoEm, acesas: () => chave.split('|') };
+}
+
+export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true }) {
   const qualidade = escolherQualidade(qualidadePedida);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1)); // leve para video integrado
@@ -78,14 +145,16 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   definirAmbiente(renderer);
 
   const cena = new THREE.Scene();
-  cena.background = new THREE.Color(0x1b1d21);
+  const fundo = fase.tipo === 'casa' ? 0x39424d : 0x1b1d21; // casa: entardecer (o jogador nasce do lado de fora)
+  cena.background = new THREE.Color(fundo);
 
   // Luz: ambiente suave de ceu/chao + lampadas de obra penduradas (fio e bulbo visiveis).
   cena.add(new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
   const { obra, teto, obstaculos } = construirObra(fase);
   cena.add(obra);
   // Fora de `obra`: a mira (raycast) nao enxerga a lampada nem o fio.
-  const ilum = iluminacaoObra(fase, qualidade);
+  const casa = fase.tipo === 'casa';
+  const ilum = casa ? iluminacaoCasa(fase, qualidade, renderer) : iluminacaoObra(fase, qualidade);
   cena.add(ilum.grupo);
 
   // FOV vertical sai da proporcao (horizontal ~80°, vertical entre 50° e 70°): ver camera.js.
@@ -98,11 +167,13 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   cena.add(planta.extras);
 
   // Pontos, caixas e eletrodutos do jogador (3D) e o mesmo tracado projetado na planta.
-  const eletrica = criarEletrica(fase, obra);
+  // Casa (rodada do editor): sem eletrica ainda.
+  const vazio = { grupo: new THREE.Group(), grupoPlanta: new THREE.Group(), animar() {}, mirar: () => null, desenhar: () => [], definirPrevia() {}, definirFita() {}, alvos: [] };
+  const eletrica = comEletrica ? criarEletrica(fase, obra) : vazio;
   cena.add(eletrica.grupo);
   eletrica.grupoPlanta.position.y = planta.Y_PLANTA - 0.02;
   // Etapas 6 e 7: disjuntores, pontas de fio, espelhos, lampada e efeitos do teste.
-  const teste3d = criarTeste3d(fase);
+  const teste3d = comEletrica ? criarTeste3d(fase) : { ...vazio, desenhar() {} };
   cena.add(teste3d.grupo);
   planta.extras.add(eletrica.grupoPlanta);
 
@@ -119,9 +190,11 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     camFP.updateProjectionMatrix();
     planta.ajustar(largura / altura);
   }
+  const aoGirar = () => setTimeout(redimensionar, 250); // iOS mede tarde
   window.addEventListener('resize', redimensionar);
-  window.addEventListener('orientationchange', () => setTimeout(redimensionar, 250)); // iOS mede tarde
-  if (window.ResizeObserver) new ResizeObserver(redimensionar).observe(container);
+  window.addEventListener('orientationchange', aoGirar);
+  const observador = window.ResizeObserver ? new ResizeObserver(redimensionar) : null;
+  observador?.observe(container);
   redimensionar();
 
   function definirVista(nova) {
@@ -129,7 +202,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     const emPlanta = vista === 'planta';
     teto.visible = !emPlanta;
     ilum.grupo.children.forEach((o) => !o.isLight && (o.visible = !emPlanta));
-    cena.background.set(emPlanta ? 0xe9e7e1 : 0x1b1d21); // planta 'no papel'
+    cena.background.set(emPlanta ? 0xe9e7e1 : fundo); // planta 'no papel'
     planta.extras.visible = emPlanta;
     eletrica.grupo.visible = !emPlanta;
     teste3d.grupo.visible = !emPlanta;
@@ -144,6 +217,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     relogio.update();
     const dt = relogio.getDelta();
     controles.atualizar(dt);
+    ilum.atualizar?.(camFP.position, dt);
     eletrica.animar(dt);
     teste3d.animar(dt);
     if (vista === 'planta') {
@@ -155,8 +229,32 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     for (const fn of aoQuadro) fn(dt);
   }
   renderer.setAnimationLoop(quadro);
+  ilum.atualizar?.(camFP.position, 0, true);
+
+  /** Para o laco e libera a GPU (trocar de casa ou voltar ao editor). */
+  function destruir() {
+    renderer.setAnimationLoop(null);
+    window.removeEventListener('resize', redimensionar);
+    window.removeEventListener('orientationchange', aoGirar);
+    observador?.disconnect();
+    controles.soltar();
+    controles.ativo = false;
+    controles.destruir?.();
+    cena.traverse((o) => {
+      if (o.isMesh || o.isLine) o.geometry?.dispose();
+    });
+    renderer.dispose();
+    renderer.forceContextLoss?.();
+    renderer.domElement.remove();
+    camadaRotulos.replaceChildren();
+  }
 
   return {
+    destruir,
+    fase,
+    /** Casa: comodo em que o jogador esta (id) e quais lampadas estao acesas. */
+    comodoAtual: () => ilum.comodoEm?.(camFP.position.x / CM, camFP.position.z / CM) ?? null,
+    lampadasAcesas: () => ilum.acesas?.() ?? [],
     renderer,
     controles,
     definirVista,

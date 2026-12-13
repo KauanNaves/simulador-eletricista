@@ -7,7 +7,28 @@ import { criarMateriais } from './materiais.js';
 const Y_PLANTA = 2.9; // acima das paredes (2,70 m), abaixo da laje escondida
 
 /** Textos da planta, em cm. A cena projeta cada um na tela. */
+const m2 = (v) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
+
+/** Casa gerada pelo editor: nome e area de cada comodo, box, quadro, portas e janelas. */
+function rotulosDaCasa(fase) {
+  const geo = fase.geometria;
+  const r = [];
+  for (const c of fase.comodos) {
+    const l = geo.lampadas.find((k) => k.comodo === c.id);
+    r.push({ texto: `${c.nome}\n${m2(c.areaM2)}`, x: l.x, z: l.z + 18, classe: 'comodo' });
+  }
+  for (const b of [].concat(fase.box || [])) r.push({ texto: 'Box', x: b.x + b.larguraCm / 2, z: b.z + b.profundidadeCm / 2, classe: 'item' });
+  const q = geo.quadro;
+  if (q) r.push({ texto: 'QD', x: q.x + (q.voltadoPara === '+x' ? 22 : q.voltadoPara === '-x' ? -22 : 0), z: q.z + (q.voltadoPara === '+z' ? 22 : q.voltadoPara === '-z' ? -22 : 0), classe: 'item destaque' });
+  for (const a of geo.aberturas) {
+    const meio = (a.inicio + a.fim) / 2;
+    if (a.tipo === 'porta') r.push({ texto: `P${a.larguraCm}`, x: a.eixo === 'x' ? meio : a.linha, z: a.eixo === 'x' ? a.linha : meio, classe: 'cota' });
+  }
+  return r;
+}
+
 export function rotulosDaPlanta(fase) {
+  if (fase.tipo === 'casa') return rotulosDaCasa(fase);
   const geo = fase.geometria;
   const r = [];
   for (const a of geo.areas) {
@@ -31,6 +52,7 @@ export function rotulosDaPlanta(fase) {
 
 /** Linhas de cota: [{ de:{x,z}, ate:{x,z}, texto, lado:{x,z} }] em cm. */
 export function cotasDaPlanta(fase) {
+  if (fase.geometria.cotas) return fase.geometria.cotas;
   const banho = fase.geometria.areas.find((a) => a.comodo === 'banheiro');
   const corr = fase.geometria.areas.find((a) => a.comodo === 'corredor');
   const cotas = [

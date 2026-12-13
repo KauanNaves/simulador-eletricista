@@ -5,7 +5,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { criarMateriais, configurarAOCantos } from './materiais.js';
 import { texturaCanvas } from './texturas.js';
 import { blocosDaFase, limitesDaFase, facesDoBox, soleirasDoBox } from './planta.js';
-import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, colocar, obstaculosNoMundo, sombrasDeContato } from './moveis.js';
+import * as BIBLIOTECA from './moveis.js';
+import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, colocar, obstaculosNoMundo, sombrasDeContato, janelaBasculante, janelaCorrer } from './moveis.js';
+import { JANELAS } from '../jogo/planta/catalogo.js';
 
 export const CM = 0.01;
 
@@ -47,6 +49,7 @@ const FACES = ['+x', '-x', '+y', '-y', '+z', '-z'];
  */
 function acabamento(bloco, face) {
   if (face === '+y') return 'corte';
+  if (bloco.acabamentos) return bloco.acabamentos[face] ?? 'reboco'; // casa: chapisco nas faces de fora
   if (bloco.id === 'fundo-corredor' && face === '-z') return 'bloco';
   if (bloco.id.startsWith('divisoria') && face === '+z') return 'chapisco';
   return 'reboco';
@@ -232,28 +235,156 @@ function adesivoQuadro() {
   });
 }
 
+// Giro (rad) que leva a frente local (+z) para o lado em que o quadro esta voltado.
+const GIRO_QUADRO = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
+
+/** Quadro sobreposto a face da parede, voltado para `voltadoPara` (montado na origem com a frente para +z). */
 function quadro(fase, mat) {
   const q = fase.geometria.quadro;
   const g = new THREE.Group();
   g.name = 'quadro';
-  // Montado em z = q.z, voltado para -z (dentro do corredor).
-  const sinal = q.voltadoPara === '-z' ? -1 : 1;
-  const y1 = q.yCentroCm - q.alturaCm / 2;
-  const y2 = q.yCentroCm + q.alturaCm / 2;
-  const zFace = q.z + sinal * q.profundidadeCm;
-  const caixa = caixaCm({ x1: q.x - q.larguraCm / 2, x2: q.x + q.larguraCm / 2, z1: Math.min(q.z, zFace), z2: Math.max(q.z, zFace), y1, y2 }, mat.quadroCaixa);
-  g.add(caixa);
-  const tampa = caixaCm({ x1: q.x - q.larguraCm / 2 - 1, x2: q.x + q.larguraCm / 2 + 1, z1: Math.min(zFace, zFace + sinal), z2: Math.max(zFace, zFace + sinal), y1: y1 - 1, y2: y2 + 1 }, mat.quadroTampa);
-  g.add(tampa);
+  if (!q) return g;
+  const L = q.larguraCm, y1 = q.yCentroCm - q.alturaCm / 2, y2 = q.yCentroCm + q.alturaCm / 2, P = q.profundidadeCm;
+  g.add(caixaCm({ x1: -L / 2, x2: L / 2, z1: 0, z2: P, y1, y2 }, mat.quadroCaixa));
+  g.add(caixaCm({ x1: -L / 2 - 1, x2: L / 2 + 1, z1: P, z2: P + 1, y1: y1 - 1, y2: y2 + 1 }, mat.quadroTampa));
   // Fecho e visor dos disjuntores (faixa escura).
-  const zFrente = zFace + sinal * 1.4;
-  g.add(caixaCm({ x1: q.x + q.larguraCm / 2 - 4.5, x2: q.x + q.larguraCm / 2 - 3.5, z1: Math.min(zFace, zFrente), z2: Math.max(zFace, zFrente), y1: q.yCentroCm - 4, y2: q.yCentroCm + 4 }, mat.escuro));
-  g.add(caixaCm({ x1: q.x - q.larguraCm / 2 + 4, x2: q.x + q.larguraCm / 2 - 8, z1: Math.min(zFace, zFace + sinal * 1.2), z2: Math.max(zFace, zFace + sinal * 1.2), y1: q.yCentroCm + 2, y2: q.yCentroCm + 8 }, mat.visor));
+  const zFrente = P + 1.4;
+  g.add(caixaCm({ x1: L / 2 - 4.5, x2: L / 2 - 3.5, z1: P, z2: zFrente, y1: q.yCentroCm - 4, y2: q.yCentroCm + 4 }, mat.escuro));
+  g.add(caixaCm({ x1: -L / 2 + 4, x2: L / 2 - 8, z1: P, z2: P + 1.2, y1: q.yCentroCm + 2, y2: q.yCentroCm + 8 }, mat.visor));
   const adesivo = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), new THREE.MeshStandardMaterial({ map: adesivoQuadro(), transparent: true, roughness: 0.6 }));
-  adesivo.position.set(q.x * CM, (q.yCentroCm - 10) * CM, zFrente * CM);
-  if (sinal < 0) adesivo.rotation.y = Math.PI;
+  adesivo.position.set(0, (q.yCentroCm - 10) * CM, zFrente * CM);
   g.add(adesivo);
+  g.position.set(q.x * CM, 0, q.z * CM);
+  g.rotation.y = GIRO_QUADRO[q.voltadoPara] ?? 0;
+  g.updateMatrixWorld(true);
   return g;
+}
+
+// ---------------- casa gerada pelo editor de planta ----------------
+
+/**
+ * Junta todas as malhas do grupo numa malha por material (geometria no espaco do grupo): a casa inteira
+ * vira poucas chamadas de desenho. Devolve um grupo novo.
+ */
+export function fundirPorMaterial(grupo, nome = grupo.name) {
+  grupo.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(grupo.matrixWorld).invert();
+  const porMat = new Map();
+  grupo.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!porMat.has(o.material)) porMat.set(o.material, { geos: [], sombra: o.castShadow, ordem: o.renderOrder });
+    porMat.get(o.material).geos.push(geo);
+  });
+  const saida = new THREE.Group();
+  saida.name = nome;
+  for (const [mat, { geos, sombra, ordem }] of porMat) {
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.name = `${nome}-${mat.name || mat.type}`;
+    m.castShadow = sombra;
+    m.receiveShadow = true;
+    m.renderOrder = ordem;
+    saida.add(m);
+    for (const g of geos) g.dispose();
+  }
+  return saida;
+}
+
+/** Caixas (cm) num material so, numa malha so. */
+function caixasFundidas(rets, y1, y2, material, nome) {
+  const geos = rets.map((r) => caixaCm({ ...r, y1, y2 }).geometry);
+  const m = new THREE.Mesh(mergeGeometries(geos), material);
+  m.name = nome;
+  m.receiveShadow = true;
+  return m;
+}
+
+const GIRO_NORMAL = (eixo, lado) => (eixo === 'x' ? (lado > 0 ? 0 : 180) : lado > 0 ? 90 : -90);
+
+/** Portas, janelas, loucas e moveis automaticos da casa, fundidos por material. */
+function moveisDaCasa(fase) {
+  const g = new THREE.Group();
+  g.name = 'moveis';
+  const objetos = [];
+  const obstaculos = [];
+  const geo = fase.geometria;
+  const por = (obj, onde, colide) => {
+    colocar(obj, onde);
+    g.add(obj);
+    objetos.push(obj);
+    if (colide) obstaculos.push(...obstaculosNoMundo(obj, `${obj.name}-${objetos.length}`));
+    return obj;
+  };
+  for (const a of geo.aberturas || []) {
+    const onde = a.eixo === 'x' ? { x: (a.inicio + a.fim) / 2, z: a.linha } : { x: a.linha, z: (a.inicio + a.fim) / 2 };
+    if (a.tipo === 'porta') {
+      por(porta({ vaoCm: a.fim - a.inicio, alturaCm: a.alturaCm, espessuraParedeCm: a.espessuraCm, aberturaGraus: 90, dobradica: a.dobradica }), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, a.lado) }, true);
+    } else {
+      // granito do peitoril para o lado de fora (+z local)
+      const fora = a.comodos?.[1] === 'exterior' ? -1 : 1;
+      const j = JANELAS[a.modelo] ?? { larguraCm: a.larguraCm, alturaCm: a.alturaCm, peitorilCm: a.peitorilCm };
+      const params = { larguraCm: j.larguraCm, alturaCm: j.alturaCm, peitorilCm: j.peitorilCm, espessuraParedeCm: a.espessuraCm };
+      por(a.modelo === 'basculante' ? janelaBasculante(params) : janelaCorrer(params), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, fora) }, false);
+    }
+  }
+  for (const m of geo.moveis || []) {
+    const criar = BIBLIOTECA[m.tipo];
+    if (typeof criar !== 'function') continue;
+    por(criar(m.params ?? {}), { x: m.x, z: m.z, girarGraus: m.girarGraus }, m.colide !== false);
+  }
+  for (const box of [].concat(fase.box || [])) por(ralo(), { x: box.x + box.larguraCm / 2, z: box.z + box.profundidadeCm / 2 }, false);
+  g.add(sombrasDeContato(objetos));
+  return { grupo: fundirPorMaterial(g, 'moveis'), obstaculos, objetos };
+}
+
+/** Terreno em volta da casa (chao de terra batida) e a cerca invisivel que segura o jogador. */
+const MARGEM_TERRENO_CM = 700;
+export function terrenoDaFase(fase) {
+  const lim = limitesDaFase(fase);
+  const t = { x1: lim.x1 - MARGEM_TERRENO_CM, z1: lim.z1 - MARGEM_TERRENO_CM, x2: lim.x2 + MARGEM_TERRENO_CM, z2: lim.z2 + MARGEM_TERRENO_CM };
+  const e = 20;
+  const cerca = [
+    { id: 'cerca-n', x1: t.x1 - e, z1: t.z1 - e, x2: t.x2 + e, z2: t.z1 },
+    { id: 'cerca-s', x1: t.x1 - e, z1: t.z2, x2: t.x2 + e, z2: t.z2 + e },
+    { id: 'cerca-o', x1: t.x1 - e, z1: t.z1, x2: t.x1, z2: t.z2 },
+    { id: 'cerca-l', x1: t.x2, z1: t.z1, x2: t.x2 + e, z2: t.z2 },
+  ];
+  return { ret: t, cerca };
+}
+
+function construirCasa(fase, mat) {
+  const obra = new THREE.Group();
+  obra.name = 'obra';
+  const geo = fase.geometria;
+  // Contrapiso sob comodos e paredes (a mesma pegada da laje): sem fresta entre parede e chao.
+  // Os retangulos de cada comodo seguem em geometria.pisos para a proxima rodada (piso acabado por comodo).
+  const contrapiso = caixasFundidas(geo.lajes, -8, 0, mat.contrapiso, 'contrapiso');
+  obra.add(contrapiso);
+  const terreno = terrenoDaFase(fase);
+  const chao = new THREE.Mesh(new THREE.PlaneGeometry((terreno.ret.x2 - terreno.ret.x1) * CM, (terreno.ret.z2 - terreno.ret.z1) * CM), mat.terreno);
+  chao.geometry.rotateX(-Math.PI / 2).translate(((terreno.ret.x1 + terreno.ret.x2) / 2) * CM, -0.04, ((terreno.ret.z1 + terreno.ret.z2) / 2) * CM);
+  uvMundo(chao.geometry);
+  chao.name = 'terreno';
+  chao.receiveShadow = true;
+  obra.add(chao);
+
+  const teto = new THREE.Group();
+  teto.name = 'teto';
+  const laje = caixasFundidas(geo.lajes, fase.peDireitoCm, fase.peDireitoCm + 12, mat.concreto, 'laje');
+  laje.castShadow = true;
+  teto.add(laje);
+  obra.add(teto);
+
+  obra.add(paredes(fase, mat));
+  obra.add(revestimentoBox(fase, mat));
+  const moveis = moveisDaCasa(fase);
+  obra.add(moveis.grupo);
+  obra.add(quadro(fase, mat));
+  return { obra, teto, obstaculos: [...moveis.obstaculos, ...terreno.cerca] };
 }
 
 /**
@@ -264,6 +395,7 @@ function quadro(fase, mat) {
 export function construirObra(fase) {
   const mat = criarMateriais();
   configurarAOCantos(fase);
+  if (fase.tipo === 'casa') return construirCasa(fase, mat);
   const lim = limitesDaFase(fase);
   const obra = new THREE.Group();
   obra.name = 'obra';
