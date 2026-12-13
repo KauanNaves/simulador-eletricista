@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { criarMateriais, configurarAOCantos } from './materiais.js';
+import { texturaCanvas } from './texturas.js';
 import { blocosDaFase, limitesDaFase, facesDoBox, soleirasDoBox } from './planta.js';
 import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, colocar, obstaculosNoMundo, sombrasDeContato } from './moveis.js';
 
@@ -198,17 +199,16 @@ function moveisDaFase(fase) {
   const corr = geo.areas.find((a) => a.comodo === 'corredor');
   if (corr) {
     const x2 = corr.x + corr.larguraCm, z2 = corr.z + corr.profundidadeCm;
-    por(sacosCimento({ quantidade: 2 }), { x: x2 - 23, z: z2 - 36, girarGraus: 90 }, true);
-    por(balde(), { x: corr.x + 22, z: corr.z + 24 }, true);
+    // Longe do caminho da porta e da frente do quadro (o jogador nasce no meio do corredor).
+    por(sacosCimento({ quantidade: 2 }), { x: x2 - 21, z: z2 - 36, girarGraus: 90 }, true);
+    por(balde(), { x: corr.x + 20, z: corr.z + 15 }, true);
   }
   g.add(sombrasDeContato(objetos));
   return { grupo: g, obstaculos, objetos };
 }
 
 function adesivoQuadro() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d');
+  return texturaCanvas(128, 128, (ctx) => {
   ctx.fillStyle = '#f2b705';
   ctx.beginPath();
   ctx.moveTo(64, 8);
@@ -229,9 +229,7 @@ function adesivoQuadro() {
   ctx.lineTo(66, 64);
   ctx.closePath();
   ctx.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  });
 }
 
 function quadro(fase, mat) {

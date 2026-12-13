@@ -596,8 +596,8 @@ export function balde({ diametroCm = 32, alturaCm = 26, cheio = 0.55 } = {}) {
 export function sacosCimento({ quantidade = 2 } = {}) {
   return objeto('sacosCimento', { quantidade }, (m, M) => {
     for (let i = 0; i < quantidade; i++) {
-      const giro = (i % 2 ? 1 : -1) * 0.05 * (1 + (i % 3));
-      const dx = (i % 2 ? 2 : -1.5);
+      const giro = (i % 2 ? 0.035 : -0.02) * (1 + (i % 3) * 0.3);
+      const dx = i % 2 ? 1 : -0.8;
       const y = i * 12.2;
       m.add(M.papelSaco, T(arredG(68, 13, 44, 5, 2), dx, y + 6.5, 0, { ry: giro, s: [1, 0.95, 1] }));
       m.add(M.papelSacoRotulo, T(new THREE.PlaneGeometry(52, 30), dx, y + 12.9, 0, { rx: -PI / 2, ry: giro }));
