@@ -64,3 +64,43 @@ export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = fa
 
 /** Ajuste de altura (cm) de cada botao alt±n. */
 export const DELTA_ALTURA = { 'alt-5': -5, 'alt-1': -1, 'alt+1': 1, 'alt+5': 5 };
+
+/**
+ * Dono de cada dedo (pointerId) por papel: 'joystick', 'olhar' ou 'acao'. Cada papel tem no maximo um
+ * dedo e cada dedo no maximo um papel. Dedo novo num papel ocupado substitui o antigo: um dedo
+ * "perdido" (sem pointerup) nunca deixa o joystick preso nem o olhar bloqueado.
+ */
+export function criarDedos() {
+  const papeis = new Map(); // papel -> pointerId
+  const papelDe = (id) => {
+    for (const [p, i] of papeis) if (i === id) return p;
+    return null;
+  };
+  return {
+    /** Da o papel ao dedo; devolve o dedo que tinha o papel antes (ou null). */
+    tomar(papel, id) {
+      const outro = papelDe(id);
+      if (outro) papeis.delete(outro);
+      const antigo = papeis.has(papel) ? papeis.get(papel) : null;
+      papeis.set(papel, id);
+      return antigo === id ? null : antigo;
+    },
+    /** O dedo saiu (pointerup/cancel/perdeu a captura): devolve o papel que ele tinha (ou null). */
+    soltar(id) {
+      const p = papelDe(id);
+      if (p) papeis.delete(p);
+      return p;
+    },
+    papelDe,
+    dedo: (papel) => (papeis.has(papel) ? papeis.get(papel) : null),
+    /** Esquece todos os dedos (blur, aba escondida, rotacao, primeiro dedo de um toque novo). */
+    zerar() {
+      const ps = [...papeis.keys()];
+      papeis.clear();
+      return ps;
+    },
+    get quantos() {
+      return papeis.size;
+    },
+  };
+}
