@@ -195,7 +195,7 @@ export function criarTeste3d(fase) {
   };
 
   // Luzes fixas (contagem constante: ligar/desligar nao recompila shader).
-  const luzTeto = new THREE.PointLight(0xffe2b0, 0, 0, 1.2);
+  const luzTeto = new THREE.PointLight(0xffe2b0, 0, 0, 2);
   const clarao = new THREE.PointLight(0xbfe0ff, 0, 3, 1.6);
   grupo.add(luzTeto, clarao);
 
@@ -489,7 +489,7 @@ export function criarTeste3d(fase) {
         lampada(g, acesas.has(p.id));
         if (acesas.has(p.id)) {
           luzTeto.position.copy(frente(p, 16));
-          luzTeto.intensity = 5;
+          luzTeto.intensity = 4;
           sprite(halo, frente(p, 7.5), 0.42);
         }
       } else if (testar && p.tipo === 'chuveiro') chuveiro(g, p, efeitos?.chuveiros?.[p.id]);

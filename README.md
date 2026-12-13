@@ -82,9 +82,27 @@ etapas 5–7: `sim.exemplo('dimensionar'|'fios'|'erros'|'dimensionar-erros')`, `
 | `src/cena/eletrica.js` | Desenha pontos, caixas e eletrodutos a partir do estado; mira (raycast), fita 3D e prévia do traçado; símbolos na planta; eletroduto aquecendo. |
 | `src/cena/teste3d.js` | Disjuntores e DR (próprio ou geral) no quadro, pontas de fio, espelhos de tomada/interruptor, lâmpada, chuveiro (água, brasa, faísca) e efeitos do teste (estalo, faísca, marcadores). |
 | `src/cena/` | three.js: `planta.js` e `colisao.js` (puros, em cm), `construir.js` (obra), `texturas.js` (canvas), `materiais.js`, `controles.js` (PointerLockControls + WASD), `vistaPlanta.js` (câmera ortográfica, cotas), `index.js` (renderer e laço). |
+| `src/cena/moveis.js` | Biblioteca paramétrica de móveis, louças, porta/janelas e objetos de obra (cm → m, origem no chão, geometria fundida por material e em cache). Ver "Visual e biblioteca de móveis". |
+| `src/cena/qualidade.js` | Perfis `alta` (sombra da lâmpada principal) e `baixa` (sem sombras, celular). |
+| `catalogo.html`, `src/catalogo.js` | Catálogo de móveis só para dev (`npm run dev` → `/catalogo.html`); não entra no build. |
 | `src/ui/` | HUD em HTML/CSS, tela inicial (Continuar obra), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
 | `src/main.js` | Liga estado, cena e HUD. |
 | `VALIDACAO.md` | Valores que ainda precisam ser validados pelo Kauan. |
+
+## Visual e biblioteca de móveis
+
+- **Texturas** (`texturas.js`): geradas em canvas na abertura (cache por tipo), com cor + normal + ORM (R = oclusão, G = rugosidade), sem emenda e em escala física (`tamM`; a geometria usa UV em metros). Tipos: `reboco`, `chapisco`, `bloco` (cerâmico 29×19 + junta), `concreto` (laje com chapas de forma 1,22×2,44 m), `contrapiso` (sarrafeado), `azulejo` (30×60 com rejunte), `porcelanato` (60×60), `madeira`, `granito`, `tecido`.
+- **Materiais** (`materiais.js`): `criarMateriais()` (um objeto só, compartilhado), `configurarAOCantos(fase)` (AO falso de canto no shader pela posição no mundo e os retângulos dos cômodos) e `definirAmbiente(renderer)` (reflexo genérico em louça, metais e vidro).
+- **Luz** (`index.js`): ACES + sRGB, `HemisphereLight` suave e duas lâmpadas de obra penduradas (bulbo, bocal e fio da gambiarra visíveis, fora da mira). Sombra só da lâmpada do banheiro, só em `alta`, recalculada só quando a obra muda (`shadowMap.autoUpdate = false`). Qualidade: `?qualidade=alta|baixa`; sem isso, tela de toque usa `baixa`. `criarCena({ ..., qualidade })` aceita o nome.
+- **Banheiro**: paredes fundidas por acabamento (reboco; bloco aparente no fundo do corredor; chapisco na divisória do lado do corredor), azulejo e porcelanato no box, laje de concreto, porta de madeira aberta 90° (a folha colide), sacos de cimento e balde no corredor (colidem). `construirObra` devolve também `obstaculos` (cm) extras.
+- **Biblioteca** (`moveis.js`), parâmetros em cm, frente para +z, origem no chão no meio da face de trás (exceções no cabeçalho do arquivo):
+  `vasoSanitario({larguraCm=37, profundidadeCm=65, alturaCm=78})`, `lavatorio({larguraCm=60, profundidadeCm=50, alturaCm=85, espessuraCm=3})`, `chuveiro({alturaCm=220, bracoCm=30})`, `boxVidro({larguraCm=90, profundidadeCm=90, alturaCm=190, soleiraCm=3})` (origem no canto), `ralo({ladoCm=15})`,
+  `porta({larguraCm=80, alturaCm=210, espessuraParedeCm=15, aberturaGraus=90, dobradica='esquerda'|'direita', vaoCm})`, `janelaBasculante({larguraCm=60, alturaCm=60, peitorilCm=150, espessuraParedeCm=15, aberturaGraus=25})`, `janelaCorrer({larguraCm=120, alturaCm=100, peitorilCm=110, espessuraParedeCm=15, aberta=0.4})` (porta e janelas: origem no meio do vão, centro da parede, parede ao longo de x),
+  `piaCozinha({larguraCm=120, profundidadeCm=55, alturaCm=90})`, `fogao({larguraCm=52, profundidadeCm=60, alturaCm=85})`, `geladeira({larguraCm=70, profundidadeCm=70, alturaCm=180})`, `armarioAereo({larguraCm=120, alturaCm=60, profundidadeCm=33, alturaInstalacaoCm=150})`,
+  `camaCasal({larguraCm=138, comprimentoCm=188, alturaCm=58})`, `guardaRoupa({larguraCm=160, profundidadeCm=55, alturaCm=220, portas=3})`, `sofa({larguraCm=200, profundidadeCm=90, alturaCm=85, lugares=3})`, `rackTv({larguraCm=160, profundidadeCm=40, alturaCm=50, polegadas=50})`,
+  `tanque({larguraCm=60, profundidadeCm=55, alturaCm=85})`, `maquinaLavar({larguraCm=56, profundidadeCm=60, alturaCm=98})`, `escadaAbrir({alturaCm=150, degraus=4})`, `balde({diametroCm=32, alturaCm=26, cheio=0.55})`, `sacosCimento({quantidade=2})`, `lampadaPendente({fioCm=45})` (origem no gancho do teto).
+  Utilitários: `colocar(obj, {x, z, y, girarGraus})` (cm; 0° = frente para +z, 90° = frente para +x), `obstaculosNoMundo(obj, id)` (retângulos de colisão em cm), `sombrasDeContato(objetos)` (uma malha com as manchas de contato no piso), `CATALOGO` (lista nome/cômodo/criar).
+  Cada objeto traz `userData = { tipo, params, pegada, alturaCm, baseCm, obstaculos }`.
 
 ## Modelo de dados
 

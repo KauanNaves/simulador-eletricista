@@ -7,30 +7,90 @@ import { criarVistaPlanta } from './vistaPlanta.js';
 import { obstaculosDaFase, posicaoInicial } from './planta.js';
 import { criarEletrica } from './eletrica.js';
 import { criarTeste3d } from './teste3d.js';
+import { escolherQualidade } from './qualidade.js';
+import { criarMateriais, definirAmbiente } from './materiais.js';
+import { lampadaPendente, colocar } from './moveis.js';
 
-export function criarCena({ container, camadaRotulos, fase }) {
+// Lampadas de obra (cm): gancho no teto e comprimento do fio. A primeira e a principal (com sombra).
+const LAMPADAS_OBRA = [
+  { x: 130, z: 170, fio: 42, intensidade: 5 },
+  { x: 95, z: 318, fio: 36, intensidade: 2.6, alcance: 3.2 },
+];
+
+/** Lampadas penduradas, gambiarra de fio pelo teto e as luzes. */
+function iluminacaoObra(fase, qualidade) {
+  const g = new THREE.Group();
+  g.name = 'iluminacao-obra';
+  const pe = fase.peDireitoCm;
+  const luzes = [];
+  LAMPADAS_OBRA.forEach((l, i) => {
+    const lamp = colocar(lampadaPendente({ fioCm: l.fio }), { x: l.x, z: l.z, y: pe });
+    lamp.traverse((o) => {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    });
+    g.add(lamp);
+    const luz = new THREE.PointLight(0xfff0dc, l.intensidade, l.alcance ?? 0, 2);
+    luz.position.set(l.x * CM, (pe - l.fio - 13) * CM, l.z * CM);
+    if (i === 0 && qualidade.sombras) {
+      luz.castShadow = true;
+      luz.shadow.mapSize.set(qualidade.tamSombra, qualidade.tamSombra);
+      luz.shadow.camera.near = 0.05;
+      luz.shadow.camera.far = 8;
+      luz.shadow.bias = -0.002;
+      luz.shadow.normalBias = 0.03;
+      luz.shadow.radius = 3;
+    }
+    g.add(luz);
+    luzes.push(luz);
+  });
+  // Fio da gambiarra: do gancho do banheiro, por baixo da verga da porta, ate o gancho do corredor e a parede.
+  const porta = [].concat(fase.porta || [])[0];
+  const [a, b] = LAMPADAS_OBRA;
+  const y = (pe - 1.5) * CM;
+  const pts = [[a.x, y, a.z], [a.x + 3, y - 0.03, a.z + 40]];
+  if (porta) {
+    const xp = porta.xFim - 8;
+    const vY = (porta.alturaCm - 4) * CM;
+    pts.push([xp, y - 0.05, 236], [xp, vY, 252], [xp, vY, 264], [xp, y - 0.05, 280]);
+  }
+  pts.push([b.x + 10, y - 0.02, b.z - 8], [b.x, y, b.z], [b.x - 40, y, b.z + 4], [3, y, b.z + 6], [1.5, y - 0.6, b.z + 6]);
+  const curva = new THREE.CatmullRomCurve3(pts.map(([px, py, pz]) => new THREE.Vector3(px * CM, py, pz * CM)));
+  const fio = new THREE.Mesh(new THREE.TubeGeometry(curva, 70, 0.003, 5), criarMateriais().fio);
+  g.add(fio);
+  return { grupo: g, luzes };
+}
+
+export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida }) {
+  const qualidade = escolherQualidade(qualidadePedida);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1)); // leve para video integrado
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = qualidade.exposicao;
+  // Sombras so na qualidade alta, so da lampada principal, e so recalculadas quando a obra muda
+  // (a obra e estatica; pontos, caixas e eletrodutos nao projetam sombra).
+  renderer.shadowMap.enabled = qualidade.sombras;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   container.appendChild(renderer.domElement);
+  definirAmbiente(renderer);
 
   const cena = new THREE.Scene();
   cena.background = new THREE.Color(0x1b1d21);
 
-  // Luz: ambiente de ceu/chao + uma pontual (lampada de obra) no meio do banheiro. Sem sombras.
-  cena.add(new THREE.HemisphereLight(0xf2f2ee, 0x86837c, 1.5));
-  const lampada = new THREE.PointLight(0xfff4e6, 2.2, 0, 1.1);
-  lampada.position.set(1.0, 2.35, 1.25);
-  cena.add(lampada);
-
-  const { obra, teto } = construirObra(fase);
+  // Luz: ambiente suave de ceu/chao + lampadas de obra penduradas (fio e bulbo visiveis).
+  cena.add(new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
+  const { obra, teto, obstaculos } = construirObra(fase);
   cena.add(obra);
+  // Fora de `obra`: a mira (raycast) nao enxerga a lampada nem o fio.
+  const ilum = iluminacaoObra(fase, qualidade);
+  cena.add(ilum.grupo);
 
   // FOV vertical sai da proporcao (horizontal ~80°, vertical entre 50° e 70°): ver camera.js.
   const camFP = new THREE.PerspectiveCamera(fovVertical(16 / 9), 16 / 9, 0.05, 50);
-  const controles = criarControles(camFP, renderer.domElement, obstaculosDaFase(fase));
+  const controles = criarControles(camFP, renderer.domElement, [...obstaculosDaFase(fase), ...obstaculos]);
   const ini = posicaoInicial(fase);
   controles.posicionar(ini.x, ini.z, ini.yawGraus);
 
@@ -68,6 +128,7 @@ export function criarCena({ container, camadaRotulos, fase }) {
     vista = nova;
     const emPlanta = vista === 'planta';
     teto.visible = !emPlanta;
+    ilum.grupo.children.forEach((o) => !o.isLight && (o.visible = !emPlanta));
     cena.background.set(emPlanta ? 0xe9e7e1 : 0x1b1d21); // planta 'no papel'
     planta.extras.visible = emPlanta;
     eletrica.grupo.visible = !emPlanta;
@@ -128,6 +189,7 @@ export function criarCena({ container, camadaRotulos, fase }) {
       fovVerticalGraus: camFP.fov,
       fovHorizontalGraus: fovHorizontal(camFP.fov, camFP.aspect),
       yawGraus: THREE.MathUtils.radToDeg(controles.yaw()),
+      qualidade: qualidade.nome,
       chamadas: renderer.info.render.calls,
       triangulos: renderer.info.render.triangles,
     }),
