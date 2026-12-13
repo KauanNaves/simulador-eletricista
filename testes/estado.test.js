@@ -83,7 +83,9 @@ describe('estado do jogo', () => {
 
   it('src/jogo nao importa three.js nem usa DOM', () => {
     const pasta = new URL('../src/jogo/', import.meta.url);
-    for (const arquivo of readdirSync(pasta)) {
+    const arquivos = readdirSync(pasta, { recursive: true }).filter((a) => a.endsWith('.js'));
+    expect(arquivos).toEqual(expect.arrayContaining(['planta/geometria.js', 'planta/analise.js']));
+    for (const arquivo of arquivos) {
       const codigo = readFileSync(new URL(arquivo, pasta), 'utf8');
       expect(codigo).not.toMatch(/(from\s+|import\s*\(\s*)['"]three/);
       expect(codigo).not.toMatch(/\b(document|window|globalThis|self|navigator|localStorage|sessionStorage|requestAnimationFrame|HTMLElement)\b/);
