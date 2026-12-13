@@ -201,7 +201,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto }) {
     for (const [id, b] of Object.entries(botoes)) b.hidden = !visiveis.has(id);
     contextoBotoes.hidden = !visiveis.size;
     contextoBotoes.classList.toggle('com-altura', visiveis.has('alt+1'));
-    girar.hidden = !ctx.iniciado || !emPe.matches || girarDispensado;
+    girar.hidden = !jogando || !emPe.matches || girarDispensado; // nunca sobre o pedido ou os paineis
   }
 
   return { render, elemento: camada };

@@ -83,7 +83,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     h('span', { class: 'sim', style: 'background:#f2b705' }), 'você', h('br'),
     h('span', { class: 'sim fino', style: 'background:#e0701a' }), 'eletroduto na laje', h('br'),
     h('span', { class: 'sim fino', style: 'background:#c99600' }), 'eletroduto na parede', h('br'),
-    '▲ tomada · ● luz/interruptor · ■ chuveiro', h('br'),
+    ' ▲ tomada · ● luz/interruptor · ■ chuveiro', h('br'),
     h('span', { class: 'so-pc' }, h('kbd', {}, 'M'), ' volta para a obra'),
     h('span', { class: 'so-toque' }, 'Toque em Obra para voltar'),
   );
