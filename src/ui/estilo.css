@@ -642,7 +642,7 @@ html.toque .inicial-modo .sub { font-size: 0.85rem !important; margin-bottom: 0.
   .ed-salvo { display: none; }
   .ed-opcoes { padding: 3px 6px; }
   .ed-painel { top: 52px; }
-  .ed-dica { font-size: 0.7rem; }
+  .ed-dica { font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 760px) {
   .ed-topo-acoes { gap: 3px; }
@@ -664,7 +664,8 @@ html.toque .inicial-modo .sub { font-size: 0.85rem !important; margin-bottom: 0.
 .casa-dica kbd { margin: 0 1px; }
 #hud-casa.travado .casa-dica, #hud-casa.em-planta .casa-mira, #hud-casa.em-planta .casa-dica { display: none; }
 #hud-casa.em-planta .casa-info { background: rgba(255, 255, 255, 0.85); color: #1b1d21; }
-html.toque .casa-botoes { top: var(--g-topo); right: auto; left: 50%; transform: translateX(-50%); }
+html.toque .casa-botoes { top: auto; bottom: var(--g-baixo); right: var(--g-dir); }
+html.toque #rotulos .rotulo-planta.cota { font-size: 9.5px; padding: 0 2px; }
 html.toque .casa-info { top: var(--g-topo); left: var(--g-esq); padding: 5px 10px; }
 html.toque .casa-onde { font-size: 0.88rem; }
 html.toque .casa-aviso { bottom: var(--g-baixo); font-size: 0.72rem; }

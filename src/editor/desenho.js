@@ -142,6 +142,8 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
     ctx.fillStyle = COR.box;
     ctx.fill();
     hachura(ctx, v, [b], 'rgba(29, 78, 216, 0.35)', 7);
+    ctx.beginPath();
+    ret(ctx, v, b);
     ctx.strokeStyle = 'rgba(29, 78, 216, 0.8)';
     ctx.lineWidth = 1.5;
     ctx.stroke();

@@ -6,6 +6,81 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 - **Fase A** (`fase-a`): ambiente 3D do banheiro em primeira pessoa, planta baixa, pedido do cliente e estado do jogo.
 - **Fase P** (`fase-p`): etapas 2, 3 e 4 jogáveis (marcar pontos, chumbar caixinhas, passar eletrodutos).
 - **Fase D** (`fase-d`): etapas 5, 6 e 7 (prancheta, bancada de carretéis e puxar fios, ligar e testar), pontuação, custo e autosave. A fase do banheiro é jogável do início ao fim.
+- **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa). A elétrica da casa fica para a próxima rodada.
+
+## Modos (tela inicial)
+
+- **Treino: banheiro** — a fase de sempre (Iniciar obra / Continuar obra).
+- **Construir casa** — lista de projetos salvos (Abrir, Duplicar, Apagar), **Nova planta** (em branco), **Modelo: casa 2 quartos** (planta pronta, ~54 m² úteis: sala, cozinha, 2 quartos, banheiro, circulação e área de serviço nos fundos, casa em L) e **Importar .json**. Ao entrar no modo casa o 3D do banheiro é liberado; voltar ao início recarrega a página (o banheiro volta como estava salvo).
+
+## Editor de planta
+
+Tela própria (canvas 2D) com grade, unidades em cm e encaixe a cada 5 cm (no vértice ou no eixo de uma parede, se perto).
+Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas colunas; teclas 1–8 no PC):
+
+| Ferramenta | O que faz |
+|---|---|
+| Mover | toca/clica: seleciona parede, porta, janela, quadro ou cômodo (as opções aparecem na barra de baixo); arrasta um vértice para mover (paredes ligadas seguem ortogonais e os T vão junto; vértice em T só desliza ao longo da parede); arrasta porta/janela/quadro ao longo da parede; arrastar o vazio move a vista |
+| Parede | toque ponto a ponto (cada toque fecha um trecho reto horizontal/vertical; tocar de novo no último ponto, voltar ao primeiro, Enter/Esc ou **Terminar** para) ou arraste de um ponto a outro. Espessura **Externa 15**, **Interna 12** ou **Linha virtual** (divide cômodos sem parede: sala/cozinha integradas, varanda) |
+| Porta | 60, 70, 80, 90 cm (altura 210); depois de selecionada: dobradiça esquerda/direita e abre para dentro/fora |
+| Janela | basculante 60×60 peitoril 150; correr 120×100 peitoril 110; correr 150×120 peitoril 100 |
+| Quadro | quadro de distribuição 30×40 sobreposto à face da parede, centro a 150 cm (Virar para o outro lado) |
+| Cômodo | toque dentro da região fechada e escolha o tipo: sala, quarto, cozinha, banheiro, área de serviço, circulação, varanda |
+| Box | toque perto do canto do banheiro: o box (80×80 a 100×120, Girar) encaixa no canto convexo mais perto |
+| Apagar | porta/janela/quadro, parede (leva as aberturas dela), box ou o tipo do cômodo |
+
+- Cotas automáticas (medida interna da maior parede em x e em z de cada cômodo) e área de cada cômodo em m²; móveis automáticos aparecem como pegadas.
+- Aberturas não saem da parede nem passam por um encontro de paredes e não se sobrepõem (ao pôr ou arrastar, vão para o lugar válido mais perto; se não cabe, aviso).
+- **Pendências** (botão ⚠ no topo; **Construir** com pendência abre a lista e destaca tudo em vermelho; tocar numa pendência centraliza nela): contorno externo fechado (ponta solta do lado de fora), cômodo sem tipo ou com dois tipos, etiqueta fora de cômodo, abertura inválida, porta para fora, cômodo sem acesso (sem porta), cômodo aberto para fora por linha virtual (só varanda pode), quadro (um só, virado para dentro), banheiro com box que caiba num canto, pé-direito de 250 a 300 cm.
+- Varanda: região fechada por paredes + **linha virtual** (a linha passa; a varanda conta como "lado de fora" para a porta de entrada).
+- ⚙: pé-direito (250–300, padrão 270) e **Mobiliar automaticamente**. Desfazer/refazer (↶ ↷, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z), Delete apaga a seleção, Esc cancela.
+- Zoom e vista: roda do mouse (no ponto), arrasto com botão do meio ou com espaço apertado, arrasto no vazio (Mover); no celular pinça e dois dedos. ⤢ enquadra a planta.
+- Salvamento automático em `localStorage` (`simulador-eletricista:projetos`, tudo em try/catch; sem armazenamento a tela avisa para exportar). ⇩ exporta `.json` (download), ⇧ importa (`input file`; o projeto entra como novo).
+- **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista) e o aviso "Elétrica da casa: na próxima atualização". No celular: joystick e arrastar para olhar, como no treino.
+
+### Geometria (pura, `src/jogo/planta/`)
+
+| Arquivo | O que tem |
+|---|---|
+| `geometria.js` | `segmentar` (corta as paredes em todo encontro T/L/cruz, tira trecho colinear repetido), `nosDosSegmentos` e `solidosDaPlanta` (emendas: em cada nó com paredes nas duas direções nasce um quadrado de canto e as paredes param na borda dele — nada se sobrepõe e não há buraco), `regioesDaPlanta` (cômodos = regiões fechadas pelos eixos, por inundação numa grade comprimida; portas não abrem a região), `uniaoMenos`/`contido`/`perimetro`/`contorno`/`cantosConvexos` (retângulos) |
+| `analise.js` | `analisarProjeto(projeto)`: sólidos, regiões com interior até a face das paredes (poucos retângulos; cômodo em L = 2+), área (m²) e perímetro, tipos e nomes (Quarto 1, Quarto 2…), aberturas validadas (lados, externa, para dentro), lado de fora, acesso, box encaixado, cotas, pendências, entrada e móveis |
+| `mobilia.js` | móveis por tipo (cozinha: pia, fogão, geladeira; quarto: cama casal/solteiro e guarda-roupa; sala: rack com TV e sofá de frente; serviço: tanque e máquina; banheiro: vaso, lavatório e chuveiro no box), encostados na parede, sem bloquear porta (e o giro da folha), janela (móvel mais alto que o peitoril), quadro e box |
+| `projeto.js` | modelo e comandos puros (`adicionarParede`, `moverVertice`, `adicionarAbertura`, `posicaoNaParede`, `definirComodo`, `definirBox`…), encaixe, seleção por proximidade e histórico |
+| `fase.js` | `projetoParaFase(projeto)` → `{ fase, analise, pendencias }` |
+| `catalogo.js`, `simbolos.js`, `modelos.js`, `armazenamento.js` | tipos de cômodo, portas, janelas, quadro e box; folha e arco da porta (mesmo sentido do 3D); modelo casa 2 quartos e o banheiro de treino desenhado no editor; projetos salvos e `.json` |
+
+O banheiro de treino continua vindo de `fases/banheiro.json` (as etapas e os testes dependem dele), mas passa pelo mesmo construtor 3D da casa; `modeloBanheiroTreino()` desenha o mesmo banheiro no editor e um teste confere que a fase gerada tem as mesmas áreas, box, quadro, porta e volume de parede do JSON.
+
+### Fase gerada (formato estendido de `fases/banheiro.json`)
+
+```js
+Fase(casa) = {
+  id: 'casa-<projetoId>', nome, tipo: 'casa', versaoFormato: 2, tensaoV: 220, sistema: 'monofasico', peDireitoCm,
+  comodos: [{ id: 'sala' | 'quarto-1' | …, nome, tipo, areaMolhada, larguraCm, profundidadeCm,   // bbox interno
+              areaM2, perimetroCm, retangulos: [{ x, z, larguraCm, profundidadeCm }] }],        // interior real
+  box: [{ comodo, x, z, larguraCm, profundidadeCm, alturaRevestimentoCm: 210 }],
+  pedido: [],                                    // a próxima rodada preenche (por cômodo)
+  porta: [{ id, comodo, paredeId, xInicio, xFim | zInicio, zFim, alturaCm, dobradica, lado }],   // compatível com o banheiro
+  entrada: { x, z, yawGraus, portaId },          // nasce fora, de frente para a porta
+  geometria: {
+    espessuraParedeCm: 15,
+    areas: [{ comodo, x, z, larguraCm, profundidadeCm, bordas: { x1, x2, z1, z2: 'parede' | 'emenda' | 'aberto' } }],
+    paredes: [{ id, x1, z1, x2, z2, paredeId, eixo, espessuraCm, acabamentos: { '+x', '-x', '+z', '-z': 'reboco' | 'fachada' } }
+             | { id: 'no:x,z', canto: true, x1, z1, x2, z2, acabamentos }],    // sólidos sem sobreposição
+    aberturas: [{ id, tipo: 'porta' | 'janela', modelo, paredeId, eixo, linha, espessuraCm, inicio, fim,
+                  larguraCm, alturaCm, peitorilCm, y1, y2, dobradica?, lado?, externa?, comodos: [lado+, lado-] }],
+    quadro: { id, comodo, paredeId, x, z, yCentroCm: 150, larguraCm: 30, alturaCm: 40, profundidadeCm: 9, voltadoPara: '+x' | '-x' | '+z' | '-z' },
+    soleiraBox, pisos: [{ comodo, x1, z1, x2, z2 } | { soleira: true, … }], lajes: [ret], lampadas: [{ comodo, x, z, areaM2 }],
+    moveis: [{ id, tipo, comodo, x, z, girarGraus, params, pegada, alturaCm, colide }], cotas: [{ de, ate, texto, comodo }],
+  },
+}
+```
+- `paredes` são retângulos sólidos (como no banheiro); `blocosDaFase` corta cada um pelos vãos de `geometria.aberturas` (vários por parede): trechos cheios `-a`, `-b`…, `-peitoril` (sob a janela, barra o jogador) e `-verga` (acima do vão). O banheiro continua usando `fase.porta`.
+- `areas` tem um retângulo por pedaço do interior; num cômodo em L há mais de um com o mesmo `comodo` (`bordas: 'emenda'` no lado comum). O AO falso de canto só escurece os lados `parede`. **Próxima rodada:** `src/jogo/obra.js` (superfícies por área) ainda trata cada retângulo como um cômodo inteiro — precisa olhar `bordas` para não ver parede na emenda de um cômodo em L.
+
+### 3D da casa (`construirObra` com `fase.tipo === 'casa'`)
+
+Paredes fundidas por acabamento (reboco dentro, `fachada` = bloco cerâmico aparente com "luz do dia" falsa por emissivo da própria textura, para o lado de fora ficar claro sem sol entrando pela parede), vãos sem CSG (pedaços ao lado/abaixo/acima), contrapiso e laje únicos pela pegada da casa (cômodos + paredes: casa em L sem beiral sobrando), terreno de terra em volta com cerca invisível, azulejo/porcelanato/soleira no box, portas de madeira abertas 90° para o lado escolhido (a folha colide), janelas com o granito do peitoril para fora, móveis e louças da biblioteca e sombras de contato — tudo fundido numa malha por material (`fundirPorMaterial`). Uma lâmpada de obra por cômodo (malhas fundidas), mas só 4 luzes de verdade no PC (2 no celular), as do cômodo atual e as mais perto, trocadas a cada 0,2 s sem mudar o número de luzes (sem recompilar shader); a sombra (qualidade alta) acompanha a luz do cômodo atual. Planta baixa: câmera ortográfica sem laje e sem terreno.
 
 ## Como rodar
 
@@ -50,7 +125,9 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 6 · Passar fios | 1–9 circuito | bancada (Q): para cada circuito, condutores com função, cor e seção (nada vem pronto). No 3D: mire o quadro e segure E ~1,5 s para puxar os fios do circuito escolhido; pontas coloridas saem das caixas e entram no disjuntor |
 | 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
-Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug:
+Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug.
+Casa: `sim.abrirCasa()` (ou o botão) liga `sim.casa`: `estado()` (`lista` | `editor` | `casa`), `editor.projeto()`, `editor.analise()`, `editor.estado()` (ferramenta, seleção, pendências), `editor.telaDe(xCm, zCm)` (ponto da planta → pixel, para clicar/tocar de verdade), `editor.ferramenta(nome)`, `editor.enquadrar()`, `editor.vista()`, `construir()`, `fase()`, `info()` (posição, cômodo, lâmpadas acesas, chamadas, triângulos), `posicionar(x, z, yaw, pitch)`, `vista('planta' | 'primeira-pessoa')`, `editarPlanta()`.
+Banheiro:
 `sim.posicionar(xCm, zCm, yawGraus, pitchGraus)`, `sim.cena.projetar(xCm, yCm, zCm)` (ponto → pixel), `sim.toqueEstado()` (dedos presos), `sim.balanco(v)`, `sim.vista('planta' | 'primeira-pessoa')`, `sim.fecharPedido()`, `sim.info()` (posição, chamadas de desenho, triângulos), `sim.jogo` (estado).
 Etapas 2–4 por código: `sim.etapa(id)`, `sim.marcarPonto(tipo, x, y, z)`, `sim.ajustarAltura(pontoId, ±cm)`, `sim.chumbarCaixa(pontoId, '4x2'|'4x4'|'octogonal')`,
 `sim.tracarEletroduto(de, [{x,y,z}...], ate, diametroMm)` (nós: `'QD'` ou `'cx-<pontoId>'`), `sim.tracadoEmAndamento(de, passagens)`, `sim.exemplo('marcar-pontos'|'caixinhas'|'eletrodutos')`
@@ -85,7 +162,10 @@ etapas 5–7: `sim.exemplo('dimensionar'|'fios'|'erros'|'dimensionar-erros')`, `
 | `src/cena/moveis.js` | Biblioteca paramétrica de móveis, louças, porta/janelas e objetos de obra (cm → m, origem no chão, geometria fundida por material e em cache). Ver "Visual e biblioteca de móveis". |
 | `src/cena/qualidade.js` | Perfis `alta` (sombra da lâmpada principal) e `baixa` (sem sombras, celular). |
 | `catalogo.html`, `src/catalogo.js` | Catálogo de móveis só para dev (`npm run dev` → `/catalogo.html`); não entra no build. |
-| `src/ui/` | HUD em HTML/CSS, tela inicial (Continuar obra), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
+| `src/ui/` | HUD em HTML/CSS, tela inicial (Treino: banheiro / Construir casa), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
+| `src/jogo/planta/` | Planta baixa pura (geometria, análise, mobília, projeto, fase, modelos, armazenamento). Ver "Editor de planta". |
+| `src/editor/` | Editor de planta: `editor.js` (DOM, ponteiro, teclado), `desenho.js` (canvas 2D), `vista.js` (zoom/pan, puro), `listaProjetos.js`. |
+| `src/casa/modoCasa.js` | Lista → editor → casa 3D (HUD da casa, toque) e de volta. |
 | `src/main.js` | Liga estado, cena e HUD. |
 | `VALIDACAO.md` | Valores que ainda precisam ser validados pelo Kauan. |
 

@@ -143,7 +143,7 @@ export function criarMateriais() {
     // Casa: faces de fora e terreno com "luz do dia" falsa (emissivo pela propria textura): um sol de
     // verdade iluminaria tambem o lado de dentro das paredes (sem sombra no celular).
     terreno: diurno(pbr('contrapiso', { color: 0x9c8a72 }, true), 0.55),
-    fachada: diurno(pbr('chapisco', {}, true), 0.5),
+    fachada: diurno(pbr('bloco', {}, true), 0.45),
     azulejo: pbr('azulejo', { envMapIntensity: 0.5 }, true),
     porcelanato: pbr('porcelanato', { envMapIntensity: 0.35 }, true),
     // Topo da parede cortada: so aparece na planta baixa.

@@ -197,7 +197,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     const bb = pts.length
       ? { x1: Math.min(...pts.map((q) => q[0])), z1: Math.min(...pts.map((q) => q[1])), x2: Math.max(...pts.map((q) => q[0])), z2: Math.max(...pts.map((q) => q[1])) }
       : { x1: 0, z1: 0, x2: 800, z2: 600 };
-    vista = enquadrar(bb, w, h, toque ? 28 : 48);
+    vista = enquadrar(bb, w, h - 26, toque ? 28 : 48); // 26 px: a dica no rodape
     pedirDesenho();
   }
 
