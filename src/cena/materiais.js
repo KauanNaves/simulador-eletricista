@@ -1,34 +1,184 @@
-// Materiais da obra. Todos MeshStandardMaterial, sem transparencia pesada.
+// Materiais compartilhados da obra e dos moveis (um objeto so, criado uma vez).
+// Superficies da obra usam texturas PBR procedurais (cor + normal + ORM) e um "AO falso" de canto:
+// escurece perto do encontro parede-piso, parede-teto e parede-parede, calculado no shader pela
+// posicao no mundo e pelos retangulos dos comodos (configurarAOCantos).
 import * as THREE from 'three';
-import { texturaProcedural } from './texturas.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { texturaPBR, texturaCanvas } from './texturas.js';
 
-function comTextura(tipo, extra = {}) {
-  const { map, bumpMap } = texturaProcedural(tipo);
-  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.6, roughness: 0.96, metalness: 0, ...extra });
+const MAX_AREAS = 12;
+const aoUniforms = {
+  uAreasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uNAreasAO: { value: 0 },
+  uPeAO: { value: 2.7 },
+  uForcaAO: { value: 0.5 },
+};
+
+/** Informa ao AO de canto os comodos (cm) e o pe-direito (cm) da fase. */
+export function configurarAOCantos(fase) {
+  const areas = fase.geometria.areas.slice(0, MAX_AREAS);
+  areas.forEach((a, i) => aoUniforms.uAreasAO.value[i].set(a.x / 100, a.z / 100, (a.x + a.larguraCm) / 100, (a.z + a.profundidadeCm) / 100));
+  aoUniforms.uNAreasAO.value = areas.length;
+  aoUniforms.uPeAO.value = fase.peDireitoCm / 100;
+}
+
+const GLSL_AO = /* glsl */ `
+uniform vec4 uAreasAO[${MAX_AREAS}];
+uniform int uNAreasAO;
+uniform float uPeAO;
+uniform float uForcaAO;
+varying vec3 vMundoAO;
+varying vec3 vNormalAO;
+float termoAO(float d, float w) { return 1.0 - w * uForcaAO * exp(-max(d, 0.0) / 0.2); }
+float aoCantos(vec3 p, vec3 n) {
+  vec3 an = abs(n);
+  float ao = termoAO(p.y, 1.0 - an.y) * termoAO(uPeAO - p.y, 1.0 - an.y);
+  for (int i = 0; i < ${MAX_AREAS}; i++) {
+    if (i >= uNAreasAO) break;
+    vec4 a = uAreasAO[i];
+    if (p.x > a.x - 0.03 && p.x < a.z + 0.03 && p.z > a.y - 0.03 && p.z < a.w + 0.03) {
+      ao *= termoAO(min(p.x - a.x, a.z - p.x), 1.0 - an.x) * termoAO(min(p.z - a.y, a.w - p.z), 1.0 - an.z);
+      break;
+    }
+  }
+  return ao;
+}
+`;
+
+function comAOCantos(m) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, aoUniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoAO;\nvarying vec3 vNormalAO;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoAO = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNormalAO = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_AO)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float aoC = aoCantos(vMundoAO, normalize(vNormalAO)); reflectedLight.indirectDiffuse *= aoC; reflectedLight.directDiffuse *= mix(1.0, aoC, 0.5); reflectedLight.indirectSpecular *= aoC; }');
+  };
+  m.customProgramCacheKey = () => 'ao-cantos';
+  return m;
+}
+
+/** Material PBR com textura procedural (UV em metros). Sem DOM (testes), so a cor. */
+function pbr(tipo, extra = {}, aoCanto = false) {
+  const t = texturaPBR(tipo);
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra });
+  if (t) Object.assign(m, { map: t.map, normalMap: t.normalMap, aoMap: t.ormMap, roughnessMap: t.ormMap, aoMapIntensity: 0.9 });
+  m.name = tipo;
+  return aoCanto ? comAOCantos(m) : m;
+}
+
+const std = (color, roughness, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+
+// Sombra de contato: retangulo arredondado com borda esfumada (alfa).
+function texturaSombra() {
+  return texturaCanvas(64, 64, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = Math.max(0, Math.abs(x + 0.5 - w / 2) - w * 0.22) / (w * 0.28);
+        const dy = Math.max(0, Math.abs(y + 0.5 - h / 2) - h * 0.22) / (h * 0.28);
+        const d = Math.min(1, Math.hypot(dx, dy));
+        const i = (y * w + x) * 4;
+        img.data[i + 3] = 255 * Math.pow(1 - d, 1.6);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }, false);
+}
+
+// Rotulo generico do saco de cimento (sem marca).
+function texturaSaco() {
+  return texturaCanvas(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#b9b2a2';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#8a2a20';
+    ctx.fillRect(0, 0, w, 26);
+    ctx.fillRect(0, h - 18, w, 18);
+    ctx.fillStyle = '#f4efe4';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('CIMENTO', w / 2, 20);
+    ctx.fillStyle = '#2b2b2b';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('CP II-E-32', w / 2, 72);
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('50 kg', w / 2, 100);
+  });
 }
 
 let materiais = null;
 
 export function criarMateriais() {
   if (materiais) return materiais;
+  const sombra = texturaSombra();
+  const rotulo = texturaSaco();
   materiais = {
-    reboco: comTextura('reboco'),
-    impermeabilizado: comTextura('impermeabilizado', { roughness: 0.85 }),
-    concreto: comTextura('concreto'),
-    contrapiso: comTextura('contrapiso'),
+    // ---- obra (com AO de canto) ----
+    reboco: pbr('reboco', {}, true),
+    chapisco: pbr('chapisco', {}, true),
+    bloco: pbr('bloco', {}, true),
+    concreto: pbr('concreto', {}, true),
+    contrapiso: pbr('contrapiso', {}, true),
+    azulejo: pbr('azulejo', { envMapIntensity: 0.5 }, true),
+    porcelanato: pbr('porcelanato', { envMapIntensity: 0.35 }, true),
     // Topo da parede cortada: so aparece na planta baixa.
     corte: new THREE.MeshBasicMaterial({ color: 0x2b2d31 }),
-    granito: new THREE.MeshStandardMaterial({ color: 0xc4bfb4, roughness: 0.45 }),
-    suporte: new THREE.MeshStandardMaterial({ color: 0x5d6166, roughness: 0.5, metalness: 0.6 }),
-    louca: new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.25 }),
-    metalCromado: new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.25, metalness: 0.9 }),
-    quadroCaixa: new THREE.MeshStandardMaterial({ color: 0xd8dadb, roughness: 0.5, metalness: 0.35 }),
-    quadroTampa: new THREE.MeshStandardMaterial({ color: 0xe9eaea, roughness: 0.4, metalness: 0.3 }),
-    escuro: new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 }),
-    visor: new THREE.MeshStandardMaterial({ color: 0x45494f, roughness: 0.2, metalness: 0.1 }),
-    ralo: new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.4, metalness: 0.7 }),
+    // ---- acabamentos e moveis ----
+    granito: pbr('granito', { envMapIntensity: 0.6 }),
+    madeira: pbr('madeira'),
+    madeiraEscura: pbr('madeira', { color: 0x8a6a55 }),
+    tecido: pbr('tecido', { color: 0x6f7378 }),
+    tecidoCama: pbr('tecido', { color: 0xd9d3c7 }),
+    tecidoColcha: pbr('tecido', { color: 0x5b6f8a }),
+    louca: std(0xf3f2ee, 0.12, 0, { envMapIntensity: 0.8 }),
+    metalCromado: std(0xd4d7db, 0.12, 1, { envMapIntensity: 1 }),
+    aluminio: std(0xb9bcc0, 0.38, 1, { envMapIntensity: 0.8 }),
+    inox: std(0xc2c4c6, 0.3, 1, { envMapIntensity: 0.9 }),
+    suporte: std(0x8a8e93, 0.45, 0.5, { envMapIntensity: 0.6 }),
+    esmalteBranco: std(0xeeeeea, 0.3, 0, { envMapIntensity: 0.6 }),
+    mdfBranco: std(0xe8e6e1, 0.55),
+    mdfCinza: std(0x9a9894, 0.55),
+    plasticoBranco: std(0xf4f3ef, 0.35),
+    plasticoPreto: std(0x1e1f21, 0.45),
+    borracha: std(0x2a2a2a, 0.85),
+    ferroFundido: std(0x232323, 0.6, 0.5),
+    vidroPreto: std(0x0d0e10, 0.08, 0, { envMapIntensity: 0.9 }),
+    telaTV: std(0x050607, 0.12, 0, { envMapIntensity: 0.7 }),
+    vidro: std(0xdfeeee, 0.04, 0, { transparent: true, opacity: 0.14, envMapIntensity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
+    vidroFosco: std(0xe8eef0, 0.55, 0, { transparent: true, opacity: 0.7, envMapIntensity: 0.6 }),
+    tanque: std(0xe2e0da, 0.5),
+    baldePreto: std(0x1c1c1c, 0.6),
+    papelSaco: std(0xb9b2a2, 0.95),
+    papelSacoRotulo: new THREE.MeshStandardMaterial({ map: rotulo, roughness: 0.95 }),
+    lampadaAcesa: new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe2a8, emissiveIntensity: 3, roughness: 0.3 }),
+    fio: std(0x161616, 0.55),
+    sombra: new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: sombra, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    // ---- quadro e detalhes antigos ----
+    quadroCaixa: std(0xd8dadb, 0.5, 0.35),
+    quadroTampa: std(0xe9eaea, 0.4, 0.3),
+    escuro: std(0x2a2a2a, 0.6),
+    visor: std(0x45494f, 0.2, 0.1),
+    ralo: std(0xa7adb1, 0.3, 0.8),
     jogador: new THREE.MeshBasicMaterial({ color: 0xf2b705 }),
     cota: new THREE.LineBasicMaterial({ color: 0x1d4ed8 }),
   };
+  // Alias antigo (box).
+  materiais.impermeabilizado = materiais.azulejo;
   return materiais;
+}
+
+let ambiente = null;
+/** Mapa de ambiente (reflexo de sala generica) so nos materiais que refletem. Chamar uma vez com o renderer. */
+export function definirAmbiente(renderer) {
+  const m = criarMateriais();
+  if (!ambiente) {
+    const pm = new THREE.PMREMGenerator(renderer);
+    ambiente = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+  }
+  for (const k of ['suporte', 'louca', 'metalCromado', 'aluminio', 'inox', 'esmalteBranco', 'vidroPreto', 'telaTV', 'vidro', 'granito', 'azulejo', 'porcelanato']) {
+    m[k].envMap = ambiente;
+    m[k].needsUpdate = true;
+  }
 }
