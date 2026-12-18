@@ -66,7 +66,7 @@ kbd {
 }
 .hud-etapa .rotulo { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amarelo); }
 .hud-etapa .nome { font-weight: 700; font-size: 1.05rem; margin-top: 2px; }
-.hud-etapa .trilha { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 9px; }
+.hud-etapa .trilha { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin-top: 9px; }
 .hud-etapa .trilha span { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
 .hud-etapa .trilha span.feita { background: var(--amarelo-escuro); }
 .hud-etapa .trilha span.atual { background: var(--amarelo); }

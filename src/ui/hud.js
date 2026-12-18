@@ -36,7 +36,7 @@ function listaPedido(fase) {
   );
 }
 
-export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {} }) {
+export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {}, aoMontagemAuto = () => {} }) {
   let toque = false; // modo toque: mira sempre no centro, ferramentas tocaveis, paineis recolhiveis
   const etapaRotulo = h('div', { class: 'rotulo' });
   const etapaNome = h('div', { class: 'nome' });
@@ -59,14 +59,17 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
 
   const aviso = h('div', { class: 'hud-aviso' }, 'Clique na tela para olhar e andar');
   const mira = h('div', { class: 'hud-mira', hidden: true });
-  // Painel da etapa (2 a 7): ferramenta atual, instrucoes, contador, pendencias e botoes.
+  // Painel da etapa (2 a 9): ferramenta atual, instrucoes, contador, pendencias e botoes.
   const painelTitulo = h('div', { class: 'titulo', onclick: () => toque && faixa.classList.toggle('recolhida') });
   const painelInstrucoes = h('dl', { class: 'instrucoes' });
   const painelAlvo = h('div', { class: 'alvo' });
   const painelContador = h('div', { class: 'contador' });
   const painelPendencias = h('ul', { class: 'pendencias' });
+  // PROVISORIO: substituido pelo close na rodada 2 (etapas 7 e 8: montagem automatica).
+  const botaoMontagem = h('button', { class: 'botao secundario', type: 'button', hidden: true, onclick: () => aoMontagemAuto() }, 'Montagem automática (provisório) ', h('kbd', {}, '1'));
   const painelAcoes = h('div', { class: 'acoes' },
     h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, 'Backspace')),
+    botaoMontagem,
     h('button', { class: 'botao', type: 'button', onclick: () => aoConcluir() }, 'Concluir etapa ', h('kbd', {}, 'Enter')),
   );
   const faixa = h('div', { class: 'hud-faixa', hidden: true }, painelTitulo, h('div', { class: 'faixa-meio' }, painelInstrucoes, painelAlvo, painelContador, painelPendencias), painelAcoes);
@@ -163,6 +166,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     painelContador.hidden = !vm.contador;
     painelContador.classList.toggle('completo', !!vm.completo);
     trocarLista(painelPendencias, vm.pendencias, (t) => [h('li', {}, t)]);
+    botaoMontagem.hidden = !vm.montagemAuto; // PROVISORIO: substituido pelo close na rodada 2
     painelPendencias.hidden = !vm.pendencias.length;
     // So recria a barra quando ela muda (senao o toque num botao se perde entre o toque e o clique).
     const chaveF = JSON.stringify(vm.ferramentas) + toque;

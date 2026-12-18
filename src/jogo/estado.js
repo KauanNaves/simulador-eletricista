@@ -1,11 +1,13 @@
 // Estado central do jogo. Sem three.js e sem DOM: a cena e a interface so leem e pedem mudancas.
 // A `instalacao` tem o MESMO formato que motor/index.js (testarInstalacao) espera, mais `caixas`
 // (etapa 3) e o tracado dos eletrodutos (etapa 4), que o motor ignora ou usa so nas boas praticas.
+// `montagem` (etapas 7 e 8: modulos nas caixas e quadro) fica fora da instalacao: ver src/jogo/montagem.js.
 import { pedidoSemPonto, pontosSemCaixa, rotuloPonto } from './obra.js';
 import { caixasDesconectadas } from './tracado.js';
 import { pendenciasDimensionar } from './circuitos.js';
 import { pendenciasFios } from './fios.js';
 import { pendenciasTeste } from './teste.js';
+import { criarMontagem, pendenciasModulos, pendenciasQuadro, caixasComFios, circuitosNoQuadro } from './montagem.js';
 
 export const ETAPAS = Object.freeze([
   { id: 'pedido', nome: 'Pedido do cliente' },
@@ -14,6 +16,8 @@ export const ETAPAS = Object.freeze([
   { id: 'eletrodutos', nome: 'Eletrodutos' },
   { id: 'dimensionar', nome: 'Dimensionar' },
   { id: 'fios', nome: 'Passar fios' },
+  { id: 'modulos', nome: 'Ligar módulos' },
+  { id: 'quadro', nome: 'Montar quadro' },
   { id: 'testar', nome: 'Testar' },
 ]);
 
@@ -29,7 +33,8 @@ export function criarEstado(fase) {
     etapa: 0,
     vista: 'primeira-pessoa',
     instalacao: criarInstalacaoVazia(),
-    teste: null, // etapa 7: quadro e interruptores (src/jogo/teste.js)
+    montagem: criarMontagem(), // etapas 7 e 8: modulos e quadro (src/jogo/montagem.js)
+    teste: null, // etapa 9: quadro e interruptores (src/jogo/teste.js)
   };
 }
 
@@ -37,7 +42,7 @@ export function etapaAtual(estado) {
   return ETAPAS[estado.etapa];
 }
 
-/** "Etapa 1/7 · Pedido do cliente" */
+/** "Etapa 1/9 · Pedido do cliente" */
 export function rotuloEtapa(estado) {
   return `Etapa ${estado.etapa + 1}/${ETAPAS.length} · ${etapaAtual(estado).nome}`;
 }
@@ -102,6 +107,16 @@ export function progressoEtapa(estado, fase) {
       const pend = pendenciasFios(estado, fase);
       return { feitos: inst.circuitos.length - pend.length, total: inst.circuitos.length, pendencias: pend };
     }
+    case 'modulos': {
+      const pend = pendenciasModulos(estado, fase);
+      const total = caixasComFios(estado, fase).length;
+      return { feitos: total - new Set(pend.map((p) => p.id)).size, total, pendencias: pend };
+    }
+    case 'quadro': {
+      const pend = pendenciasQuadro(estado, fase);
+      const total = circuitosNoQuadro(estado, fase).length;
+      return { feitos: total - pend.length, total, pendencias: pend };
+    }
     case 'testar': {
       const pend = pendenciasTeste(estado);
       const n = inst.circuitos.length;
@@ -112,7 +127,7 @@ export function progressoEtapa(estado, fase) {
   }
 }
 
-/** Avanca so se a etapa atual nao tem pendencias (a etapa 1 avanca direto; a 7 e a ultima). */
+/** Avanca so se a etapa atual nao tem pendencias (a etapa 1 avanca direto; a 9 e a ultima). */
 export function concluirEtapa(estado, fase) {
   if (progressoEtapa(estado, fase).pendencias.length) return estado;
   return avancarEtapa(estado);

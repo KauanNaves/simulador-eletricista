@@ -1,9 +1,12 @@
-// Etapa 7: ligar e testar. Estado do quadro (geral e disjuntores), interruptores e o que mostrar no 3D
+// Etapa 9: ligar e testar. Estado do quadro (geral e disjuntores), interruptores e o que mostrar no 3D
 // a partir do resultado do motor. Funcoes puras (sem three.js, sem DOM).
+// O motor recebe a instalacao com o que esta INSTALADO no quadro (instalacaoMontada) e as falhas da
+// montagem (verificarMontagem, etapas 7 e 8) entram no mesmo resultado.
 import { testarInstalacao } from '../../motor/index.js';
 import { sincronizarComprimentos, rotaCircuito } from './circuitos.js';
 import { distribuirCircuitos, fiosPuxados } from './fios.js';
 import { distanciasAoQuadro } from './tracado.js';
+import { instalacaoMontada, verificarMontagem } from './montagem.js';
 
 export const GERAL = 'geral';
 
@@ -18,8 +21,13 @@ export function prepararInstalacao(estado, fase) {
   return distribuirCircuitos(sincronizarComprimentos(estado, fase), fase).instalacao;
 }
 
+/** Motor (com os disjuntores e DR instalados) + falhas da montagem. Itens 'boa_pratica' da montagem viram avisos. */
 export function resultadoDoTeste(estado, fase, regras) {
-  return testarInstalacao(prepararInstalacao(estado, fase), fase, regras);
+  const r = testarInstalacao(instalacaoMontada(estado, fase), fase, regras);
+  const m = verificarMontagem(estado, fase, regras);
+  const falhas = [...r.falhas, ...m.filter((f) => f.tipo !== 'boa_pratica')];
+  const avisos = [...r.avisos, ...m.filter((f) => f.tipo === 'boa_pratica')];
+  return { ...r, aprovado: falhas.length === 0, falhas, avisos };
 }
 
 const circuitosComDesarme = (resultado) => new Set(resultado.falhas.filter((f) => f.tipo === 'desarme').map((f) => f.circuitoId));
@@ -146,7 +154,7 @@ export function efeitosDoTeste(estado, fase, resultado) {
     }
   }
   // Sem fase/neutro (ou ponto solto) o circuito nao fecha: o chuveiro nao liga.
-  const NAO_FECHA = new Set(['condutores_basicos', 'ponto_ligado']);
+  const NAO_FECHA = new Set(['condutores_basicos', 'ponto_ligado', 'montagem_modulo', 'montagem_solto']);
   const chuveiros = {};
   for (const p of inst.pontos.filter((k) => k.tipo === 'chuveiro')) {
     const energ = !!p.circuitoId && lig(p.circuitoId) && fiosPuxados(estado, fase, p.circuitoId, dist);

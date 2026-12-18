@@ -5,8 +5,9 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 - **Fase R** (`fase-r`): motor elétrico em JS puro (sem three.js, sem DOM).
 - **Fase A** (`fase-a`): ambiente 3D do banheiro em primeira pessoa, planta baixa, pedido do cliente e estado do jogo.
 - **Fase P** (`fase-p`): etapas 2, 3 e 4 jogáveis (marcar pontos, chumbar caixinhas, passar eletrodutos).
-- **Fase D** (`fase-d`): etapas 5, 6 e 7 (prancheta, bancada de carretéis e puxar fios, ligar e testar), pontuação, custo e autosave. A fase do banheiro é jogável do início ao fim.
+- **Fase D** (`fase-d`): etapas 5, 6 e 9 (prancheta, bancada de carretéis e puxar fios, ligar e testar; a 9 era a 7 antes da montagem), pontuação, custo e autosave. A fase do banheiro é jogável do início ao fim.
 - **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa). A elétrica da casa fica para a próxima rodada.
+- **Montagem, rodada 1** (`rodada1-modelo`): de 7 para 9 etapas — **7 Ligar módulos** e **8 Montar quadro** entre "Passar fios" e "Testar" (contrato em `docs/MONTAGEM.md`). Modelo puro em `src/jogo/montagem.js`; o teste usa o que está **instalado** no quadro. Enquanto o close 3D não existe, as etapas 7 e 8 mostram as pendências e têm **Montagem automática (provisório)**.
 
 ## Modos (tela inicial)
 
@@ -123,7 +124,9 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 4 · Eletrodutos | Ø 20, 25, 32 mm | clique no QD ou numa caixa começa; clique na parede/laje põe ponto de passagem (trechos ortogonais; parede ↔ laje pela quina, parede ↔ outra parede pela laje); clique noutra caixa/QD termina; clique direito desfaz o último ponto; Esc cancela; Delete remove o eletroduto mirado |
 | 5 · Dimensionar | — | prancheta em tela cheia (Q fecha/abre): cria circuitos (+ Iluminação/TUG/TUE), põe cada ponto num circuito, informa a potência prevista (vazia por padrão), escolhe qual luz o interruptor comanda, seção, disjuntor e DR (não, próprio do circuito ou geral do quadro). Mostra só a soma de potência e o comprimento (Dijkstra, sem sobra); calculadora de bolso W ÷ V |
 | 6 · Passar fios | 1–9 circuito | bancada (Q): para cada circuito, condutores com função, cor e seção (nada vem pronto). No 3D: mire o quadro e segure E ~1,5 s para puxar os fios do circuito escolhido; pontas coloridas saem das caixas e entram no disjuntor |
-| 7 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
+| 7 · Ligar módulos | 1 | **provisório (até o close 3D)**: o painel lista as pendências (módulo em cada caixa, fios nos bornes, módulo parafusado); tecla 1, botão **Montagem automática (provisório)** ou **Montar (provisório)** no toque monta tudo certo (módulo do ponto, decape 11 mm, fios nos bornes, aperto, parafuso e espelho). Por código: `sim.montagem.*` |
+| 8 · Montar quadro | 1 | **provisório**: pendência = toda ponta que chega no quadro ligada; a montagem automática põe DR geral + disjuntores curva C no trilho, fases nas saídas, neutros e terras nas barras, etiquetas e tampa |
+| 9 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
 Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug.
 Casa: `sim.abrirCasa()` (ou o botão) liga `sim.casa`: `estado()` (`lista` | `editor` | `casa`), `editor.projeto()`, `editor.analise()`, `editor.estado()` (ferramenta, seleção, pendências), `editor.telaDe(xCm, zCm)` (ponto da planta → pixel, para clicar/tocar de verdade), `editor.ferramenta(nome)`, `editor.enquadrar()`, `editor.vista()`, `construir()`, `fase()`, `info()` (posição, cômodo, lâmpadas acesas, chamadas, triângulos), `posicionar(x, z, yaw, pitch)`, `vista('planta' | 'primeira-pessoa')`, `editarPlanta()`.
@@ -132,8 +135,9 @@ Banheiro:
 Etapas 2–4 por código: `sim.etapa(id)`, `sim.marcarPonto(tipo, x, y, z)`, `sim.ajustarAltura(pontoId, ±cm)`, `sim.chumbarCaixa(pontoId, '4x2'|'4x4'|'octogonal')`,
 `sim.tracarEletroduto(de, [{x,y,z}...], ate, diametroMm)` (nós: `'QD'` ou `'cx-<pontoId>'`), `sim.tracadoEmAndamento(de, passagens)`, `sim.exemplo('marcar-pontos'|'caixinhas'|'eletrodutos')`
 (instalação correta do banheiro), `sim.comprimentos()` (Dijkstra até o QD),
-etapas 5–7: `sim.exemplo('dimensionar'|'fios'|'erros'|'dimensionar-erros')`, `sim.criarCircuito(tipo)`, `sim.atualizarCircuito(id, campos)`, `sim.atribuir(pontoId, cid)`, `sim.potencia(pontoId, va)`, `sim.comando(intId, luzId)`,
-`sim.condutor(cid, funcao, cor, secao)`, `sim.puxar(cid)`, `sim.segurarE(true|false)`, `sim.painel(abrir)`, `sim.disjuntor('geral'|cid)`, `sim.ligarTudo()`, `sim.interruptor(pontoId)`, `sim.efeitos()`, `sim.resultado()`, `sim.finalizar()`, `sim.novaObra()`, `sim.tempo(s)`, `sim.salvarAgora()`, `sim.forcarMira()` (mira e fita sem travar o mouse), `sim.alvo()`, `sim.clicar()`, `sim.remover()`, `sim.rolar(dy)`, `sim.ferramenta(n)`, `sim.concluir()`, `sim.voltar()`.
+etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dimensionar-erros'|'montagem-erros')` (`quadro` = banheiro montado e aprovado; `erros` = erros de projeto com a montagem certa; `montagem-erros` = projeto certo e cada regra da montagem errada), `sim.criarCircuito(tipo)`, `sim.atualizarCircuito(id, campos)`, `sim.atribuir(pontoId, cid)`, `sim.potencia(pontoId, va)`, `sim.comando(intId, luzId)`,
+`sim.condutor(cid, funcao, cor, secao)`, `sim.puxar(cid)`,
+`sim.montagem.fios(onde?)`, `.bornesDaCaixa(cx)`, `.bornesDoQuadro()`, `.colocarModulo(cx, { tipo, correnteA? })`, `.decapar(fio, mm)`, `.ligar(fio, borne)`, `.desligar(fio)`, `.apertar(borne)`, `.fixar(cx)`, `.espelho(cx)`, `.encaixar(componente, posicao)`, `.removerComponente(id)`, `.etiquetar(id, circuitoId|'geral')`, `.tampa(fechada)`, `.pendencias()`, `.verificar()`, `.instalacao()`, `.automatica()`, `.estado()`, `sim.segurarE(true|false)`, `sim.painel(abrir)`, `sim.disjuntor('geral'|cid)`, `sim.ligarTudo()`, `sim.interruptor(pontoId)`, `sim.efeitos()`, `sim.resultado()`, `sim.finalizar()`, `sim.novaObra()`, `sim.tempo(s)`, `sim.salvarAgora()`, `sim.forcarMira()` (mira e fita sem travar o mouse), `sim.alvo()`, `sim.clicar()`, `sim.remover()`, `sim.rolar(dy)`, `sim.ferramenta(n)`, `sim.concluir()`, `sim.voltar()`.
 
 ## Estrutura
 
@@ -146,15 +150,16 @@ etapas 5–7: `sim.exemplo('dimensionar'|'fios'|'erros'|'dimensionar-erros')`, `
 | `fases/banheiro.json` | Fase MVP: banheiro 2,0 × 2,5 m (pé-direito 2,70 m), área molhada, box no canto, pedido do cliente e `geometria` (paredes, porta, corredor, bancada, vaso, quadro). |
 | `testes/fixtures/banheiro-referencia.json` | Instalação correta do banheiro (sai aprovada). |
 | `testes/` | Testes Vitest (motor, estado do jogo, geometria e colisão). |
-| `src/jogo/estado.js` | Estado central: etapa atual (7 etapas), vista e `instalacao` no formato do motor; `progressoEtapa` e `concluirEtapa`. Sem three.js e sem DOM. |
+| `src/jogo/estado.js` | Estado central: etapa atual (9 etapas), vista, `instalacao` no formato do motor e `montagem`; `progressoEtapa` e `concluirEtapa`. Sem three.js e sem DOM. |
 | `src/jogo/obra.js` | Etapas 2 e 3: superfície (parede/laje) e cômodo pela posição, marcar/ajustar/remover ponto, chumbar/remover caixa. |
 | `src/jogo/tracado.js` | Etapa 4: rota ortogonal, traçado (início, passagens, fim), comprimento, grafo e Dijkstra até o quadro. |
 | `src/jogo/circuitos.js` | Etapa 5: criar/remover circuito, atribuir ponto, potência, comando interruptor→luz, trajeto e comprimento do circuito no grafo, pendências. |
 | `src/jogo/fios.js` | Etapa 6: condutores (função, cor, seção), puxar fios (preenche `eletrodutos[].circuitos`), assinatura do trajeto (mudou → puxar de novo). |
-| `src/jogo/teste.js` | Etapa 7: geral/disjuntores/interruptores, `prepararInstalacao` e `resultadoDoTeste` (motor), `efeitosDoTeste` (o que a cena mostra). |
-| `src/jogo/pontuacao.js` | Notas de segurança, custo e tempo, lista de material e custo, custo da referência, `avaliarObra`. |
-| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). |
-| `src/jogo/exemplo.js` | Instalação correta do banheiro (e uma com erros) montada pelas mesmas funções da interface (testes, `sim.exemplo`, QA e custo de referência). |
+| `src/jogo/montagem.js` | Etapas 7 e 8: pontas de fio (`fiosDaObra`), bornes (`bornesDaCaixa`, `bornesDoQuadro`, `posicaoBorne`), módulos, decape, ligar/apertar, trilho DIN (`encaixarComponente`), etiquetas e tampa, `pendenciasModulos`/`pendenciasQuadro`, `instalacaoMontada` (o instalado para o motor) e `verificarMontagem` (regras `montagem_*`). |
+| `src/jogo/teste.js` | Etapa 9: geral/disjuntores/interruptores, `prepararInstalacao` e `resultadoDoTeste` (motor com o instalado + falhas da montagem), `efeitosDoTeste` (o que a cena mostra). |
+| `src/jogo/pontuacao.js` | Notas de segurança, custo e tempo, lista de material e custo (módulos, suportes, espelhos e componentes **instalados**; sem trilho, o dimensionado), custo da referência (banheiro montado), `avaliarObra`. |
+| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). Versão 2; save da versão 1 (7 etapas) é migrado. |
+| `src/jogo/exemplo.js` | Instalação correta do banheiro (e uma com erros) montada pelas mesmas funções da interface (testes, `sim.exemplo`, QA e custo de referência); `modulosExemplo`/`quadroExemplo` (montagem certa de qualquer circuito puxado), `montarExemploMontado`, `montarExemploMontagemComErros`. |
 | `src/interacao.js` | Mouse/teclado → ações das etapas; entrega ao HUD o que mostrar. Sem three.js. |
 | `src/cena/eletrica.js` | Desenha pontos, caixas e eletrodutos a partir do estado; mira (raycast), fita 3D e prévia do traçado; símbolos na planta; eletroduto aquecendo. |
 | `src/cena/teste3d.js` | Disjuntores e DR (próprio ou geral) no quadro, pontas de fio, espelhos de tomada/interruptor, lâmpada, chuveiro (água, brasa, faísca) e efeitos do teste (estalo, faísca, marcadores). |
@@ -204,8 +209,21 @@ Instalacao = {
 // O ponto marcado pela interface também traz `normal` (para a cena); potenciaVA e circuitoId ficam null até a etapa 5.
 // O interruptor guarda `comandaId` (id da luz que ele comanda).
 // DR: sem DR (temDR false), DR próprio (temDR true) ou DR geral do quadro (temDR true + drGeral true; o motor só lê temDR, o custo conta o DR geral uma vez).
-// estado.teste (etapa 7): { geral, disjuntores: { C1: 'ligado'|'desligado'|'desarmado' }, testados, interruptores, tentativas }; zera ao sair da etapa 7.
-// Save (localStorage 'simulador-eletricista:obra'): { versao, faseId, salvoEm, tempoS, finalizado, estado }.
+// estado.teste (etapa 9): { geral, disjuntores: { C1: 'ligado'|'desligado'|'desarmado' }, testados, interruptores, tentativas }; zera ao sair da etapa 9.
+// Save (localStorage 'simulador-eletricista:obra'): { versao: 2, faseId, salvoEm, tempoS, finalizado, estado }.
+// Versao 1 (7 etapas): etapas 1-6 iguais; quem estava no teste vai para "Ligar módulos"; montagem vazia.
+
+estado.montagem = {                       // etapas 7 e 8 (src/jogo/montagem.js); fora da instalacao
+  caixas: { 'cx-<pontoId>': { modulo: null | { tipo: 'tomada'|'interruptor-simples'|'interruptor-paralelo'|'bocal'|'plafon'|'chuveiro', correnteA? },
+                              ligacoes: [{ fio, borne, apertado }], decapados: { [fio]: mm }, fixado, espelho } },
+  quadro: { trilho: [{ posicao, componente: { id: 'Q1'…, tipo: 'disjuntor'|'dr'|'idr'|'dps', polos?, correnteA?, curva?, sensibilidadeMa? } }],
+            ligacoes, decapados, etiquetas: { [componenteId]: circuitoId | 'geral' }, tampa },
+}
+// Fios (derivados, nao guardados): fiosDaObra -> [{ id: '<circuito>:<funcao>:<i>@<onde>', circuitoId, funcao, indice, cor, secaoMm2, onde: 'quadro'|'cx-<pontoId>', pontoId }]
+//   todo condutor tem ponta no quadro (menos o retorno) e na caixa de cada ponto do circuito; i conta so os da mesma funcao.
+// Bornes: modulo 'mod:<caixa>:<F|N|PE|L|R|C|R1|R2>'; quadro 'dj:<Qn>:in|out' (1 polo), 'dj:<Qn>:in:1|in:2|out:1|out:2' (2 polos, DR, DDR),
+//   'dj:<Qn>:in|pe' (DPS), 'barra-neutro:<n>', 'barra-terra:<n>' (8 furos). Trilho de 12 modulos DIN; o geral ja vem ligado, fora do trilho.
+// Pente: o DR alimenta os disjuntores a direita dele ate o proximo DR; o DDR ('idr', 1P+N) protege so o proprio circuito.
 
 Fase = {
   id, nome, tensaoV, sistema, peDireitoCm,
@@ -240,3 +258,6 @@ Regras (`regra`): `secao_minima`, `tipo_circuito`, `circuito_exclusivo`, `disjun
 `disjuntor_comercial`, `secao_tabelada`, `terra_obrigatorio`, `dr_area_molhada`, `cor_condutor`, `altura_ponto`,
 `potencia_minima`, `ocupacao_eletroduto`, `eletroduto_tabelado`, `queda_tensao`, `comprimento_circuito`,
 `distancia_box`, `pedido_completo`, `condutores_basicos`, `ponto_ligado`, `comodo_ponto`, `referencia_eletroduto`.
+Montagem (`verificarMontagem`, somadas em `resultadoDoTeste`; falhas trazem `pontoId` e/ou `circuitoId`): `montagem_aperto`, `montagem_decape`, `montagem_polaridade`,
+`montagem_terra`, `montagem_interruptor`, `montagem_curto`, `montagem_disjuntor`, `montagem_dr`, `montagem_modulo`, `montagem_tomada`, `montagem_solto` e o aviso
+`montagem_acabamento` (sem espelho/parafuso, sem etiqueta, tampa aberta). Ver `VALIDACAO.md`, seção Montagem.

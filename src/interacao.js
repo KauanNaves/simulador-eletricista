@@ -1,7 +1,7 @@
 // Liga mouse/teclado (e os controles de toque) as acoes das etapas. Le a mira da cena, chama as funcoes
 // puras de src/jogo e entrega ao HUD um resumo do que mostrar. Sem three.js aqui.
 // As acoes nomeadas (usar, segurarInicio/Fim, remover, desfazer, cancelar, ajustarAltura, ferramenta,
-// concluir, voltar) sao as mesmas para mouse, teclado e toque.
+// concluir, voltar, montagemAutomatica) sao as mesmas para mouse, teclado e toque.
 import { etapaAtual, progressoEtapa, concluirEtapa, voltarEtapa } from './jogo/estado.js';
 import {
   FERRAMENTAS_PONTO, TIPOS_CAIXA, NOME_PONTO, validarMarcacao, marcarPonto, ajustarAltura, removerPonto,
@@ -15,10 +15,14 @@ import { NOME_TIPO_CIRCUITO } from './jogo/circuitos.js';
 import { erroPuxar, puxarFios, fiosPuxados } from './jogo/fios.js';
 import { resultadoDoTeste, efeitosDoTeste, alternarDisjuntor, alternarInterruptor, pendenciasTeste, GERAL } from './jogo/teste.js';
 import { modoAcao, botoesContextuais } from './ui/toqueLogica.js';
+import { modulosExemplo, quadroExemplo } from './jogo/exemplo.js';
 
 const TEMPO_CHUMBAR_S = 1;
 const TEMPO_PUXAR_S = 1.5;
 const ETAPAS_PAINEL = { dimensionar: 'prancheta', fios: 'bancada' };
+// PROVISORIO: substituido pelo close na rodada 2. Etapas 7 e 8 sem close 3D: o HUD mostra as pendencias e a
+// "Montagem automatica" (tecla 1, botao no painel ou no toque) aplica a montagem correta da etapa.
+const MONTAGEM_AUTOMATICA = { modulos: modulosExemplo, quadro: quadroExemplo };
 
 export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {} }) {
   const ui = {
@@ -52,8 +56,8 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
 
   /** Resultado do motor para a instalacao atual (recalcula so quando ela muda). */
   function resultado() {
-    if (cacheResultado.instalacao !== estado().instalacao) {
-      cacheResultado = { instalacao: estado().instalacao, resultado: resultadoDoTeste(estado(), fase, regras) };
+    if (cacheResultado.instalacao !== estado().instalacao || cacheResultado.montagem !== estado().montagem) {
+      cacheResultado = { instalacao: estado().instalacao, montagem: estado().montagem, resultado: resultadoDoTeste(estado(), fase, regras) };
     }
     return cacheResultado.resultado;
   }
@@ -99,7 +103,9 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     const id = etapaId();
     const efeitos = id === 'testar' ? efeitosDoTeste(estado(), fase, resultado()) : null;
     cena.desenharEletrica(estado(), { selecionadoId: ui.selecionadoId, destacados: destacados(), tracado: ui.tracado, aquecidos: new Set(efeitos?.aquecidos ?? []) });
-    cena.desenharTeste({ estado: estado(), etapaId: id, efeitos, circuitoSelecionado: circuitoSelecionado() });
+    // PROVISORIO: substituido pelo close na rodada 2. Nas etapas 7 e 8 a cena mostra o quadro e as pontas como na 6.
+    const montando = id in MONTAGEM_AUTOMATICA;
+    cena.desenharTeste({ estado: estado(), etapaId: montando ? 'fios' : id, efeitos, circuitoSelecionado: montando ? null : circuitoSelecionado() });
   }
 
   jogo.assinar((novo) => {
@@ -258,9 +264,20 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     ui.segurar = ui.puxar = null;
   }
 
+  /** PROVISORIO: substituido pelo close na rodada 2. Aplica a montagem correta da etapa 7 ou 8. */
+  function montagemAutomatica() {
+    const fn = MONTAGEM_AUTOMATICA[etapaId()];
+    if (!fn) return false;
+    jogo.aplicar((e) => fn(e, fase));
+    avisar(etapaId() === 'modulos' ? 'Módulos ligados, parafusados e com espelho (provisório).' : 'Quadro montado, etiquetado e fechado (provisório).', 2200);
+    return true;
+  }
+
   function escolher(n) {
     const id = etapaId();
-    if (id === 'marcar-pontos') {
+    if (id in MONTAGEM_AUTOMATICA) {
+      if (n === 1) montagemAutomatica(); // PROVISORIO: substituido pelo close na rodada 2
+    } else if (id === 'marcar-pontos') {
       const f = FERRAMENTAS_PONTO[n - 1];
       if (f) ui.ferramenta = f.tipo;
     } else if (id === 'caixinhas') {
@@ -424,6 +441,15 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         vm.mira = 'ok';
       }
       if (ui.puxar && (alvo?.tipo === 'quadro' || alvo?.tipo === 'disjuntor')) vm.progresso = Math.min(1, ui.puxar.t / TEMPO_PUXAR_S);
+    } else if (id in MONTAGEM_AUTOMATICA) {
+      // PROVISORIO: substituido pelo close na rodada 2 (o close 3D mostra caixa/quadro de perto).
+      const modulos = id === 'modulos';
+      vm.titulo = modulos ? 'Ligar módulos (tomadas, interruptor, luz, chuveiro)' : 'Montar quadro (disjuntores, DR, barras)';
+      vm.instrucoes = [[tx('1', 'Montar'), 'montagem automática (provisório, até o close 3D)'], [tx('Enter', 'Concluir'), 'passa para a próxima etapa']];
+      vm.contador = modulos ? `Caixas prontas: ${prog.feitos}/${prog.total}` : `Circuitos ligados no quadro: ${prog.feitos}/${prog.total}`;
+      vm.pendencias = prog.pendencias.slice(0, 6).map((p) => p.texto);
+      if (prog.pendencias.length > 6) vm.pendencias.push(`… e mais ${prog.pendencias.length - 6}`);
+      vm.montagemAuto = true;
     } else if (id === 'testar') {
       vm.titulo = 'Ligar e testar';
       vm.instrucoes = [[tx('Clique', 'Usar'), 'no geral e em cada disjuntor do quadro'], [tx('Clique', 'Usar'), 'no interruptor: liga/desliga a luz'], [tx('Enter', 'Concluir'), 'vê o resultado da obra']];
@@ -539,6 +565,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     cancelar: cancelarTracado,
     ajustarAltura: ajustarAlturaSelecionado,
     ferramenta: escolher,
+    montagemAutomatica, // PROVISORIO: substituido pelo close na rodada 2
     /** Recebe a cada quadro o resumo da etapa (o mesmo que vai ao HUD). */
     aoVm: (fn) => ouvintesVm.push(fn),
     redesenhar,

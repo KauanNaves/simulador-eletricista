@@ -33,7 +33,10 @@ export function deltaOlhar(dxPx, dyPx, larguraPx, sensibilidade = 1) {
   return { yaw: -dxPx * k, pitch: -dyPx * k };
 }
 
-/** O botao grande de acao: 'usar' (toque = clique), 'segurar' (segura = E) ou null (escondido). */
+/**
+ * O botao grande de acao: 'usar' (toque = clique), 'segurar' (segura = E) ou null (escondido).
+ * Etapas 7 (modulos) e 8 (quadro): por enquanto sem acao no 3D (PROVISORIO: o close da rodada 2 usa o Usar).
+ */
 export function modoAcao(etapaId) {
   if (etapaId === 'caixinhas' || etapaId === 'fios') return 'segurar';
   if (etapaId === 'marcar-pontos' || etapaId === 'eletrodutos' || etapaId === 'testar') return 'usar';
@@ -42,7 +45,7 @@ export function modoAcao(etapaId) {
 
 /**
  * Botoes pequenos ao lado do botao de acao, so quando fazem sentido na etapa.
- * ids: remover, desfazer, cancelar, alt-5, alt-1, alt+1, alt+5, prancheta, bancada.
+ * ids: remover, desfazer, cancelar, alt-5, alt-1, alt+1, alt+5, prancheta, bancada, montagem.
  */
 export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = false, selecionado = false }) {
   switch (etapaId) {
@@ -57,6 +60,9 @@ export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = fa
       return ['prancheta'];
     case 'fios':
       return ['bancada'];
+    case 'modulos':
+    case 'quadro':
+      return ['montagem']; // PROVISORIO: substituido pelo close na rodada 2
     default:
       return [];
   }
