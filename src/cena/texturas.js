@@ -572,6 +572,12 @@ function pecas(c, w, h, rnd, o) {
 
 const cache = new Map();
 
+// Qualidade baixa (celular): as texturas grandes (bloco) saem com menos pixels. Definir antes de criar os materiais.
+let fatorResolucao = 1;
+export function definirResolucaoTexturas(fator = 1) {
+  fatorResolucao = Math.max(0.25, Math.min(1, fator));
+}
+
 /**
  * Texturas PBR do tipo: { map, normalMap, ormMap, tamM }. ormMap serve de aoMap (R) e roughnessMap (G).
  * Fora do navegador (testes em node) devolve null e os materiais ficam so com cor.
@@ -580,7 +586,13 @@ export function texturaPBR(tipo) {
   if (typeof document === 'undefined') return null;
   if (cache.has(tipo)) return cache.get(tipo);
   const d = GERADORES[tipo];
-  const [w, h] = d.tam;
+  let [w, h] = d.tam;
+  if (fatorResolucao < 1 && w * h > 512 * 512) {
+    // Mantem o numero de blocos inteiro na textura (geradores usam w/h para a escala).
+    const proporcao = h / w;
+    w = Math.round((w * fatorResolucao) / 24) * 24;
+    h = Math.round(w * proporcao);
+  }
   const rnd = aleatorio([...tipo].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7));
   const c = campos(w, h);
   d.gerar(w, h, rnd, c);

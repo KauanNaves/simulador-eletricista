@@ -9,6 +9,7 @@ import { criarEletrica } from './eletrica.js';
 import { criarTeste3d } from './teste3d.js';
 import { escolherQualidade } from './qualidade.js';
 import { criarMateriais, definirAmbiente } from './materiais.js';
+import { definirResolucaoTexturas } from './texturas.js';
 import { lampadaPendente, colocar } from './moveis.js';
 import { criarClose } from './close.js';
 import { criarPoeira } from './poeira.js';
@@ -133,6 +134,7 @@ function iluminacaoCasa(fase, qualidade, renderer) {
 
 export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true }) {
   const qualidade = escolherQualidade(qualidadePedida);
+  definirResolucaoTexturas(qualidade.nome === 'baixa' ? 0.67 : 1); // so vale antes do 1o criarMateriais
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1)); // leve para video integrado
   renderer.outputColorSpace = THREE.SRGBColorSpace;
