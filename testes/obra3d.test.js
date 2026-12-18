@@ -15,7 +15,7 @@ describe('obra 3D com a biblioteca de moveis', () => {
     obra.traverse((o) => o.isMesh && malhas++);
     expect(malhas).toBeLessThan(60);
     const paredes = obra.children.find((o) => o.name === 'paredes');
-    expect(paredes.children.map((m) => m.name).sort()).toEqual(['paredes-bloco', 'paredes-chapisco', 'paredes-corte', 'paredes-reboco']);
+    expect(paredes.children.map((m) => m.name).sort()).toEqual(['paredes-bloco', 'paredes-chapisco', 'paredes-corte']);
   });
 
   it('folha da porta aberta para dentro do banheiro, junto ao batente de x = 100', () => {

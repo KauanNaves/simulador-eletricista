@@ -26,6 +26,10 @@ import { criarBancada } from './ui/bancada.js';
 import { criarResultado } from './ui/resultado.js';
 import { criarToque } from './ui/toque.js';
 import { telaCheiaPaisagem } from './pwa.js';
+import { som } from './cena/som.js';
+import { criarBotaoMudo } from './ui/botaoMudo.js';
+import { ligarSonsDoJogo } from './somDoJogo.js';
+import { criarDemoClose } from './cena/closeDemo.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -101,6 +105,9 @@ function aoPainel(aberto) {
   sincronizar(jogo.estado);
 }
 const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado, paineis, aoFinalizar: finalizar, aoPainel });
+// Som (Web Audio sintetizado; liga no primeiro gesto) e botao de mudo no HUD.
+criarBotaoMudo(raizHud, som);
+const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
 function finalizar() {
   finalizado = true;
@@ -364,5 +371,15 @@ if (DEV) {
     toqueEstado: () => toque?.estadoDebug() ?? null,
     /** Liga/desliga o balanco de caminhada. */
     balanco: (v) => (cena.controles.balanco = v),
+    /**
+     * Close (montagem): a API de src/cena/close.js mais demo('quadro' | 'caixa') para testar (quadro aberto montado ou
+     * uma caixa chumbada com pontas de fio; tocar num parafuso aperta, num disjuntor liga) e sair().
+     */
+    close: Object.assign(Object.create(cena.close), criarDemoClose({ cenaApi: cena, fase, obterEstado: () => jogo.estado }), {
+      sair: (o) => cena.close.sair(o),
+      estado: () => cena.close.estado(),
+    }),
+    /** Sons: tocar(nome), nomes, mudo (get/set), passos(v). */
+    som: { tocar: (n, o) => som.tocar(n, o), nomes: som.nomes, mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)), passos: (v) => (sons.passos = !!v), ativo: () => som.ativo },
   };
 }

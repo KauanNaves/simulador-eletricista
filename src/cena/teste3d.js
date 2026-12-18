@@ -8,6 +8,7 @@ import { rotaCircuito } from '../jogo/circuitos.js';
 import { distanciasAoQuadro } from '../jogo/tracado.js';
 import { fiosPuxados } from '../jogo/fios.js';
 import { idCaixa } from '../jogo/obra.js';
+import { bocalLampada, moduloTomada, moduloInterruptor, espelho as espelhoPeca, suporte, ligarInterruptor } from './pecas.js';
 
 const GERAL = 'geral';
 const W_MOD = 1.8; // largura de um modulo DIN (cm)
@@ -374,30 +375,43 @@ export function criarTeste3d(fase) {
     });
   }
 
-  function espelho(g, p, interruptorLigado) {
+  // Tomada/interruptor montados (pecas.js): suporte + modulo + espelho, no tamanho da caixa chumbada.
+  // g esta em cm (escala CM): as pecas, em metros, entram com escala 1/CM.
+  function emCm(obj) {
+    obj.scale.setScalar(1 / CM);
+    return obj;
+  }
+  function espelho(g, p, interruptorLigado, tipoCaixa = '4x2', modulo = null) {
     const alvo = p.tipo === 'interruptor' ? { tipo: 'interruptor', id: p.id } : null;
-    const e = malha(geo.espelho, mat.espelho, alvo);
-    e.position.z = 0.3;
-    g.add(e);
+    const tipo = tipoCaixa === '4x4' ? '4x4' : '4x2';
+    const sup = emCm(suporte({ tipo }));
+    g.add(sup);
+    const pos = sup.userData.posicoes;
+    let mod;
     if (p.tipo === 'tomada') {
-      const m = new THREE.Mesh(geo.modulo, mat.tomada);
-      m.position.z = 0.62;
-      g.add(m);
+      mod = moduloTomada({ correnteA: modulo?.correnteA === 20 ? 20 : 10 });
+      mod.position.copy(pos[0]).add(pos[1]).multiplyScalar(0.5);
     } else {
-      const t = malha(geo.tecla, mat.tecla, alvo);
-      t.position.z = 0.75;
-      t.rotation.x = interruptorLigado ? -0.14 : 0.14;
-      g.add(t);
+      mod = moduloInterruptor({ tipo: modulo?.tipo === 'interruptor-paralelo' ? 'paralelo' : 'simples' });
+      mod.position.copy(pos[1]);
+      ligarInterruptor(mod, interruptorLigado, { imediato: true });
+    }
+    g.add(emCm(mod));
+    const esp = emCm(espelhoPeca({ tipo }));
+    g.add(esp);
+    for (const o of [sup, mod, esp]) {
+      o.traverse((k) => {
+        if (!k.isMesh || !alvo) return;
+        k.userData.alvo = alvo;
+        alvos.push(k);
+      });
     }
   }
 
   function lampada(g, acesa) {
-    const b = new THREE.Mesh(geo.bocal, mat.bocal);
-    b.position.z = 2.25;
+    const b = emCm(bocalLampada({ acesa }));
     g.add(b);
-    const l = new THREE.Mesh(geo.lampada, acesa ? mat.lampadaOn : mat.lampadaOff);
-    l.position.z = 7.2;
-    g.add(l);
+    return b;
   }
 
   /** Chuveiro no ponto (no lugar das pontas de fio). s = efeitos.chuveiros[pontoId] (agua, aquecendo, choque). */
@@ -484,13 +498,13 @@ export function criarTeste3d(fase) {
       if (!conds && !testar) continue;
       const g = grupoNoPonto(p);
       const laje = p.normal.y === -1;
-      if (testar && (p.tipo === 'tomada' || p.tipo === 'interruptor')) espelho(g, p, efeitos?.interruptores?.[p.id] !== false);
+      if (testar && (p.tipo === 'tomada' || p.tipo === 'interruptor')) espelho(g, p, efeitos?.interruptores?.[p.id] !== false, (inst.caixas || []).find((c) => c.pontoId === p.id)?.tipo, estado.montagem?.caixas?.[idCaixa(p.id)]?.modulo);
       else if (testar && p.tipo === 'luz') {
         lampada(g, acesas.has(p.id));
         if (acesas.has(p.id)) {
-          luzTeto.position.copy(frente(p, 16));
-          luzTeto.intensity = 4;
-          sprite(halo, frente(p, 7.5), 0.42);
+          // A luz do comodo acende de verdade (o halo e o vidro emissivo vem do bocal).
+          luzTeto.position.copy(frente(p, 13));
+          luzTeto.intensity = 6;
         }
       } else if (testar && p.tipo === 'chuveiro') chuveiro(g, p, efeitos?.chuveiros?.[p.id]);
       else if (conds) pontasDeFio(g, conds, laje);

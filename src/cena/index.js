@@ -9,7 +9,11 @@ import { criarEletrica } from './eletrica.js';
 import { criarTeste3d } from './teste3d.js';
 import { escolherQualidade } from './qualidade.js';
 import { criarMateriais, definirAmbiente } from './materiais.js';
+import { definirResolucaoTexturas } from './texturas.js';
 import { lampadaPendente, colocar } from './moveis.js';
+import { criarClose } from './close.js';
+import { criarPoeira } from './poeira.js';
+import { animarPecas } from './pecas.js';
 
 // Lampadas de obra (cm): gancho no teto e comprimento do fio. A primeira e a principal (com sombra).
 const LAMPADAS_OBRA = [
@@ -130,6 +134,7 @@ function iluminacaoCasa(fase, qualidade, renderer) {
 
 export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true }) {
   const qualidade = escolherQualidade(qualidadePedida);
+  definirResolucaoTexturas(qualidade.nome === 'baixa' ? 0.67 : 1); // so vale antes do 1o criarMateriais
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1)); // leve para video integrado
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -177,6 +182,11 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   const teste3d = comEletrica ? criarTeste3d(fase) : { ...vazio, desenhar() {} };
   cena.add(teste3d.grupo);
   planta.extras.add(eletrica.grupoPlanta);
+  // Juice: poeira ao chumbar caixa.
+  const poeira = criarPoeira();
+  cena.add(poeira.objeto);
+  // Close (montagem em close): a camera de primeira pessoa e emprestada enquanto ativo.
+  const close = criarClose({ cena, camera: camFP, renderer, controles, obstaculos: [obra] });
 
   let vista = 'primeira-pessoa';
   let largura = 1;
@@ -218,7 +228,10 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   function quadro() {
     relogio.update();
     const dt = relogio.getDelta();
-    controles.atualizar(dt);
+    if (close.ativo || close.emTransicao) close.atualizar(dt);
+    else controles.atualizar(dt);
+    poeira.atualizar(dt);
+    animarPecas(teste3d.grupo, dt);
     ilum.atualizar?.(camFP.position, dt);
     eletrica.animar(dt);
     teste3d.animar(dt);
@@ -266,7 +279,13 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     /** Registra uma funcao chamada a cada quadro com o dt (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
     /** O que esta sob a mira (centro da tela), em cm. */
-    mirar: () => (vista === 'primeira-pessoa' ? eletrica.mirar(camFP, teste3d.alvos) : null),
+    mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, teste3d.alvos) : null),
+    /** Montagem em close (src/cena/close.js). */
+    close,
+    /** Efeitos de "juice": poeira(posCm, normal) solta poeira e caquinhos da parede. */
+    efeitos: { poeira: (posCm, normal, opcoes) => poeira.emitir(posCm, normal, opcoes) },
+    camera: camFP,
+    cena3d: cena,
     /** Redesenha pontos, caixas e eletrodutos a partir do estado (e os rotulos da planta). */
     desenharEletrica(estado, opcoes) {
       planta.definirRotulos(eletrica.desenhar(estado, opcoes));

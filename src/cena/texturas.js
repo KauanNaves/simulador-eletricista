@@ -198,8 +198,16 @@ const GERADORES = {
     c.rug.fill(0.97);
   } },
 
-  // Bloco ceramico (29 x 19 cm + junta de 1 cm), em amarracao. 0,60 x 0,80 m = 2 blocos x 4 fiadas.
-  bloco: { tam: [384, 512], tamM: [0.6, 0.8], forca: 2, gerar(w, h, rnd, c) {
+  // Bloco ceramico aparente da obra (antes do reboco): face 29 x 19 cm com estrias horizontais (bloco de
+  // vedacao de furos horizontais), junta de argamassa de 1 cm recuada, cor laranja-avermelhada variando por
+  // bloco, quinas lascadas e borra de argamassa. 1,20 x 0,80 m = 4 blocos x 4 fiadas em amarracao, 8 px/cm.
+  bloco: { tam: [960, 640], tamM: [1.2, 0.8], forca: 2.6, gerar: (w, h, rnd, c) => gerarBloco(w, h, rnd, c, false) },
+
+  // Variante com os furos aparentes (tijolo assentado com os furos para fora): catalogo e variacoes.
+  blocoFurado: { tam: [960, 640], tamM: [1.2, 0.8], forca: 2.4, gerar: (w, h, rnd, c) => gerarBloco(w, h, rnd, c, true) },
+
+  // Bloco ceramico de face lisa com estrias (antigo; fica para o catalogo e variacoes).
+  blocoEstriado: { tam: [384, 512], tamM: [0.6, 0.8], forca: 2, gerar(w, h, rnd, c) {
     const pxm = w / 0.6;
     const fiada = 0.2 * pxm, comp = 0.3 * pxm, junta = 0.011 * pxm;
     const tons = Array.from({ length: 16 }, () => { const k = 1 + (rnd() - 0.5) * 0.14; return [0.64 * k, 0.43 * k * (1 + (rnd() - 0.5) * 0.06), 0.33 * k]; });
@@ -364,6 +372,172 @@ const GERADORES = {
   } },
 };
 
+/**
+ * Bloco furado: cada bloco tem a casca (borda) de 1 cm, septos de 0,8 cm e 3 x 2 furos de cantos
+ * arredondados. Dentro do furo a cor ja sai escura (a luz direta nao sabe da oclusao: so o aoMap nao basta)
+ * e o fundo de baixo do furo, que recebe a luz de cima, um pouco mais claro.
+ */
+function gerarBloco(w, h, rnd, c, furado) {
+  const pxcm = w / 120;
+  const comp = 30 * pxcm, fiada = 20 * pxcm, junta = 1.0 * pxcm;
+  const casca = 1.8 * pxcm, septo = 1.3 * pxcm, raioFuro = 0.7 * pxcm;
+  const estrias = 9; // sulcos horizontais na face do bloco
+  const lascas = Array.from({ length: 64 }, () => (rnd() < 0.3 ? { canto: (rnd() * 4) | 0, r: (0.8 + rnd() * 1.6) * pxcm } : null));
+  const colunas = 3, linhas = 2;
+  const bw = comp - junta, bh = fiada - junta;
+  const fw = (bw - 2 * casca - (colunas - 1) * septo) / colunas;
+  const fh = (bh - 2 * casca - (linhas - 1) * septo) / linhas;
+  const nBlocos = (w / comp) * (h / fiada) * 2;
+  // Tom de cada bloco: laranja-avermelhado, uns mais queimados (escuros/vermelhos), uns mais claros.
+  const tons = Array.from({ length: nBlocos }, () => {
+    // Variacao contida: bloco muito diferente denuncia a repeticao da textura (1,2 x 0,8 m) de longe.
+    const k = 0.92 + rnd() * 0.16;
+    const ver = (rnd() - 0.5) * 0.1; // mais vermelho ou mais laranja
+    const queimado = rnd() < 0.12 ? 0.9 : 1;
+    return [0.75 * k * queimado, (0.42 - ver * 0.6) * k * queimado * queimado, (0.27 - ver * 0.3) * k * queimado];
+  });
+  // Borra de argamassa em alguns blocos (perto da junta de baixo ou de um lado).
+  const borras = Array.from({ length: nBlocos }, () => (rnd() < 0.35 ? { lado: rnd() < 0.6 ? 'baixo' : 'lado', forca: 0.4 + rnd() * 0.5 } : null));
+  const borda = fbm(w, h, 48, 32, 3, rnd);
+  const mancha = fbm(w, h, 8, 6, 3, rnd);
+  const fino = fbm(w, h, 120, 80, 2, rnd);
+  const arg = fbm(w, h, 96, 64, 2, rnd);
+  const borraN = fbm(w, h, 24, 16, 3, rnd);
+  const sdRet = (px, py, x0, y0, rw, rh, r) => {
+    // distancia com sinal ao retangulo arredondado (negativa dentro)
+    const qx = Math.abs(px - (x0 + rw / 2)) - rw / 2 + r;
+    const qy = Math.abs(py - (y0 + rh / 2)) - rh / 2 + r;
+    return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+  };
+  for (let y = 0; y < h; y++) {
+    const fi = Math.floor(y / fiada);
+    const yy = y - fi * fiada;
+    const off = fi % 2 ? comp / 2 : 0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const xs = (x + off) % w;
+      const bi = Math.floor(xs / comp);
+      const bx = xs - bi * comp;
+      const idBloco = (fi * (w / comp) + bi) % nBlocos;
+      // Junta (com rebarba irregular): em cima e a esquerda de cada bloco.
+      const ruidoBorda = (borda[i] - 0.5) * 2.2 * pxcm * 0.6;
+      const dj = Math.min(yy, bx) - junta + ruidoBorda;
+      if (dj < 0) {
+        const a = arg[i];
+        const k = 0.86 + a * 0.24;
+        c.r[i] = 0.57 * k;
+        c.g[i] = 0.555 * k;
+        c.b[i] = 0.52 * k;
+        // Junta recuada ~6 mm: mais funda no meio, sobe suave ate a borda do bloco.
+        c.alt[i] = 0.2 + a * 0.12 + suave(clamp01(1 + dj / (0.45 * pxcm))) * 0.1;
+        c.rug[i] = 0.98;
+        c.ao[i] = 0.55 + a * 0.2;
+        continue;
+      }
+      const u = bx - junta, v = yy - junta; // dentro do bloco (px), v para baixo
+      const t = tons[idBloco];
+      const m = (0.88 + mancha[i] * 0.24) * (0.95 + fino[i] * 0.1);
+      let r = t[0] * m, g = t[1] * m, b = t[2] * m;
+      // Quina lascada (alguns blocos): um pedaco do canto mais fundo e mais claro (ceramica crua).
+      const la = lascas[idBloco % 64];
+      if (la) {
+        const cxq = la.canto & 1 ? bw : 0, cyq = la.canto & 2 ? bh : 0;
+        const dl = Math.hypot(u - cxq, v - cyq) - la.r * (0.7 + borda[i] * 0.6);
+        if (dl < 0) {
+          c.r[i] = t[0] * 1.08 * m;
+          c.g[i] = t[1] * 1.1 * m;
+          c.b[i] = t[2] * 1.12 * m;
+          c.alt[i] = 0.45 + Math.max(-1, dl / pxcm) * 0.1;
+          c.rug[i] = 0.95;
+          c.ao[i] = 0.75;
+          continue;
+        }
+      }
+      if (!furado) {
+        // Face com estrias: sulco arredondado a cada 19/9 cm; face levemente abaulada.
+        const fase = (v / bh) * estrias;
+        const sulco = Math.pow(Math.abs(Math.sin(fase * Math.PI)), 0.35);
+        const abaulado = 1 - Math.pow((v / bh - 0.5) * 2, 4) * 0.25;
+        const quina = clamp01(dj / (0.35 * pxcm));
+        const kS = 0.9 + sulco * 0.1;
+        c.r[i] = r * kS;
+        c.g[i] = g * kS;
+        c.b[i] = b * kS;
+        // Aresta arredondada: sai da altura da junta e sobe ate a face em ~6 mm (sem degrau de 1 px).
+        const ar = suave(clamp01(dj / (0.6 * pxcm)));
+        c.alt[i] = lerp(0.42, 0.62 + sulco * 0.1 + abaulado * 0.12 + 0.1 + (fino[i] - 0.5) * 0.05, ar);
+        c.rug[i] = 0.82 + (1 - sulco) * 0.08;
+        c.ao[i] = (0.84 + sulco * 0.16) * (0.85 + 0.15 * quina);
+        const bo = borras[idBloco];
+        if (bo) {
+          const dist = bo.lado === 'baixo' ? bh - v : u;
+          const lim = (0.4 + borraN[i] * 3.2) * pxcm * bo.forca;
+          if (dist < lim && borraN[i] > 0.42) {
+            const k = clamp01((lim - dist) / (0.6 * pxcm)) * clamp01((borraN[i] - 0.42) * 6);
+            c.r[i] = lerp(c.r[i], 0.6, k * 0.85);
+            c.g[i] = lerp(c.g[i], 0.585, k * 0.85);
+            c.b[i] = lerp(c.b[i], 0.55, k * 0.85);
+            c.alt[i] += k * 0.08;
+            c.rug[i] = lerp(c.rug[i], 0.98, k);
+          }
+        }
+        continue;
+      }
+      // Furo mais perto.
+      let d = 1e9, furoY0 = 0;
+      for (let cy = 0; cy < linhas; cy++) {
+        const y0 = casca + cy * (fh + septo);
+        for (let cx = 0; cx < colunas; cx++) {
+          const x0 = casca + cx * (fw + septo);
+          const dd = sdRet(u, v, x0, y0, fw, fh, raioFuro);
+          if (dd < d) {
+            d = dd;
+            furoY0 = y0;
+          }
+        }
+      }
+      const quinaBloco = clamp01(dj / (0.35 * pxcm)); // aresta do bloco levemente gasta
+      if (d < 0) {
+        // Dentro do furo: parede do furo (cai rapido) e fundo escuro.
+        const prof = clamp01(-d / (0.9 * pxcm));
+        // Fundo de baixo do furo (perto da borda de baixo) recebe luz de cima.
+        const doFundo = clamp01(1 - (furoY0 + fh - v) / (0.9 * pxcm));
+        const escuro = 0.3 + (1 - prof) * 0.45 + doFundo * (1 - prof * 0.5) * 0.25;
+        r *= escuro;
+        g *= escuro * 0.95;
+        b *= escuro * 0.92;
+        c.alt[i] = 0.62 * (1 - prof);
+        c.rug[i] = 0.95;
+        c.ao[i] = 0.25 + (1 - prof) * 0.55;
+      } else {
+        // Face do bloco: borda arredondada em volta do furo e na aresta.
+        const bisel = clamp01(d / (0.45 * pxcm));
+        c.alt[i] = 0.7 + bisel * 0.22 * quinaBloco + quinaBloco * 0.08 + (fino[i] - 0.5) * 0.06;
+        c.rug[i] = 0.8 + (1 - bisel) * 0.08;
+        c.ao[i] = 0.82 + 0.18 * bisel * quinaBloco;
+        // Borra de argamassa escorrida perto da junta.
+        const bo = borras[idBloco];
+        if (bo) {
+          const dist = bo.lado === 'baixo' ? bh - v : u;
+          const lim = (0.4 + borraN[i] * 3.2) * pxcm * bo.forca;
+          if (dist < lim && borraN[i] > 0.42) {
+            const k = clamp01((lim - dist) / (0.6 * pxcm)) * clamp01((borraN[i] - 0.42) * 6);
+            r = lerp(r, 0.6, k * 0.85);
+            g = lerp(g, 0.585, k * 0.85);
+            b = lerp(b, 0.55, k * 0.85);
+            c.alt[i] += k * 0.08;
+            c.rug[i] = lerp(c.rug[i], 0.98, k);
+          }
+        }
+      }
+      c.r[i] = r;
+      c.g[i] = g;
+      c.b[i] = b;
+    }
+  }
+  grao(c, w, h, rnd, 0.1, 0.07);
+}
+
 /** Pecas ceramicas com rejunte, bisel na borda e leve variacao de tom e veio. */
 function pecas(c, w, h, rnd, o) {
   const pw = w / o.nx, ph = h / o.ny;
@@ -398,6 +572,12 @@ function pecas(c, w, h, rnd, o) {
 
 const cache = new Map();
 
+// Qualidade baixa (celular): as texturas grandes (bloco) saem com menos pixels. Definir antes de criar os materiais.
+let fatorResolucao = 1;
+export function definirResolucaoTexturas(fator = 1) {
+  fatorResolucao = Math.max(0.25, Math.min(1, fator));
+}
+
 /**
  * Texturas PBR do tipo: { map, normalMap, ormMap, tamM }. ormMap serve de aoMap (R) e roughnessMap (G).
  * Fora do navegador (testes em node) devolve null e os materiais ficam so com cor.
@@ -406,7 +586,13 @@ export function texturaPBR(tipo) {
   if (typeof document === 'undefined') return null;
   if (cache.has(tipo)) return cache.get(tipo);
   const d = GERADORES[tipo];
-  const [w, h] = d.tam;
+  let [w, h] = d.tam;
+  if (fatorResolucao < 1 && w * h > 512 * 512) {
+    // Mantem o numero de blocos inteiro na textura (geradores usam w/h para a escala).
+    const proporcao = h / w;
+    w = Math.round((w * fatorResolucao) / 24) * 24;
+    h = Math.round(w * proporcao);
+  }
   const rnd = aleatorio([...tipo].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7));
   const c = campos(w, h);
   d.gerar(w, h, rnd, c);
