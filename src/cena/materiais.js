@@ -7,7 +7,13 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { texturaPBR, texturaCanvas } from './texturas.js';
 
 const MAX_AREAS = 24;
+// Aberturas das caixas chumbadas: a face da parede/laje some (discard) dentro da boca da caixa e o
+// interior da caixa (pecas.js) aparece de verdade, com profundidade, sem CSG na parede.
+export const MAX_ABERTURAS = 32;
 const aoUniforms = {
+  uAbertA: { value: Array.from({ length: MAX_ABERTURAS }, () => new THREE.Vector4(0, -99, 0, 0)) },
+  uAbertB: { value: Array.from({ length: MAX_ABERTURAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uNAbert: { value: 0 },
   uAreasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uBordasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(1, 1, 1, 1)) },
   uNAreasAO: { value: 0 },
@@ -29,6 +35,40 @@ export function configurarAOCantos(fase) {
   aoUniforms.uNAreasAO.value = areas.length;
   aoUniforms.uPeAO.value = fase.peDireitoCm / 100;
 }
+
+/**
+ * Bocas das caixas chumbadas (no maximo MAX_ABERTURAS). Cada uma: { centro: {x,y,z} em m (na face da
+ * parede), eixo: 0 | 1 | 2 (eixo da normal: x, y, z), meiaU, meiaV (m; u = z/x/x e v = y/z/y conforme o
+ * eixo), octogono: bool }. A face da parede dentro do retangulo (ou octogono) e a menos de 2 cm do plano some.
+ */
+export function definirAberturas(lista = []) {
+  const n = Math.min(lista.length, MAX_ABERTURAS);
+  for (let i = 0; i < n; i++) {
+    const a = lista[i];
+    aoUniforms.uAbertA.value[i].set(a.centro.x, a.centro.y, a.centro.z, a.octogono ? 1 : 0);
+    aoUniforms.uAbertB.value[i].set(a.eixo, a.meiaU, a.meiaV, 0);
+  }
+  aoUniforms.uNAbert.value = n;
+}
+
+const GLSL_ABERTURAS = /* glsl */ `
+uniform vec4 uAbertA[${MAX_ABERTURAS}];
+uniform vec4 uAbertB[${MAX_ABERTURAS}];
+uniform int uNAbert;
+bool dentroDeAbertura(vec3 p) {
+  for (int i = 0; i < ${MAX_ABERTURAS}; i++) {
+    if (i >= uNAbert) break;
+    vec4 a = uAbertA[i];
+    vec4 b = uAbertB[i];
+    vec3 d = p - a.xyz;
+    float dn = b.x < 0.5 ? d.x : (b.x < 1.5 ? d.y : d.z);
+    if (abs(dn) > 0.02) continue;
+    vec2 q = abs(b.x < 0.5 ? d.zy : (b.x < 1.5 ? d.xz : d.xy));
+    if (q.x < b.y && q.y < b.z && (a.w < 0.5 || q.x + q.y < b.y * 1.4142)) return true;
+  }
+  return false;
+}
+`;
 
 const GLSL_AO = /* glsl */ `
 uniform vec4 uAreasAO[${MAX_AREAS}];
@@ -64,7 +104,8 @@ function comAOCantos(m) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoAO;\nvarying vec3 vNormalAO;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoAO = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNormalAO = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + GLSL_AO)
+      .replace('#include <common>', '#include <common>\n' + GLSL_AO + GLSL_ABERTURAS)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (dentroDeAbertura(vMundoAO)) discard;')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float aoC = aoCantos(vMundoAO, normalize(vNormalAO)); reflectedLight.indirectDiffuse *= aoC; reflectedLight.directDiffuse *= mix(1.0, aoC, 0.5); reflectedLight.indirectSpecular *= aoC; }');
   };
   m.customProgramCacheKey = () => 'ao-cantos';
@@ -193,6 +234,8 @@ export function criarMateriais() {
 }
 
 let ambiente = null;
+/** Mapa de ambiente ja gerado (ou null antes de definirAmbiente / fora do navegador): pecas.js usa nos metais. */
+export const obterAmbiente = () => ambiente;
 /** Mapa de ambiente (reflexo de sala generica) so nos materiais que refletem. Chamar uma vez com o renderer. */
 export function definirAmbiente(renderer) {
   const m = criarMateriais();

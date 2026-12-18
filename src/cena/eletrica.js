@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { CM } from './construir.js';
 import { NOME_PONTO } from '../jogo/obra.js';
 import { QUADRO_ID, comprimentoM } from '../jogo/tracado.js';
+import { caixaEmbutir, destacarCaixa } from './pecas.js';
+import { definirAberturas } from './materiais.js';
 
 const ALCANCE_M = 4.5;
 // Eletrodutos na laje em camadas (so desenho), para os que se cruzam nao se atravessarem.
 // 3,4 cm > soma dos raios de dois eletrodutos de 32 mm.
 const PASSO_CAMADA_CM = 3.4;
-const DIMENSOES_CAIXA = { '4x2': [5.5, 10.5], '4x4': [10.5, 10.5], octogonal: [10.5, 10.5] }; // cm (largura, altura)
 
 const v3 = (p, d = { x: 0, y: 0, z: 0 }, s = 0) => new THREE.Vector3((p.x + d.x * s) * CM, (p.y + d.y * s) * CM, (p.z + d.z * s) * CM);
 
@@ -19,18 +20,75 @@ function orientar(obj, n) {
   else obj.rotation.set(0, Math.atan2(n.x, n.z), 0);
 }
 
-function texturaCorrugado() {
+// Corrugado: um gomo por repeticao em u (ao longo do tubo). Cor (crista clara, vale escuro) e normal
+// (anel em relevo: a inclinacao do gomo vai no canal x do espaco tangente).
+function texturasCorrugado() {
+  const W = 32, H = 4;
+  const cor = document.createElement('canvas');
+  const nrm = document.createElement('canvas');
+  cor.width = nrm.width = W;
+  cor.height = nrm.height = H;
+  const cc = cor.getContext('2d'), cn = nrm.getContext('2d');
+  const ic = cc.createImageData(W, H), inn = cn.createImageData(W, H);
+  for (let x = 0; x < W; x++) {
+    const f = (x + 0.5) / W;
+    // Perfil do gomo: crista larga e arredondada, vale estreito.
+    const alt = Math.pow(Math.sin(f * Math.PI), 0.6);
+    const d = 0.6 * Math.pow(Math.sin(f * Math.PI), -0.4) * Math.cos(f * Math.PI) * Math.PI; // derivada aprox.
+    const inc = Math.max(-2.2, Math.min(2.2, d * 0.32));
+    const l = Math.hypot(inc, 1);
+    const k = 0.55 + alt * 0.45;
+    for (let y = 0; y < H; y++) {
+      const i = (y * W + x) * 4;
+      ic.data[i] = ic.data[i + 1] = ic.data[i + 2] = k * 255;
+      ic.data[i + 3] = 255;
+      inn.data[i] = (-inc / l) * 127.5 + 127.5;
+      inn.data[i + 1] = 127.5;
+      inn.data[i + 2] = (1 / l) * 127.5 + 127.5;
+      inn.data[i + 3] = 255;
+    }
+  }
+  cc.putImageData(ic, 0, 0);
+  cn.putImageData(inn, 0, 0);
+  const t = new THREE.CanvasTexture(cor);
+  const n = new THREE.CanvasTexture(nrm);
+  for (const x of [t, n]) {
+    x.wrapS = x.wrapT = THREE.RepeatWrapping;
+    x.anisotropy = 4;
+  }
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { map: t, normalMap: n };
+}
+
+// Rasgo na parede para o eletroduto: faixa de bloco quebrado (mais escura) com borda irregular. Repete ao longo (v).
+function texturaRasgo() {
+  const W = 64, H = 256;
   const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 4;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 32, 0);
-  g.addColorStop(0, '#8d8d8d');
-  g.addColorStop(0.45, '#ffffff');
-  g.addColorStop(0.6, '#e6e6e6');
-  g.addColorStop(1, '#8d8d8d');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 32, 4);
+  const img = ctx.createImageData(W, H);
+  let s = 12345;
+  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
+  const bordas = Array.from({ length: 33 }, () => [rnd(), rnd()]);
+  bordas[32] = bordas[0];
+  for (let y = 0; y < H; y++) {
+    const f = (y / H) * 32, i0 = Math.floor(f), t = f - i0;
+    const be = (bordas[i0][0] * (1 - t) + bordas[i0 + 1][0] * t) * 0.16;
+    const bd = (bordas[i0][1] * (1 - t) + bordas[i0 + 1][1] * t) * 0.16;
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      const i = (y * W + x) * 4;
+      if (u < be || u > 1 - bd) continue;
+      const g = 0.8 + rnd() * 0.25;
+      const meio = Math.abs(u - 0.5) * 2;
+      img.data[i] = 120 * g * (0.75 + meio * 0.3);
+      img.data[i + 1] = 66 * g * (0.75 + meio * 0.3);
+      img.data[i + 2] = 44 * g * (0.75 + meio * 0.3);
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -56,8 +114,8 @@ function texturaFita() {
   return t;
 }
 
-// Cruz de lapis + etiqueta escrita na parede.
-function texturaMarca(ponto) {
+// Cruz de lapis + etiqueta escrita na parede (com caixa chumbada, so a etiqueta: a cruz ficou sob a caixa).
+function texturaMarca(ponto, semCruz = false) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 160;
@@ -65,12 +123,14 @@ function texturaMarca(ponto) {
   ctx.strokeStyle = 'rgba(48,48,52,0.9)';
   ctx.lineWidth = 3;
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(128 - 30, 96);
-  ctx.lineTo(128 + 30, 96);
-  ctx.moveTo(128, 96 - 30);
-  ctx.lineTo(128, 96 + 30);
-  ctx.stroke();
+  if (!semCruz) {
+    ctx.beginPath();
+    ctx.moveTo(128 - 30, 96);
+    ctx.lineTo(128 + 30, 96);
+    ctx.moveTo(128, 96 - 30);
+    ctx.lineTo(128, 96 + 30);
+    ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(48,48,52,0.9)';
   ctx.font = '600 25px system-ui, "Segoe UI", Ubuntu, sans-serif';
   ctx.textAlign = 'center';
@@ -89,16 +149,15 @@ export function criarEletrica(fase, obra) {
   grupoPlanta.name = 'eletrica-planta';
 
   // ---------- materiais e geometrias reaproveitados ----------
-  const corrugado = texturaCorrugado();
+  // Cores validadas (VALIDACAO.md item 23): corrugado amarelo na parede, laranja na laje.
+  const { map: corrugado, normalMap: corrugadoN } = texturasCorrugado();
+  const ns = new THREE.Vector2(1.6, 1.6);
   const mat = {
-    tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, roughness: 0.55 }),
-    tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, roughness: 0.55 }),
-    tuboQuente: new THREE.MeshStandardMaterial({ color: 0xd0180a, map: corrugado, roughness: 0.5, emissive: 0xff2a00, emissiveIntensity: 0.6 }),
+    tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5 }),
+    tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5 }),
+    tuboQuente: new THREE.MeshStandardMaterial({ color: 0xd0180a, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5, emissive: 0xff2a00, emissiveIntensity: 0.6 }),
     tuboPrevia: new THREE.MeshStandardMaterial({ color: 0xcfe8ff, map: corrugado, roughness: 0.55, transparent: true, opacity: 0.7 }),
-    caixa: new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
-    caixaAlerta: new THREE.MeshStandardMaterial({ color: 0xe5484d, roughness: 0.6, emissive: 0x5a0d10 }),
-    fundoCaixa: new THREE.MeshStandardMaterial({ color: 0x6b5208, roughness: 0.9 }),
-    massa: new THREE.MeshStandardMaterial({ color: 0x8f8c85, roughness: 1 }),
+    rasgo: new THREE.MeshStandardMaterial({ map: texturaRasgo(), roughness: 0.95, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     selecao: new THREE.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.9, depthTest: false }),
     fita: new THREE.MeshBasicMaterial({ map: texturaFita() }),
     previa: new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.05, gapSize: 0.035, depthTest: false, transparent: true }),
@@ -113,9 +172,6 @@ export function criarEletrica(fase, obra) {
     plano: new THREE.PlaneGeometry(1, 1),
     marca: new THREE.PlaneGeometry(0.4, 0.25).translate(0, 0.05, 0), // cruz no centro (0,0)
     anel: new THREE.RingGeometry(0.085, 0.1, 32),
-    aro: { '4x2': new THREE.BoxGeometry(0.055, 0.105, 0.006), '4x4': new THREE.BoxGeometry(0.105, 0.105, 0.006), octogonal: new THREE.CylinderGeometry(0.054, 0.054, 0.006, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 8) },
-    fundo: { '4x2': new THREE.PlaneGeometry(0.043, 0.093), '4x4': new THREE.PlaneGeometry(0.093, 0.093), octogonal: new THREE.CircleGeometry(0.047, 8).rotateZ(Math.PI / 8) },
-    massa: { '4x2': new THREE.CircleGeometry(0.1, 10).scale(0.75, 1, 1), '4x4': new THREE.CircleGeometry(0.11, 10), octogonal: new THREE.CircleGeometry(0.11, 10) },
     // planta: simbolos deitados (na planta o "para cima" da tela e -z)
     pCirculo: new THREE.CircleGeometry(0.07, 20).rotateX(-Math.PI / 2),
     pPequeno: new THREE.CircleGeometry(0.04, 16).rotateX(-Math.PI / 2),
@@ -261,7 +317,7 @@ export function criarEletrica(fase, obra) {
       }
       if (!curva.curves.length) return;
       const comp = curva.getLength();
-      const g = new THREE.TubeGeometry(curva, Math.max(6, Math.ceil(comp / 0.025)), r * CM, 8, false);
+      const g = new THREE.TubeGeometry(curva, Math.max(6, Math.ceil(comp / 0.025)), r * CM, 12, false);
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (comp / 0.009)); // um gomo a cada ~9 mm
       descartaveis.push(g);
@@ -270,9 +326,39 @@ export function criarEletrica(fase, obra) {
     return lista;
   }
 
-  function desenharPonto(p, selecionado) {
+  // Rasgo na parede sob cada trecho reto do eletroduto (so trechos de parede, no plano da parede).
+  function rasgos(caminho, diametroMm, aparar) {
+    const larg = (diametroMm / 10 + 2.2) * CM;
+    for (let i = 1; i < caminho.length; i++) {
+      let a = caminho[i - 1], b = caminho[i];
+      const n = b.normal;
+      if (!n || n.y === -1 || a.y >= pe - 0.5 && b.y >= pe - 0.5) continue;
+      if (a.normal && (a.normal.x !== n.x || a.normal.z !== n.z)) continue;
+      const va = v3(a), vb = v3(b);
+      const d = vb.clone().sub(va);
+      if (i === 1 && aparar[0]) va.add(d.clone().setLength(Math.min(aparar[0] * CM, d.length() / 2)));
+      if (i === caminho.length - 1 && aparar[1]) vb.sub(d.clone().setLength(Math.min(aparar[1] * CM, d.length() / 2)));
+      // Ate a laje: o rasgo vai ate o teto.
+      const len = va.distanceTo(vb);
+      if (len < 0.02) continue;
+      const geo = new THREE.PlaneGeometry(larg, len + larg * 0.6);
+      const uv = geo.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * ((len + larg) / 0.4));
+      descartaveis.push(geo);
+      const m = new THREE.Mesh(geo, mat.rasgo);
+      m.position.copy(va).add(vb).multiplyScalar(0.5).add(new THREE.Vector3(n.x, 0, n.z).multiplyScalar(0.0004));
+      orientar(m, n);
+      // PlaneGeometry: altura em y local; gira no plano da parede para seguir o trecho.
+      const lado = new THREE.Vector3(n.z, 0, -n.x);
+      const ang = Math.atan2(d.dot(lado), d.y);
+      m.rotateZ(-ang);
+      grupo.add(m);
+    }
+  }
+
+  function desenharPonto(p, selecionado, comCaixa = false) {
     const n = p.normal;
-    const t = texturaMarca(p);
+    const t = texturaMarca(p, comCaixa);
     const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
     descartaveis.push(t, m);
     const marca = malha(geo.marca, m, { tipo: 'ponto', id: p.id });
@@ -288,20 +374,25 @@ export function criarEletrica(fase, obra) {
     }
   }
 
+  // Caixa chumbada de verdade (pecas.js): a boca abre a parede (materiais.definirAberturas) e o copo aparece.
+  let aberturas = [];
   function desenharCaixa(c, p, alerta) {
     const n = p.normal;
-    const g = new THREE.Group();
-    g.position.copy(v3(p.posicao));
-    orientar(g, n);
+    const cx = caixaEmbutir({ tipo: c.tipo, chumbada: true });
+    cx.position.copy(v3(p.posicao));
+    orientar(cx, n);
+    cx.name = `caixa-${c.id}`;
     const alvo = { tipo: 'caixa', id: c.id, pontoId: p.id };
-    const massa = malha(geo.massa[c.tipo], mat.massa, alvo);
-    massa.position.z = 0.0012;
-    const aro = malha(geo.aro[c.tipo], alerta ? mat.caixaAlerta : mat.caixa, alvo);
-    aro.position.z = 0.002;
-    const fundo = malha(geo.fundo[c.tipo], mat.fundoCaixa, alvo);
-    fundo.position.z = 0.0052;
-    g.add(massa, aro, fundo);
-    grupo.add(g);
+    cx.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.alvo = alvo;
+      alvosEletrica.push(o);
+    });
+    if (alerta) destacarCaixa(cx, true);
+    grupo.add(cx);
+    const ab = cx.userData.abertura;
+    const eixo = n.y !== 0 ? 1 : n.x !== 0 ? 0 : 2;
+    aberturas.push({ centro: cx.position.clone(), eixo, meiaU: ab.meiaU, meiaV: ab.meiaV, octogono: ab.octogono });
   }
 
   // ---------- planta baixa ----------
@@ -342,12 +433,13 @@ export function criarEletrica(fase, obra) {
    */
   function desenhar(estado, { selecionadoId = null, destacados = new Set(), tracado = null, aquecidos = new Set() } = {}) {
     limpar();
+    aberturas = [];
     const inst = estado.instalacao;
     const rotulos = [];
     const caixaDe = new Map((inst.caixas || []).map((c) => [c.pontoId, c]));
     for (const p of inst.pontos) {
-      desenharPonto(p, p.id === selecionadoId);
       const c = caixaDe.get(p.id);
+      desenharPonto(p, p.id === selecionadoId, !!c);
       const alerta = destacados.has(p.id) || (c && destacados.has(c.id));
       if (c) desenharCaixa(c, p, alerta);
       simboloPlanta(p, alerta);
@@ -365,6 +457,7 @@ export function criarEletrica(fase, obra) {
       const aparar = [e.de === QUADRO_ID ? 0 : 5, e.ate === QUADRO_ID ? 0 : 5];
       const camada = camadas.get(e.id) * PASSO_CAMADA_CM;
       const quente = aquecidos.has(e.id);
+      rasgos(e.caminho, e.diametroMm, aparar);
       for (const t of tubos(e.caminho, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada)) grupo.add(t);
       for (let i = 1; i < e.caminho.length; i++) {
         const a = e.caminho[i - 1];
@@ -382,6 +475,7 @@ export function criarEletrica(fase, obra) {
       }
       if (melhor?.len > 20) rotulos.push({ texto: e.id, x: melhor.x, z: melhor.z, classe: 'eletroduto' });
     });
+    definirAberturas(aberturas);
     if (tracado && tracado.caminho.length > 1) {
       for (const t of tubos(tracado.caminho, tracado.diametroMm, mat.tuboPrevia, mat.tuboPrevia, null, [tracado.de === QUADRO_ID ? 0 : 5, 0])) grupo.add(t);
     }

@@ -2,7 +2,7 @@
 // Escala: o modelo de dados esta em cm; na cena 1 unidade = 1 m (CM = 0,01).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { criarMateriais, configurarAOCantos } from './materiais.js';
+import { criarMateriais, configurarAOCantos, definirAberturas } from './materiais.js';
 import { texturaCanvas } from './texturas.js';
 import { blocosDaFase, limitesDaFase, facesDoBox, soleirasDoBox } from './planta.js';
 import * as BIBLIOTECA from './moveis.js';
@@ -44,15 +44,24 @@ export function caixaCm({ x1, z1, x2, z2, y1, y2 }, material) {
 const FACES = ['+x', '-x', '+y', '-y', '+z', '-z'];
 
 /**
- * Acabamento de cada face de parede: topo = corte (planta), corredor com bloco aparente no fundo
- * e chapisco na divisoria (a obra esta em fases), o resto rebocado.
+ * Parede ainda sem acabamento (a eletrica embutida vem antes do reboco): bloco ceramico aparente.
+ * Trocar para 'reboco' quando existir a etapa de rebocar.
+ */
+export const PAREDE_SEM_ACABAMENTO = 'bloco';
+
+/**
+ * Acabamento de cada face de parede: topo = corte (planta). Banheiro: tudo em bloco aparente (e onde se
+ * marcam os pontos e se chumbam as caixas), menos a divisoria do lado do corredor, ja chapiscada (a obra
+ * esta em fases). Casa: o que viria rebocado ainda esta no bloco; a fachada e bloco com luz do dia.
  */
 function acabamento(bloco, face) {
   if (face === '+y') return 'corte';
-  if (bloco.acabamentos) return bloco.acabamentos[face] ?? 'reboco'; // casa: chapisco nas faces de fora
-  if (bloco.id === 'fundo-corredor' && face === '-z') return 'bloco';
+  if (bloco.acabamentos) {
+    const a = bloco.acabamentos[face] ?? 'reboco';
+    return a === 'reboco' ? PAREDE_SEM_ACABAMENTO : a;
+  }
   if (bloco.id.startsWith('divisoria') && face === '+z') return 'chapisco';
-  return 'reboco';
+  return PAREDE_SEM_ACABAMENTO;
 }
 
 /** Paredes fundidas por acabamento: poucas chamadas de desenho para a obra toda. */
@@ -395,6 +404,7 @@ function construirCasa(fase, mat) {
 export function construirObra(fase) {
   const mat = criarMateriais();
   configurarAOCantos(fase);
+  definirAberturas([]); // obra nova: nenhuma caixa chumbada ainda (os materiais sao compartilhados)
   if (fase.tipo === 'casa') return construirCasa(fase, mat);
   const lim = limitesDaFase(fase);
   const obra = new THREE.Group();
