@@ -1079,10 +1079,10 @@ export function destacarCaixa(peca, alerta = true) {
 function alvo(parte, { dz = 0, rx = 0, ry = 0, rz = null, imediato = false } = {}) {
   if (!parte) return;
   const b = parte.userData.base;
-  parte.userData.alvo = { pos: b.pos.clone().add(new THREE.Vector3(0, 0, dz)), rx, ry, rz: rz ?? parte.userData.alvo?.rz ?? 0 };
+  parte.userData.alvoAnim = { pos: b.pos.clone().add(new THREE.Vector3(0, 0, dz)), rx, ry, rz: rz ?? parte.userData.alvoAnim?.rz ?? 0 };
   if (imediato) {
-    parte.position.copy(parte.userData.alvo.pos);
-    parte.rotation.set(rx, ry, parte.userData.alvo.rz);
+    parte.position.copy(parte.userData.alvoAnim.pos);
+    parte.rotation.set(rx, ry, parte.userData.alvoAnim.rz);
   }
 }
 
@@ -1107,7 +1107,7 @@ export function apertarBorne(peca, nome, apertado = true, { imediato = false } =
   const p = peca.userData.partes[b?.parafuso ?? `parafuso:${nome}`];
   if (!p) return false;
   // A cabeca desce para dentro da peca (parafuso virado para -z, atras dos modulos, desce para +z).
-  const giro = (p.userData.alvo?.rz ?? 0) + (apertado ? 1 : -1) * PI * 5;
+  const giro = (p.userData.alvoAnim?.rz ?? 0) + (apertado ? 1 : -1) * PI * 5;
   alvo(p, { dz: apertado ? -0.0015 * (p.userData.sentido ?? 1) : 0, rz: giro, imediato });
   p.userData.apertado = apertado;
   return true;
@@ -1157,7 +1157,7 @@ export function apertarBotaoTeste(peca) {
 export function animarPecas(raiz, dt) {
   const k = 1 - Math.exp(-dt * 16);
   raiz.traverse((o) => {
-    const a = o.userData?.alvo;
+    const a = o.userData?.alvoAnim; // (userData.alvo e o alvo da mira, de eletrica/teste3d)
     if (!a) return;
     o.position.lerp(a.pos, k);
     o.rotation.x += (a.rx - o.rotation.x) * k;

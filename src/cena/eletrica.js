@@ -454,10 +454,11 @@ export function criarEletrica(fase, obra) {
     }
     const camadas = camadasNaLaje(inst.eletrodutos);
     inst.eletrodutos.forEach((e) => {
-      const aparar = [e.de === QUADRO_ID ? 0 : 5, e.ate === QUADRO_ID ? 0 : 5];
+      // O tubo para logo acima da caixa (espelho tem 5,8 cm de meia altura); o rasgo vai ate a boca da caixa.
+      const aparar = [e.de === QUADRO_ID ? 0 : 5.9, e.ate === QUADRO_ID ? 0 : 5.9];
       const camada = camadas.get(e.id) * PASSO_CAMADA_CM;
       const quente = aquecidos.has(e.id);
-      rasgos(e.caminho, e.diametroMm, aparar);
+      rasgos(e.caminho, e.diametroMm, aparar.map((a) => (a ? 4.6 : 0)));
       for (const t of tubos(e.caminho, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada)) grupo.add(t);
       for (let i = 1; i < e.caminho.length; i++) {
         const a = e.caminho[i - 1];
