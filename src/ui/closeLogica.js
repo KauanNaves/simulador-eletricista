@@ -1,0 +1,312 @@
+// Regras puras do close da montagem (etapas 7 e 8), sem DOM e sem three.js: ferramentas, inventario do
+// catalogo (regras.json -> montagem.catalogo) com preco, descricao do que esta numa caixa ou no quadro
+// (o 3D e a UI desenham isso), qual alvo o toque pegou, que acao o toque/segurar vira, medida do decape,
+// encaixe no trilho, dica do proximo passo e etiquetas. A parte de DOM fica em closeUi.js; a cena em
+// src/cena/montagem3d.js; o controlador em src/montagemClose.js.
+import { QUADRO, GERAL_ETIQUETA, MODULOS, QUADRO_PADRAO } from '../jogo/montagem.js';
+import { NOME_PONTO } from '../jogo/obra.js';
+import { larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
+
+export { descreverCaixa, descreverQuadro, textoEtiqueta, opcoesEtiqueta, rotuloBorne, larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
+
+export const FERRAMENTAS = Object.freeze([
+  { id: 'mao', nome: 'Mão', tecla: '1' },
+  { id: 'desencapador', nome: 'Desencapador', tecla: '2' },
+  { id: 'chave', nome: 'Chave de fenda', tecla: '3' },
+  { id: 'etiqueta', nome: 'Etiqueta', tecla: '4' },
+]);
+
+/** Tempo segurando a chave de fenda no parafuso ate apertar (s). */
+export const TEMPO_APERTO_S = 0.6;
+/** Segurar menos que isto e toque (seleciona), nao decape (s). */
+export const TOQUE_MAX_S = 0.2;
+/** Velocidade do decape enquanto segura o desencapador (mm/s) e o maximo. */
+export const DECAPE_MM_POR_S = 10;
+export const DECAPE_MAX_MM = 30;
+/** Raio (px) em volta do alvo que ainda conta como toque nele (mouse e dedo). */
+export const RAIO_MOUSE_PX = 26;
+export const RAIO_DEDO_PX = 36;
+
+const real = (v) => `R$ ${Number(v).toFixed(2).replace('.', ',')}`;
+export const formatarPreco = real;
+
+// ---------- inventario ----------
+const NOME_CURTO_MODULO = {
+  'interruptor-simples': 'Interruptor simples',
+  'interruptor-paralelo': 'Interruptor paralelo',
+  bocal: 'Bocal E27',
+  plafon: 'Plafon E27',
+  chuveiro: 'Chuveiro (conector)',
+};
+
+/** Modulos do catalogo: [{ chave, modulo: { tipo, correnteA? }, nome, preco, precoTexto }]. */
+export function inventarioModulos(regras) {
+  const cat = regras.montagem.catalogo.modulos;
+  const r = [];
+  for (const tipo of Object.keys(MODULOS)) {
+    const c = cat[tipo];
+    if (!c) continue;
+    if (tipo === 'tomada') {
+      for (const a of Object.keys(c.precoPorCorrente).map(Number).sort((x, y) => x - y)) {
+        r.push({ chave: `tomada-${a}`, modulo: { tipo, correnteA: a }, nome: `Tomada ${a} A`, preco: c.precoPorCorrente[a] });
+      }
+    } else r.push({ chave: tipo, modulo: { tipo }, nome: NOME_CURTO_MODULO[tipo] ?? c.nome, preco: c.preco });
+  }
+  return r.map((i) => ({ ...i, precoTexto: real(i.preco) }));
+}
+
+export const CATEGORIAS_QUADRO = Object.freeze([
+  { id: 'disjuntor', nome: 'Disjuntor' },
+  { id: 'dr', nome: 'DR' },
+  { id: 'idr', nome: 'DDR' },
+  { id: 'dps', nome: 'DPS' },
+]);
+
+
+/**
+ * Itens do quadro da categoria escolhida: [{ chave, componente, nome, preco, precoTexto, largura }].
+ * filtro: { categoria: 'disjuntor'|'dr'|'idr'|'dps', polos: 1|2, curva: 'B'|'C' }.
+ */
+export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C' } = {}) {
+  const cat = regras.montagem.catalogo.quadro;
+  const correntes = (precos) => Object.keys(precos).map(Number).sort((a, b) => a - b);
+  let r = [];
+  if (categoria === 'disjuntor') {
+    const precos = cat.disjuntor.precos[String(polos)]?.[curva] ?? {};
+    r = correntes(precos).map((a) => ({ chave: `disjuntor-${polos}-${curva}-${a}`, componente: { tipo: 'disjuntor', polos, curva, correnteA: a }, nome: `${polos}P ${curva}${a}`, preco: precos[a] }));
+  } else if (categoria === 'dr') {
+    r = correntes(cat.dr.precos).map((a) => ({ chave: `dr-${a}`, componente: { tipo: 'dr', correnteA: a, sensibilidadeMa: cat.dr.sensibilidadeMa }, nome: `DR ${a} A`, preco: cat.dr.precos[a] }));
+  } else if (categoria === 'idr') {
+    r = correntes(cat.idr.precos).map((a) => ({ chave: `idr-${a}`, componente: { tipo: 'idr', correnteA: a, curva: cat.idr.curva, sensibilidadeMa: cat.idr.sensibilidadeMa }, nome: `DDR ${cat.idr.curva}${a}`, preco: cat.idr.precos[a] }));
+  } else if (categoria === 'dps') {
+    r = [{ chave: 'dps', componente: { tipo: 'dps' }, nome: 'DPS 20 kA', preco: cat.dps.preco }];
+  }
+  return r.map((i) => ({ ...i, precoTexto: real(i.preco), largura: larguraComponente(i.componente) }));
+}
+
+/** Nome do componente instalado (ex.: 'Disjuntor 1P C10', 'DR 40 A 30 mA'). */
+export function nomeComponente(c) {
+  if (c.tipo === 'disjuntor') return `Disjuntor ${c.polos}P ${c.curva}${c.correnteA}`;
+  if (c.tipo === 'dr') return `DR ${c.correnteA} A ${c.sensibilidadeMa} mA`;
+  if (c.tipo === 'idr') return `DDR ${c.curva}${c.correnteA} ${c.sensibilidadeMa} mA`;
+  return 'DPS';
+}
+
+// ---------- etiquetas ----------
+/** Texto curto da etiqueta: 'GERAL', 'C1 LUZ', 'C2 TUG', 'C3 CHUV.' (chuveiro) ou 'C4 TUE'. */
+exporgado, meio da curva),
+// borne, parafuso, componente (retangulo na tela).
+const PRIORIDADE = {
+  mao: { borne: 0, ponta: 1, fio: 2, componente: 3 },
+  desencapador: { ponta: 0, fio: 1 },
+  chave: { parafuso: 0 },
+  etiqueta: { componente: 0 },
+};
+
+function distancia(c, x, y) {
+  if (c.x1 != null) {
+    const dx = Math.max(c.x1 - x, 0, x - c.x2);
+    const dy = Math.max(c.y1 - y, 0, y - c.y2);
+    return Math.hypot(dx, dy);
+  }
+  return Math.hypot(c.x - x, c.y - y);
+}
+
+/**
+ * Candidato que o toque em (x, y) pega com a ferramenta: o mais perto dentro do raio, desempatando pela prioridade
+ * da ferramenta. Bornes so contam com uma ponta selecionada. candidatos: [{ tipo, id, x, y } | { tipo, id, x1, y1, x2, y2 }].
+ */
+export function escolherAlvo(candidatos, x, y, { ferramenta = 'mao', selecionado = null, raioPx = RAIO_MOUSE_PX } = {}) {
+  const prio = PRIORIDADE[ferramenta] ?? PRIORIDADE.mao;
+  let melhor = null;
+  let melhorNota = Infinity;
+  for (const c of candidatos) {
+    if (!(c.tipo in prio)) continue;
+    if (c.tipo === 'borne' && !selecionado) continue;
+    const d = distancia(c, x, y);
+    if (d > raioPx) continue;
+    const nota = d + prio[c.tipo] * 6;
+    if (nota < melhorNota) {
+      melhorNota = nota;
+      melhor = c;
+    }
+  }
+  return melhor;
+}
+
+/**
+ * Toque curto (ou segurar que nao chegou a agir) vira acao:
+ * { tipo: 'selecionar', fio } | 'deselecionar' | { tipo: 'ligar', fio, borne } | { tipo: 'desligar', fio } |
+ * { tipo: 'etiquetar', componenteId } | { tipo: 'aviso', texto } | { tipo: 'nada' }.
+ * ctx: { ferramenta, selecionado, tampa (quadro com a tampa fechada) }.
+ */
+export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tampa = false } = {}) {
+  if (!alvo) return selecionado ? { tipo: 'deselecionar' } : { tipo: 'nada' };
+  const fiosBloqueados = tampa && alvo.tipo !== 'componente';
+  if (fiosBloqueados) return { tipo: 'aviso', texto: 'A tampa está fechada: abra a tampa para mexer nos fios.' };
+  if (ferramenta === 'mao') {
+    if (alvo.tipo === 'ponta') return alvo.id === selecionado ? { tipo: 'deselecionar' } : { tipo: 'selecionar', fio: alvo.id };
+    if (alvo.tipo === 'fio') return { tipo: 'desligar', fio: alvo.id };
+    if (alvo.tipo === 'borne') return selecionado ? { tipo: 'ligar', fio: selecionado, borne: alvo.id } : { tipo: 'nada' };
+    if (alvo.tipo === 'componente') return { tipo: 'aviso', texto: 'Arraste para mudar de lugar; solte fora do trilho para tirar.' };
+  }
+  if (ferramenta === 'desencapador') {
+    if (alvo.tipo === 'ponta') return { tipo: 'selecionar', fio: alvo.id, aviso: 'Segure na ponta para descascar.' };
+    if (alvo.tipo === 'fio') return { tipo: 'aviso', texto: 'Este fio está ligado: solte-o com a Mão antes de descascar de novo.' };
+  }
+  if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aviso', texto: 'Segure a chave no parafuso para apertar.' };
+  if (ferramenta === 'etiqueta' && alvo.tipo === 'componente') return { tipo: 'etiquetar', componenteId: alvo.id };
+  return { tipo: 'nada' };
+}
+
+/**
+ * Dedo/botao desceu num alvo: comeca um gesto que segura o ponteiro (sem orbitar) ou null (deixa a camera orbitar).
+ * { tipo: 'decape', fio } | { tipo: 'aperto', borne } | { tipo: 'arrastarFio', fio } | { tipo: 'arrastarComponente', componenteId } | { tipo: 'toque' }.
+ */
+export function gestoDoPressionar(alvo, { ferramenta = 'mao', tampa = false } = {}) {
+  if (!alvo) return null;
+  if (tampa && alvo.tipo !== 'componente') return { tipo: 'toque' };
+  if (ferramenta === 'mao' && alvo.tipo === 'ponta') return { tipo: 'arrastarFio', fio: alvo.id };
+  if (ferramenta === 'mao' && alvo.tipo === 'componente') return tampa ? { tipo: 'toque' } : { tipo: 'arrastarComponente', componenteId: alvo.id };
+  if (ferramenta === 'desencapador' && alvo.tipo === 'ponta') return { tipo: 'decape', fio: alvo.id };
+  if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aperto', borne: alvo.id };
+  return { tipo: 'toque' };
+}
+
+/** mm descascados depois de segurar `segundos` (passo de 0,5 mm; ate DECAPE_MAX_MM). */
+export function mmDoDecape(segundos) {
+  const t = Math.max(0, Number(segundos) - TOQUE_MAX_S * 0.75);
+  return Math.round(Math.min(DECAPE_MAX_MM, t * DECAPE_MM_POR_S) * 2) / 2;
+}
+
+/** Faixa do decape (regras.json -> montagem.decape): 'ideal' | 'aceitavel' | 'curto' | 'longo' | 'nada'. */
+export function avaliarDecape(mm, regras) {
+  const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
+  if (!(mm > 0)) return 'nada';
+  if (mm >= idealMinMm && mm <= idealMaxMm) return 'ideal';
+  if (mm < idealMinMm - folgaMm) return 'curto';
+  if (mm > idealMaxMm + folgaMm) return 'longo';
+  return 'aceitavel';
+}
+
+// ---------- trilho ----------
+/**
+ * Posicao do trilho onde um item de `largura` modulos solto em (x, y) encaixa, ou null.
+ * centros: [{ posicao, x, y }] centro na tela de cada modulo DIN (0..n-1). ocupados: [{ de, ate }] (ate exclusivo).
+ */
+export function encaixeNoTrilho(centros, x, y, largura, ocupados = [], raioPx = 60) {
+  const n = centros.length;
+  const porPos = new Map(centros.map((c) => [c.posicao, c]));
+  let melhor = null;
+  let dmin = raioPx;
+  for (let p = 0; p + largura <= n; p++) {
+    if (ocupados.some((o) => p < o.ate && o.de < p + largura)) continue;
+    const a = porPos.get(p), b = porPos.get(p + largura - 1);
+    if (!a || !b) continue;
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const d = Math.hypot(cx - x, cy - y);
+    if (d < dmin) {
+      dmin = d;
+      melhor = p;
+    }
+  }
+  return melhor;
+}
+
+/** Ocupacao do trilho [{ de, ate, componenteId }] tirando `excluir` (componente que esta sendo arrastado). */
+export function ocupacaoTrilho(trilho, excluir = null) {
+  return trilho.filter((t) => t.componente.id !== excluir).map((t) => ({ de: t.posicao, ate: t.posicao + larguraComponente(t.componente), componenteId: t.componente.id }));
+}
+
+export const MODULOS_TRILHO = QUADRO_PADRAO.modulosDin;
+
+// ---------- dica do proximo passo ----------
+const NOME_MODULO_PONTO = { tomada: 'uma tomada', interruptor: 'um interruptor', luz: 'o bocal (ou plafon)', chuveiro: 'o conector do chuveiro' };
+
+/** Uma linha: o que fazer agora na caixa. ui: { ferramenta, selecionado }. */
+export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+  if (!desc.modulo) return `Escolha o módulo na barra de baixo: este ponto pede ${NOME_MODULO_PONTO[desc.ponto?.tipo] ?? 'um módulo'}.`;
+  if (desc.fixado) {
+    if (desc.pedeEspelho && !desc.espelho) return 'Toque em Encaixar espelho para fechar a caixa.';
+    return 'Caixa pronta ✓ — volte (Esc) e vá para a próxima.';
+  }
+  return dicaFios(desc, { ferramenta, selecionado }, () => {
+    const vazios = desc.bornes.filter((b) => !b.fios.length).length;
+    const soltos = desc.fios.filter((f) => !f.borne).length;
+    if (vazios && soltos) return null;
+    return 'Fios ligados: toque em Parafusar módulo.';
+  });
+}
+
+/** Uma linha: o que fazer agora no quadro. */
+export function dicaQuadro(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+  if (!desc.trilho.length) return 'Arraste um disjuntor (ou o DR) da barra de baixo até o trilho.';
+  if (desc.tampa) return 'Tampa fechada ✓ — volte (Esc) e conclua a etapa.';
+  const r = dicaFios(desc, { ferramenta, selecionado }, () => null, 'na saída (embaixo) do disjuntor ou num furo da barra');
+  if (r) return r;
+  const semEtiqueta = desc.trilho.find((t) => t.circuitos.length && !t.etiqueta);
+  if (semEtiqueta) return ferramenta === 'etiqueta' ? 'Toque no disjuntor para escolher a etiqueta.' : 'Pegue a Etiqueta e toque em cada disjuntor para identificar o circuito.';
+  return 'Tudo ligado: toque em Fechar tampa.';
+}
+
+function dicaFios(desc, { ferramenta, selecionado }, depois, ondeLigar = 'no borne certo') {
+  const sel = selecionado && desc.fios.find((f) => f.id === selecionado);
+  if (sel && !sel.borne) {
+    if (!(sel.decapeMm > 0)) return ferramenta === 'desencapador' ? 'Segure na ponta para descascar: o ideal é 10 a 12 mm.' : 'Pegue o Desencapador e segure na ponta para descascar (10 a 12 mm).';
+    return ferramenta === 'mao' ? `Toque ${ondeLigar} para ligar ${nomeFuncao(sel.funcao)} (${sel.circuitoId}).` : `Pegue a Mão e toque ${ondeLigar}.`;
+  }
+  const frouxo = desc.fios.find((f) => f.borne && !f.apertado);
+  if (frouxo) return ferramenta === 'chave' ? 'Segure a chave no parafuso do borne até a catraca travar.' : 'Pegue a Chave de fenda e segure no parafuso para apertar.';
+  const fim = depois();
+  if (fim) return fim;
+  if (desc.fios.some((f) => !f.borne)) return 'Toque numa ponta de fio (com a Mão) para pegar.';
+  return null;
+}
+
+// ---------- historico (desfazer) ----------
+/** Empilha o estado da montagem de antes de uma acao (sem repetir o mesmo; no maximo `limite`). */
+export function empilhar(pilha, montagem, limite = 60) {
+  if (pilha[pilha.length - 1] === montagem) return pilha;
+  const r = [...pilha, montagem];
+  return r.length > limite ? r.slice(r.length - limite) : r;
+}
+
+// ---------- enquadramento ----------
+/**
+ * Area livre da tela entre a barra de cima (topoPx) e a de baixo (basePx): o centro dela (fracao da altura,
+ * para cima do meio da tela) e a altura util (fracao). O close desloca o alvo para aparecer ali.
+ */
+export function areaLivre(alturaPx, topoPx, basePx) {
+  const h = Math.max(1, alturaPx);
+  const util = Math.max(0.2, (h - topoPx - basePx) / h);
+  return { subirFrac: (basePx - topoPx) / 2 / h, alturaFrac: util };
+}
+
+/** Titulo do close: 'Tomada · caixa 4x2', 'Quadro de distribuição'. */
+export function tituloDoLugar(desc) {
+  if (desc.onde === QUADRO) return 'Quadro de distribuição';
+  const p = desc.ponto;
+  return `${NOME_PONTO[p?.tipo] ?? 'Caixa'} · caixa ${desc.tipoCaixa}`;
+}
+
+/** Botoes de acao do close conforme o lugar: [{ id, texto, ativo }]. */
+export function botoesDoLugar(desc) {
+  if (desc.onde === QUADRO) return [{ id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
+  if (!desc.modulo) return [];
+  const r = [];
+  if (!desc.fixado) r.push({ id: 'fixar', texto: 'Parafusar módulo', ativo: true });
+  if (desc.pedeEspelho) r.push({ id: 'espelho', texto: 'Encaixar espelho', ativo: desc.fixado && !desc.espelho });
+  if (!desc.fixado) r.push({ id: 'remover-modulo', texto: 'Tirar módulo', ativo: true });
+  return r;
+}
+
+/** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */
+export function motivoNaoFixar(desc) {
+  if (!desc.modulo) return 'Encaixe um módulo primeiro.';
+  const vazios = desc.bornes.filter((b) => !b.fios.length).length;
+  const soltos = desc.fios.filter((f) => !f.borne).length;
+  if (vazios && soltos) return `Ligue os fios antes de parafusar (${vazios} borne${vazios > 1 ? 's' : ''} vazio${vazios > 1 ? 's' : ''}).`;
+  return null;
+}
+
+export { MODULOS, GERAL_ETIQUETA, QUADRO };
