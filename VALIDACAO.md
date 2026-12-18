@@ -89,3 +89,52 @@ A contagem inclui **todos** os condutores do eletroduto, inclusive o terra.
 29. **Desarme no teste**: o disjuntor de um circuito com falha `desarme` cai quando é ligado com o geral ligado (ou quando o geral é ligado com ele ligado). Aquecimento, choque e alertas só aparecem com o circuito energizado.
 30. **Interruptor comanda a luz** (`comandaId` no interruptor). Na prancheta o jogador escolhe a luz ("Comanda: luz 1"); nada vem marcado. Interruptor e luz em circuitos diferentes é pendência da etapa 5.
 31. **Pedido do cliente**: só o chuveiro mostra potência (é equipamento); a previsão da tomada e da luz fica para o jogador (o motor cobra 600 VA e 100 VA).
+
+## Montagem (a validar pelo Kauan)
+
+Etapas 7 (**Ligar módulos**) e 8 (**Montar quadro**), contrato em `docs/MONTAGEM.md`, código em `src/jogo/montagem.js`, valores em `regras.json` → `montagem`.
+Tudo aqui é **a validar pelo Kauan**. Cada item traz a fonte (NBR 5410, NBR 14136, prática de obra) ou o raciocínio.
+
+### Valores
+32. **Decape** (`montagem.decape`): ideal **10 a 12 mm**, folga de 2 mm (aceita de 8 a 14 mm sem falha). Raciocínio: é o que a maioria dos fabricantes de tomada, interruptor e minidisjuntor pede na embalagem (bornes de parafuso 8–12 mm; minidisjuntor DIN até ~12–14 mm). O jogo usa a mesma faixa para todos os bornes.
+    - 0 mm (não descascou) ou menos de 8 mm → `aquecimento` (`montagem_decape`): a isolação ou pouco cobre no borne dá mau contato.
+    - Mais de 14 mm → `choque` (`montagem_decape`): sobra cobre exposto fora do borne. **Exceção**: o terra descascado demais não gera falha (cobre exposto do terra não tem tensão).
+33. **Tomada 10 A ou 20 A** (`montagem.tomada`): a tomada não pode ser menor que a **carga do ponto** (potência ÷ tensão) **nem que o disjuntor instalado** do circuito (`naoMenorQueDisjuntor: true`). Raciocínio: NBR 14136 (10 A e 20 A) e a orientação do Inmetro na troca do padrão — a tomada de 10 A só em circuito com disjuntor de até 10 A; com disjuntor de 16 ou 20 A, tomada de 20 A. **Consequência**: a TUG da pia (disjuntor 16 A) da referência agora usa **tomada de 20 A**. Se o Kauan preferir cobrar só pela carga (é comum na prática tomada de 10 A em TUG de 16 A), basta pôr `naoMenorQueDisjuntor: false`.
+34. **Módulo por ponto** (`montagem.moduloPorPonto`): tomada → tomada; interruptor → simples ou paralelo; luz → bocal ou plafon; chuveiro → ligação do chuveiro. O interruptor paralelo pode ser usado como simples (fase no comum C e retorno em R1 ou R2).
+35. **Quadro**: trilho de 12 módulos DIN de 18 mm e barras de neutro e de terra com 8 furos (`QUADRO_PADRAO` em `montagem.js`, quadro de 30 × 40 cm). No máximo 2 fios por borne. O **geral já chega ligado** (alimentação), fora do trilho e fora do custo.
+36. **Preços** (`montagem.catalogo`, R$ de varejo, 2026, aproximados):
+    | Item | Preço |
+    |---|---|
+    | Tomada 2P+T 10 A / 20 A (módulo) | R$ 9,50 / 12,50 |
+    | Interruptor simples / paralelo (módulo) | R$ 8,50 / 12,00 |
+    | Bocal E27 de porcelana / plafon com bocal | R$ 6,00 / 18,00 |
+    | Ligação do chuveiro (conectores) | R$ 4,00 (o chuveiro é do cliente) |
+    | Suporte 4x2 / 4x4 | R$ 3,50 / 5,50 |
+    | Espelho 4x2 / 4x4 | R$ 6,00 / 9,00 |
+    | Disjuntor 1P curva C 10–16 / 20 / 25 / 32 / 40 / 50 A | R$ 16 / 17 / 18 / 19 / 26 / 29 (os de antes) |
+    | Disjuntor 1P curva B | R$ 3 a mais que o C |
+    | Disjuntor 2P curva C 10–16 / 20 / 25 / 32 / 40 / 50 A | R$ 58 / 60 / 62 / 65 / 78 / 88 (curva B: R$ 6 a mais) |
+    | DR bipolar 30 mA 25 / 40 / 63 A | R$ 125 / 140 / 190 |
+    | Disjuntor DR (DDR 1P+N, curva C, 30 mA) 10–16 / 20 / 25 / 32 / 40 A | R$ 190 / 195 / 200 / 210 / 230 |
+    | DPS classe II 275 V 20 kA | R$ 45 |
+    Suporte conta para tomada e interruptor (sistema modular); o chuveiro usa só o espelho (com saída de fio). Espelho só conta se foi encaixado.
+37. **Custo de referência** (banheiro montado: tomada de 20 A, 2 suportes 4x2, 2 espelhos 4x2 + 1 espelho 4x4, bocal, disjuntores 1P C 10/16/32 A e DR 40 A): **R$ 480,85** (era R$ 421,85 sem módulos e acabamento). O DR geral da referência é de **40 A** (o menor do catálogo que cobre o maior disjuntor a jusante, 32 A); ver item 25 sobre 40 × 63 A.
+
+### Regras (`verificarMontagem`, falhas no formato do motor)
+38. **Aperto** (`montagem_aperto`, `aquecimento`): fio no borne sem apertar o parafuso = mau contato.
+39. **Polaridade** (`montagem_polaridade`, `fora_da_norma`): tomada com fase no borne do neutro (NBR 14136: tomada polarizada); bocal/plafon com o neutro no centro ou a fase/retorno na rosca (a rosca energizada dá choque ao trocar a lâmpada — prática de obra e recomendação dos fabricantes de bocal: fase/retorno no contato central). No **chuveiro não há polaridade** (carga resistiva; no 220 V F-N, F e N trocados não mudam nada). Em disjuntor 2P no monofásico, o polo 2 é o do neutro: fase nele também é `montagem_polaridade`.
+40. **Terra** (`montagem_terra`, `choque`): terra fora do PE (em F, N, bocal, interruptor); fase/retorno no PE (carcaça energizada); neutro no PE ou na barra de terra; terra na barra de neutro; terra que chegou na caixa e ficou solto com o PE vazio; terra solto no quadro.
+41. **Interruptor** (`montagem_interruptor`, `fora_da_norma`): neutro no interruptor (o interruptor corta a fase, nunca o neutro — NBR 5410, seccionamento de circuitos; o número do item fica para o Kauan conferir); fase direto no centro do bocal de uma luz comandada (a luz fica sempre acesa).
+42. **Curto** (`montagem_curto`, `desarme`): fase ou retorno no mesmo borne que o neutro ou o terra; fase/retorno na barra de neutro ou de terra; neutro ou terra na entrada (pente) ou na saída de 1 polo de um disjuntor; fase num borne do interruptor e neutro no outro (curto ao ligar). Neutro e retorno no interruptor **não** é curto (a fase não passa por ele): só `montagem_interruptor`. O disjuntor do circuito desarma no teste.
+43. **Disjuntor** (`montagem_disjuntor`, `incompleto`): fase do circuito solta, na entrada de um disjuntor, na saída de um DR ou no DPS (circuito sem proteção); dois circuitos na saída do mesmo disjuntor (falha nos circuitos depois do primeiro).
+44. **Disjuntor instalado ≠ dimensionado**: o teste usa o **instalado** (`instalacaoMontada`: `disjuntorA`, `curva`, `polos`, `temDR`, `drGeral`, `drSensibilidadeMa`). A prancheta não muda. A **curva (B/C) não tem regra** por enquanto (na prática: B para resistivo, C uso geral; o mercado vende quase só C).
+45. **DR pelo pente**: na ordem do trilho, **um DR alimenta os disjuntores à direita dele até o próximo DR**; disjuntor à esquerda do primeiro DR sai direto do geral (sem DR). Circuito de área molhada fora do DR → `dr_area_molhada` (`choque`, regra do motor). **Simplificação**: a barra de neutro é uma só (vale como a do lado de carga do DR); o jogo não modela barra de neutro separada por DR.
+46. **`idr` = DDR** (decisão): no contrato o id é `idr`, mas como o DR do catálogo (`dr`) já é o interruptor diferencial (o "IDR" de mercado), o `idr` virou o **disjuntor DR (DDR, 1P+N)**: disjuntor e DR de 30 mA num só, para o "DR próprio" de um circuito. A fase vai na saída 1 e o **neutro tem de voltar pela saída N (2) dele**; se o neutro for para a barra → `montagem_dr` (`desarme`: o DR desarma assim que a carga liga). Regra nova, fora da tabela do contrato.
+47. **Fio solto** (`montagem_solto`, `incompleto`): neutro (ou segunda fase) do circuito solto no quadro — o circuito não fecha. Regra nova, fora da tabela (normalmente a pendência da etapa 8 não deixa chegar aqui).
+48. **Módulo errado / sem módulo** (`montagem_modulo`, `incompleto`): ex.: tomada na caixa do ponto de luz. Com módulo errado o resto da caixa não é verificado; o chuveiro com módulo errado não liga.
+49. **Tomada** (`montagem_tomada`, `fora_da_norma`): ver item 33.
+50. **Acabamento** (`montagem_acabamento`, aviso `boa_pratica`, não reprova): sem espelho, módulo sem parafusar, disjuntor/DDR em uso sem etiqueta ou com etiqueta de outro circuito, tampa do quadro aberta.
+51. **Pontas que sobram não são falha**: todo condutor do circuito chega em toda caixa de ponto do circuito (mesma simplificação do item 26); o que não vai em borne (ex.: neutro e terra na caixa do interruptor, fase na caixa da luz) fica "no fundo da caixa". O retorno não vai ao quadro.
+52. **Pendências** (o que trava "Concluir etapa"; não valida norma, como as outras etapas): etapa 7 — módulo em cada caixa com fios, nenhum borne vazio enquanto houver ponta solta na caixa, módulo parafusado; etapa 8 — toda ponta que chega no quadro ligada em algum borne. Aperto, decape, espelho, etiqueta e tampa **não** travam: aparecem só no teste.
+53. **DPS**: opcional (não há regra que o exija; a NBR 5410 pede DPS em algumas situações, como entrada por linha aérea — fica para o Kauan decidir se o jogo cobra). Entra no custo; o terminal de terra dele aceita o terra.
+54. **Save antigo**: obra salva na etapa 7 antiga (teste) volta para a etapa 7 nova (**Ligar módulos**), com a montagem vazia e sem "finalizado".
