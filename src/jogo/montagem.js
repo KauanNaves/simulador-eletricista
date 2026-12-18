@@ -589,7 +589,7 @@ export function verificarMontagem(estado, fase, regras) {
     // Interruptor: neutro nao passa por ele; fase de um lado e neutro do outro e curto ao ligar.
     if (nasChaves.some((p) => p.funcao === 'neutro')) {
       add('fora_da_norma', alvo, 'montagem_interruptor', `${lugar}: o neutro foi ligado no interruptor — o interruptor corta a fase (retorno), nunca o neutro.`);
-      if (nasChaves.some((p) => vivo(p.funcao))) add('desarme', alvo, 'montagem_curto', `${lugar}: fase e neutro nos bornes do interruptor — ao ligar, fecha um curto e o disjuntor desarma.`);
+      if (nasChaves.some((p) => p.funcao === 'fase')) add('desarme', alvo, 'montagem_curto', `${lugar}: fase e neutro nos bornes do interruptor — ao ligar, fecha um curto e o disjuntor desarma.`);
     }
     // Luz comandada: o centro do bocal recebe o retorno; a fase direto deixa a luz sempre acesa.
     const comandada = inst.pontos.some((k) => k.tipo === 'interruptor' && k.comandaId === ponto.id);
