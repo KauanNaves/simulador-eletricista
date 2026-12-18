@@ -7,6 +7,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   base: './',
   build: { chunkSizeWarningLimit: 900 },
+  // .claude/ guarda as worktrees dos agentes: os testes delas nao entram no npm test daqui.
+  test: { exclude: ['**/node_modules/**', '**/dist/**', '.claude/**'] },
   plugins: [
     VitePWA({
       registerType: 'prompt', // versao nova: aviso "Nova versao disponivel — atualizar" (src/pwa.js)
