@@ -1,0 +1,544 @@
+// Close (montagem): a camera sai da primeira pessoa e vai, numa transicao suave, enquadrar de frente uma caixa
+// ou o quadro. Orbita limitada (±25° em volta da normal), zoom (roda / pinca de dois dedos) sem atravessar parede,
+// raycast de pecas (escolher), arrastar com encaixe e um gizmo de ferramenta (chave de fenda, alicate) que segue
+// o cursor/dedo em cima da peca. Ao sair, a camera volta exatamente para onde o jogador estava (e o mouse trava de
+// novo no PC se estava travado). Mouse e toque com Pointer Events (touch-action: none no canvas).
+//
+// API: criarClose({ cena, camera, renderer, controles, obstaculos? }) →
+//   entrar(alvo, opcoes) · sair(opcoes) · ativo · emTransicao · atualizar(dt)
+//   escolher(xTela, yTela, objetos?) → { objeto, peca, parte, ponto, normal, distancia } | null
+//   arrastar.{ iniciar(objeto, opcoes), mover(xTela, yTela), soltar(), ativo }
+//   ferramenta(nome | null) ('chave' | 'desencapador' | 'mao') · animarFerramenta('apertar' | 'decapar')
+//   definirAlvos(objetos) (o que escolher/gizmo enxergam) · adicionar(obj) / remover(obj) (extras so do close)
+//   ao(evento, fn) → desinscrever. Eventos: 'entrou', 'saiu', 'pressionar' (dedo/botao desceu: { x, y, hit, botao }),
+//   'toque' (toque/clique curto sem arrastar: { x, y, hit, botao }), 'soltar', 'tecla' (KeyboardEvent; o close
+//   segura o teclado enquanto ativo: Esc sai).
+import * as THREE from 'three';
+import { chaveDeFenda, alicateDesencapador, animarPecas } from './pecas.js';
+import { som } from './som.js';
+
+const GRAUS = Math.PI / 180;
+const suaveIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const LIMIAR_ARRASTO_PX = 7;
+
+function vec(v, escala = 1) {
+  if (!v) return null;
+  if (v.isVector3) return v.clone();
+  return new THREE.Vector3(v.x * escala, v.y * escala, v.z * escala);
+}
+
+export function criarClose({ cena, camera, renderer, controles, obstaculos = null }) {
+  const canvas = renderer.domElement;
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const ouvintes = new Map();
+  const emitir = (ev, dados) => {
+    for (const fn of ouvintes.get(ev) ?? []) {
+      try {
+        fn(dados);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  // Extras do close (pecas da montagem, demo): ficam num grupo proprio, animados aqui.
+  const extras = new THREE.Group();
+  extras.name = 'close-extras';
+  cena.add(extras);
+
+  let ativo = false;
+  let transicao = null; // { de: {pos, quat}, para: {pos, quat}, t, dur, fim }
+  let salvo = null; // { pos, quat, travado, near }
+  let alvo = null; // { centro, normal, cima, lado, raio }
+  const orb = { yaw: 0, pitch: 0, yawAlvo: 0, pitchAlvo: 0, dist: 0.4, distAlvo: 0.4, min: 0.15, max: 1, limite: 25 * GRAUS };
+  let opcoesAtuais = {};
+  let alvosEscolha = null;
+  let botaoVoltar = null;
+
+  // ---------- geometria do enquadramento ----------
+  function poseOrbita(yaw, pitch, dist) {
+    const { centro, normal, cima, lado } = alvo;
+    // Gira a normal: yaw em volta de "cima", pitch em volta de "lado".
+    const dir = normal.clone().applyAxisAngle(cima, yaw).applyAxisAngle(lado.clone().applyAxisAngle(cima, yaw), -pitch).normalize();
+    const pos = centro.clone().addScaledVector(dir, dist);
+    const m = new THREE.Matrix4().lookAt(pos, centro, cima);
+    return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), dir };
+  }
+
+  /** Maior distancia sem atravessar parede/objeto na direcao dir (raycast a partir do centro). */
+  function distLivre(dir) {
+    const alvos = obstaculos ?? [cena.getObjectByName('obra')].filter(Boolean);
+    if (!alvos.length) return Infinity;
+    ray.set(alvo.centro.clone().addScaledVector(dir, 0.03), dir);
+    ray.near = 0;
+    ray.far = 5;
+    const h = ray.intersectObjects(alvos, true).find((x) => x.object.visible);
+    return h ? h.distance + 0.03 - 0.06 : Infinity;
+  }
+
+  function distanciaParaRaio(raio) {
+    const vfov = camera.fov * GRAUS;
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+    return (raio / Math.tan(Math.min(vfov, hfov) / 2)) * 1.12;
+  }
+
+  // ---------- entrar / sair ----------
+  /**
+   * alvo: Object3D (centro da caixa envolvente; normal = +z do objeto no mundo) ou
+   *       { pos: {x,y,z} cm | centro: Vector3 m, normal: {x,y,z}, raioCm }.
+   * opcoes: { normal, raioCm, distanciaM, duracao (s, 0,5), orbitaGraus (25), ferramenta, botaoVoltar, aoSair }.
+   */
+  function entrar(objAlvo, opcoes = {}) {
+    let centro, normal, raio;
+    if (objAlvo?.isObject3D) {
+      objAlvo.updateMatrixWorld(true);
+      const caixa = new THREE.Box3().setFromObject(objAlvo);
+      centro = caixa.getCenter(new THREE.Vector3());
+      normal = vec(opcoes.normal) ?? new THREE.Vector3(0, 0, 1).transformDirection(objAlvo.matrixWorld);
+      raio = opcoes.raioCm ? opcoes.raioCm / 100 : caixa.getSize(new THREE.Vector3()).length() / 2;
+    } else {
+      centro = objAlvo.centro ? vec(objAlvo.centro) : vec(objAlvo.pos, 0.01);
+      normal = vec(opcoes.normal ?? objAlvo.normal);
+      raio = (opcoes.raioCm ?? objAlvo.raioCm ?? 12) / 100;
+    }
+    normal.normalize();
+    if (opcoes.deslocarCm) centro.add(vec(opcoes.deslocarCm, 0.01));
+    // "Cima" da tela: y do mundo na parede; no teto, a frente horizontal do jogador.
+    let cima = new THREE.Vector3(0, 1, 0);
+    if (Math.abs(normal.y) > 0.9) {
+      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      f.y = 0;
+      cima = f.lengthSq() > 1e-4 ? f.normalize() : new THREE.Vector3(0, 0, -1);
+    }
+    const lado = new THREE.Vector3().crossVectors(cima, normal).normalize();
+    cima = new THREE.Vector3().crossVectors(normal, lado).normalize();
+    if (!ativo) {
+      salvo = { pos: camera.position.clone(), quat: camera.quaternion.clone(), travado: !!controles?.pointer?.isLocked, near: camera.near };
+      controles?.soltar?.();
+      if (controles) controles.bloqueado = true;
+    }
+    alvo = { centro, normal, cima, lado, raio };
+    opcoesAtuais = opcoes;
+    const d = opcoes.distanciaM ?? distanciaParaRaio(raio);
+    orb.limite = (opcoes.orbitaGraus ?? 25) * GRAUS;
+    orb.min = Math.max(0.1, d * 0.4);
+    orb.max = Math.max(orb.min + 0.05, Math.min(d * 2, distLivre(normal)));
+    orb.dist = orb.distAlvo = Math.min(d, orb.max);
+    orb.yaw = orb.pitch = orb.yawAlvo = orb.pitchAlvo = 0;
+    camera.near = 0.01;
+    camera.updateProjectionMatrix();
+    const para = poseOrbita(0, 0, orb.dist);
+    transicao = { de: { pos: camera.position.clone(), quat: camera.quaternion.clone() }, para, t: 0, dur: opcoes.duracao ?? 0.5, fim: null };
+    ativo = true;
+    document.documentElement.classList.add('em-close');
+    canvas.style.touchAction = 'none';
+    ligarEventos(true);
+    if (opcoes.ferramenta !== undefined) ferramenta(opcoes.ferramenta);
+    if (opcoes.botaoVoltar) mostrarVoltar(true);
+    emitir('entrou', { alvo });
+  }
+
+  /** Volta para a primeira pessoa (mesma posicao e orientacao de antes). opcoes: { duracao }. */
+  function sair(opcoes = {}) {
+    if (!ativo || !salvo) return;
+    if (arrasto) soltarArrasto(true);
+    ligarEventos(false);
+    mostrarVoltar(false);
+    ferramenta(null);
+    const volta = salvo;
+    transicao = {
+      de: { pos: camera.position.clone(), quat: camera.quaternion.clone() },
+      para: { pos: volta.pos.clone(), quat: volta.quat.clone() },
+      t: 0,
+      dur: opcoes.duracao ?? opcoesAtuais.duracao ?? 0.5,
+      fim: () => {
+        camera.position.copy(volta.pos);
+        camera.quaternion.copy(volta.quat);
+        camera.near = volta.near;
+        camera.updateProjectionMatrix();
+        ativo = false;
+        alvo = null;
+        salvo = null;
+        document.documentElement.classList.remove('em-close');
+        if (controles) {
+          controles.bloqueado = false;
+          // Devolve o mouse travado no PC (precisa de gesto recente; sem ele o clique no canvas trava como sempre).
+          if (volta.travado && !controles.modoToque) controles.travar?.();
+        }
+        const fn = opcoesAtuais.aoSair;
+        opcoesAtuais = {};
+        fn?.();
+        emitir('saiu', {});
+      },
+    };
+  }
+
+  // ---------- a cada quadro ----------
+  function atualizar(dt) {
+    animarPecas(extras, dt);
+    if (transicao) {
+      transicao.t = Math.min(1, transicao.t + dt / Math.max(0.001, transicao.dur));
+      const k = suaveIO(transicao.t);
+      camera.position.lerpVectors(transicao.de.pos, transicao.para.pos, k);
+      camera.quaternion.slerpQuaternions(transicao.de.quat, transicao.para.quat, k);
+      if (transicao.t >= 1) {
+        const fim = transicao.fim;
+        transicao = null;
+        fim?.();
+      }
+      atualizarGizmo(dt);
+      return;
+    }
+    if (!ativo || !alvo) return;
+    const k = 1 - Math.exp(-dt * 14);
+    orb.yaw += (orb.yawAlvo - orb.yaw) * k;
+    orb.pitch += (orb.pitchAlvo - orb.pitch) * k;
+    orb.dist += (orb.distAlvo - orb.dist) * k;
+    let pose = poseOrbita(orb.yaw, orb.pitch, orb.dist);
+    // Nao atravessa parede: encurta a distancia se algo estiver no caminho.
+    const livre = distLivre(pose.dir);
+    if (livre < orb.dist) pose = poseOrbita(orb.yaw, orb.pitch, Math.max(0.06, livre));
+    camera.position.copy(pose.pos);
+    camera.quaternion.copy(pose.quat);
+    atualizarGizmo(dt);
+  }
+
+  // ---------- escolher (raycast) ----------
+  function paraNdc(x, y) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    return ndc;
+  }
+  /** O que esta sob o ponto da tela (px do cliente). objetos: lista (recursiva); padrao: definirAlvos ou extras + obra. */
+  function escolher(x, y, objetos = null) {
+    camera.updateMatrixWorld();
+    ray.setFromCamera(paraNdc(x, y), camera);
+    ray.near = 0;
+    ray.far = 10;
+    const lista = objetos ?? alvosEscolha ?? [extras, ...(obstaculos ?? [cena.getObjectByName('obra'), cena.getObjectByName('eletrica'), cena.getObjectByName('teste')].filter(Boolean))];
+    const h = ray.intersectObjects(lista, true).find((i) => visivel(i.object) && i.object !== gizmo && !ehDoGizmo(i.object) && !i.object.isSprite && !i.object.isPoints);
+    if (!h) return null;
+    let parte = null, peca = null;
+    for (let o = h.object; o; o = o.parent) {
+      if (!parte && o.userData?.base) parte = o;
+      if (o.userData?.tipo) {
+        peca = o;
+        break;
+      }
+    }
+    const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : alvo?.normal.clone() ?? new THREE.Vector3(0, 0, 1);
+    return { objeto: h.object, peca, parte, nomeParte: parte?.name ?? null, ponto: h.point.clone(), normal, distancia: h.distance, alvo: h.object.userData.alvo ?? null };
+  }
+  const visivel = (o) => {
+    for (; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  };
+
+  // ---------- arrastar com encaixe ----------
+  let arrasto = null;
+  /**
+   * Comeca a arrastar `objeto` (que fica no plano da peca). opcoes: { plano: THREE.Plane (padrao: plano do alvo,
+   * um pouco a frente), encaixes: [{ pos: Vector3 mundo, ...dados }], raioM (0,02), aoMover(pos, encaixe), som }.
+   */
+  function iniciarArrasto(objeto, opcoes = {}) {
+    const plano = opcoes.plano ?? new THREE.Plane().setFromNormalAndCoplanarPoint(alvo.normal, objeto.getWorldPosition(new THREE.Vector3()));
+    arrasto = { objeto, plano, encaixes: opcoes.encaixes ?? [], raio: opcoes.raioM ?? 0.02, aoMover: opcoes.aoMover, som: opcoes.som !== false, encaixe: null, voltaPos: objeto.position.clone() };
+    return arrasto;
+  }
+  function moverArrasto(x, y) {
+    if (!arrasto) return null;
+    ray.setFromCamera(paraNdc(x, y), camera);
+    const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(arrasto.plano, p)) return null;
+    let melhor = null, dmin = arrasto.raio;
+    for (const e of arrasto.encaixes) {
+      const d = e.pos.distanceTo(p);
+      if (d < dmin) {
+        dmin = d;
+        melhor = e;
+      }
+    }
+    const destino = melhor ? melhor.pos : p;
+    const local = arrasto.objeto.parent ? arrasto.objeto.parent.worldToLocal(destino.clone()) : destino.clone();
+    arrasto.objeto.position.copy(local);
+    if (melhor && melhor !== arrasto.encaixe && arrasto.som) som.tocar('encaixe');
+    arrasto.encaixe = melhor;
+    arrasto.aoMover?.(destino, melhor);
+    return { pos: destino, encaixe: melhor };
+  }
+  /** Solta: devolve o encaixe escolhido (o objeto fica nele) ou null (volta para onde estava, se cancelar). */
+  function soltarArrasto(cancelar = false) {
+    if (!arrasto) return null;
+    const a = arrasto;
+    arrasto = null;
+    if (cancelar || !a.encaixe) {
+      if (cancelar) a.objeto.position.copy(a.voltaPos);
+      return null;
+    }
+    return a.encaixe;
+  }
+  const arrastar = {
+    iniciar: iniciarArrasto,
+    mover: moverArrasto,
+    soltar: soltarArrasto,
+    get ativo() {
+      return !!arrasto;
+    },
+  };
+
+  // ---------- gizmo de ferramenta ----------
+  let gizmo = null;
+  let nomeFerramenta = null;
+  const ponteiro = { x: 0, y: 0, visto: false, tipo: 'mouse' };
+  const gizmoAnim = { t: 0, tipo: null };
+  const ehDoGizmo = (o) => {
+    for (; o; o = o.parent) if (o === gizmo) return true;
+    return false;
+  };
+  /** Ferramenta na mao: 'chave' (chave de fenda), 'desencapador', 'mao' ou null. */
+  function ferramenta(nome) {
+    if (gizmo) {
+      cena.remove(gizmo);
+      gizmo = null;
+    }
+    nomeFerramenta = nome ?? null;
+    if (nome === 'chave') gizmo = chaveDeFenda();
+    else if (nome === 'desencapador') gizmo = alicateDesencapador();
+    if (gizmo) {
+      gizmo.name = 'gizmo-' + nome;
+      gizmo.visible = false;
+      gizmo.renderOrder = 4;
+      gizmo.traverse((o) => {
+        o.castShadow = false;
+        o.raycast = () => {};
+      });
+      cena.add(gizmo);
+    }
+    canvas.style.cursor = ativo ? (gizmo ? 'none' : nome === 'mao' ? 'grab' : 'pointer') : '';
+    return nomeFerramenta;
+  }
+  /** Animacao curta do gizmo: 'apertar' (gira e afunda) ou 'decapar' (aperta e puxa). */
+  function animarFerramenta(tipo = 'apertar') {
+    gizmoAnim.tipo = tipo;
+    gizmoAnim.t = 0;
+  }
+  const eixoZ = new THREE.Vector3(0, 0, 1);
+  function atualizarGizmo(dt) {
+    if (!gizmo) return;
+    if (!ativo || transicao || !ponteiro.visto) {
+      gizmo.visible = false;
+      return;
+    }
+    const h = escolher(ponteiro.x, ponteiro.y);
+    let ponto, normal;
+    if (h) {
+      ponto = h.ponto;
+      normal = h.normal.dot(alvo.normal) > -0.2 ? h.normal : alvo.normal;
+    } else {
+      ray.setFromCamera(paraNdc(ponteiro.x, ponteiro.y), camera);
+      ponto = new THREE.Vector3();
+      if (!ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(alvo.normal, alvo.centro), ponto)) return;
+      normal = alvo.normal;
+    }
+    // Cabo inclinado para baixo e para a direita da tela, como uma mao segurando (nao tampa a peca).
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const direita = new THREE.Vector3().crossVectors(camDir, camera.up).normalize();
+    const baixo = new THREE.Vector3().crossVectors(direita, camDir).normalize().negate();
+    const eixo = normal.clone().multiplyScalar(Math.cos(38 * GRAUS)).addScaledVector(direita.multiplyScalar(0.55).add(baixo.multiplyScalar(0.85)).normalize(), Math.sin(38 * GRAUS)).normalize();
+    let afunda = 0, giro = 0;
+    if (gizmoAnim.tipo) {
+      gizmoAnim.t += dt;
+      const t = Math.min(1, gizmoAnim.t / 0.45);
+      afunda = Math.sin(t * Math.PI) * 0.003;
+      giro = gizmoAnim.tipo === 'apertar' ? t * Math.PI * 3 : 0;
+      if (gizmoAnim.tipo === 'decapar') afunda = -Math.sin(t * Math.PI) * 0.01;
+      if (t >= 1) gizmoAnim.tipo = null;
+    }
+    gizmo.position.copy(ponto).addScaledVector(normal, 0.0015 - afunda);
+    gizmo.quaternion.setFromUnitVectors(eixoZ, eixo);
+    if (giro) gizmo.rotateZ(giro);
+    // Zoom bem perto: a ferramenta encolhe um pouco para nao bater na camera.
+    gizmo.scale.setScalar(THREE.MathUtils.clamp(orb.dist / 0.32, 0.45, 1));
+    gizmo.visible = true;
+  }
+
+  // ---------- botao Voltar (demo/dev; a UI do close tem o seu) ----------
+  function mostrarVoltar(v) {
+    if (v && !botaoVoltar) {
+      botaoVoltar = document.createElement('button');
+      botaoVoltar.type = 'button';
+      botaoVoltar.textContent = '← Voltar';
+      botaoVoltar.className = 'close-voltar';
+      Object.assign(botaoVoltar.style, { position: 'fixed', left: '16px', bottom: '16px', zIndex: 30, minWidth: '96px', minHeight: '48px', borderRadius: '10px', border: '0', background: '#f2b705', color: '#17140a', font: '700 1rem system-ui, sans-serif', cursor: 'pointer', touchAction: 'manipulation' });
+      botaoVoltar.addEventListener('click', () => sair());
+      document.body.append(botaoVoltar);
+    } else if (!v && botaoVoltar) {
+      botaoVoltar.remove();
+      botaoVoltar = null;
+    }
+  }
+
+  // ---------- eventos (so enquanto ativo) ----------
+  const ponteiros = new Map(); // pointerId -> { x, y, x0, y0, t0, botao, arrastando }
+  let pinca = null; // { d0, dist0 }
+  function aoDescer(e) {
+    if (!ativo || transicao) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* sem captura */
+    }
+    ponteiro.x = e.clientX;
+    ponteiro.y = e.clientY;
+    ponteiro.visto = true;
+    ponteiro.tipo = e.pointerType;
+    ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), botao: e.button, arrastando: false });
+    if (ponteiros.size === 2) {
+      if (arrasto) soltarArrasto(true);
+      const [a, b] = [...ponteiros.values()];
+      pinca = { d0: Math.hypot(a.x - b.x, a.y - b.y), dist0: orb.distAlvo };
+      return;
+    }
+    if (ponteiros.size === 1) emitir('pressionar', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: e.button, evento: e });
+  }
+  function aoMover(e) {
+    if (!ativo) return;
+    if (e.pointerType === 'mouse' || ponteiros.has(e.pointerId)) {
+      ponteiro.x = e.clientX;
+      ponteiro.y = e.clientY;
+      ponteiro.visto = true;
+      ponteiro.tipo = e.pointerType;
+    }
+    const p = ponteiros.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (pinca && ponteiros.size >= 2) {
+      const [a, b] = [...ponteiros.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > 10) orb.distAlvo = THREE.MathUtils.clamp(pinca.dist0 * (pinca.d0 / d), orb.min, orb.max);
+      return;
+    }
+    if (!p.arrastando && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > LIMIAR_ARRASTO_PX) p.arrastando = true;
+    if (arrasto) {
+      moverArrasto(e.clientX, e.clientY);
+      return;
+    }
+    if (p.arrastando) {
+      const k = (2.2 * Math.PI) / Math.max(400, canvas.clientWidth);
+      orb.yawAlvo = THREE.MathUtils.clamp(orb.yawAlvo - dx * k, -orb.limite, orb.limite);
+      orb.pitchAlvo = THREE.MathUtils.clamp(orb.pitchAlvo + dy * k, -orb.limite, orb.limite);
+    }
+  }
+  function aoSubir(e) {
+    const p = ponteiros.get(e.pointerId);
+    if (!p) return;
+    ponteiros.delete(e.pointerId);
+    if (ponteiros.size < 2) pinca = null;
+    if (e.type === 'pointercancel') {
+      if (arrasto) soltarArrasto(true);
+      return;
+    }
+    if (arrasto) {
+      const enc = soltarArrasto();
+      emitir('soltar', { x: e.clientX, y: e.clientY, encaixe: enc });
+      return;
+    }
+    const curto = performance.now() - p.t0 < 600;
+    if (!p.arrastando && curto && ponteiros.size === 0) emitir('toque', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: p.botao, evento: e });
+    if (e.pointerType !== 'mouse' && ponteiros.size === 0 && !gizmoAnim.tipo) ponteiro.visto = gizmo ? ponteiro.visto : false;
+  }
+  function aoRoda(e) {
+    if (!ativo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    orb.distAlvo = THREE.MathUtils.clamp(orb.distAlvo * Math.exp(e.deltaY * 0.0012), orb.min, orb.max);
+  }
+  function aoSairCanvas(e) {
+    if (e.pointerType === 'mouse') ponteiro.visto = false;
+  }
+  const semMenu = (e) => ativo && e.preventDefault();
+  // Teclado: enquanto o close esta ativo ele e o dono das teclas (o jogo em primeira pessoa nao recebe).
+  function aoTecla(e) {
+    if (!ativo || e.target?.closest?.('input, select, textarea')) return;
+    e.stopImmediatePropagation();
+    if (e.type === 'keydown' && e.code === 'Escape' && !e.repeat) {
+      e.preventDefault();
+      sair();
+      return;
+    }
+    emitir('tecla', e);
+  }
+  let ligados = false;
+  function ligarEventos(v) {
+    if (v === ligados) return;
+    ligados = v;
+    const f = v ? 'addEventListener' : 'removeEventListener';
+    canvas[f]('pointerdown', aoDescer, { passive: false });
+    window[f]('pointermove', aoMover, { passive: false });
+    window[f]('pointerup', aoSubir);
+    window[f]('pointercancel', aoSubir);
+    canvas[f]('pointerleave', aoSairCanvas);
+    canvas[f]('wheel', aoRoda, { passive: false });
+    canvas[f]('contextmenu', semMenu);
+    window[f]('keydown', aoTecla, true);
+    window[f]('keyup', aoTecla, true);
+    if (!v) {
+      ponteiros.clear();
+      pinca = null;
+    }
+  }
+
+  return {
+    entrar,
+    sair,
+    atualizar,
+    escolher,
+    arrastar,
+    ferramenta,
+    animarFerramenta,
+    get ativo() {
+      return ativo;
+    },
+    get emTransicao() {
+      return !!transicao;
+    },
+    get alvo() {
+      return alvo;
+    },
+    get ferramentaAtual() {
+      return nomeFerramenta;
+    },
+    /** Estado para debug/QA: distancia, orbita (graus), limites. */
+    estado: () => ({ ativo, transicao: !!transicao, distM: orb.dist, yawGraus: orb.yaw / GRAUS, pitchGraus: orb.pitch / GRAUS, minM: orb.min, maxM: orb.max, ferramenta: nomeFerramenta }),
+    /** Orbita/zoom por codigo (QA): graus e metros, ja limitados. */
+    orbitar(yawGraus = 0, pitchGraus = 0, distM = null) {
+      orb.yawAlvo = THREE.MathUtils.clamp(yawGraus * GRAUS, -orb.limite, orb.limite);
+      orb.pitchAlvo = THREE.MathUtils.clamp(pitchGraus * GRAUS, -orb.limite, orb.limite);
+      if (distM != null) orb.distAlvo = THREE.MathUtils.clamp(distM, orb.min, orb.max);
+    },
+    /** Gizmo seguindo um ponto da tela (QA sem mouse de verdade). */
+    apontar(x, y) {
+      ponteiro.x = x;
+      ponteiro.y = y;
+      ponteiro.visto = true;
+    },
+    definirAlvos(objs) {
+      alvosEscolha = objs?.length ? objs : null;
+    },
+    adicionar: (o) => extras.add(o),
+    remover: (o) => extras.remove(o),
+    extras,
+    ao(ev, fn) {
+      if (!ouvintes.has(ev)) ouvintes.set(ev, new Set());
+      ouvintes.get(ev).add(fn);
+      return () => ouvintes.get(ev)?.delete(fn);
+    },
+  };
+}

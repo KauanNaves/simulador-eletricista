@@ -24,6 +24,7 @@ export function criarControles(camera, elemento, obstaculos) {
   pointer.pointerSpeed = 0.8;
   const apertadas = { frente: false, tras: false, esquerda: false, direita: false, correr: false };
   let ativo = true; // falso na planta baixa ou com painel aberto
+  let bloqueado = false; // close (montagem): a camera e do close, nada de andar, olhar nem travar o mouse
   let toque = false;
   const analogico = { frente: 0, lado: 0, correr: false }; // joystick: frente/lado em -1..1
   const LIMITE_PITCH = Math.PI / 2 - 0.01;
@@ -63,6 +64,7 @@ export function criarControles(camera, elemento, obstaculos) {
   }
 
   function atualizar(dt) {
+    if (bloqueado) return;
     if (!ativo || !(pointer.isLocked || toque)) return aplicarAltura(avancarBalanco(balanco, 0, dt, balancoLigado));
     aplicarAltura(avancarBalanco(balanco, andar(dt), dt, balancoLigado));
   }
@@ -95,7 +97,7 @@ export function criarControles(camera, elemento, obstaculos) {
 
   /** Toque: gira o olhar (radianos somados ao yaw e ao pitch). */
   function olhar(dYaw, dPitch) {
-    if (!ativo) return;
+    if (!ativo || bloqueado) return;
     euler.setFromQuaternion(camera.quaternion);
     euler.y += dYaw;
     euler.x = Math.max(-LIMITE_PITCH, Math.min(LIMITE_PITCH, euler.x + dPitch));
@@ -134,7 +136,27 @@ export function criarControles(camera, elemento, obstaculos) {
     get modoToque() {
       return toque;
     },
-    travar: () => ativo && !toque && pointer.lock(),
+    travar: () => {
+      if (!ativo || toque || bloqueado) return;
+      try {
+        // requestPointerLock devolve promessa no Chrome: sem gesto do usuario ela rejeita (nao vira erro solto).
+        const r = pointer.domElement.requestPointerLock?.();
+        r?.catch?.(() => {});
+      } catch {
+        /* navegador sem pointer lock */
+      }
+    },
+    /** Close: enquanto true, atualizar/olhar/travar nao mexem na camera. */
+    set bloqueado(v) {
+      bloqueado = !!v;
+      if (bloqueado) {
+        soltarTudo();
+        Object.assign(analogico, { frente: 0, lado: 0, correr: false });
+      }
+    },
+    get bloqueado() {
+      return bloqueado;
+    },
     soltar: () => pointer.unlock(),
     set ativo(v) {
       ativo = v;
