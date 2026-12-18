@@ -111,5 +111,50 @@
     "caixa": { "4x2": 2.5, "4x4": 4.5, "octogonal": 6.0 },
     "disjuntor": { "10": 16, "16": 16, "20": 17, "25": 18, "32": 19, "40": 26, "50": 29 },
     "dr": 140
+  },
+
+  "montagem": {
+    "descricao": "Etapas 7 (ligar modulos) e 8 (montar quadro). Valores de obra e catalogo com precos aproximados de varejo em R$ (2026). Tudo a validar pelo Kauan (VALIDACAO.md, secao Montagem).",
+    "decape": { "idealMinMm": 10, "idealMaxMm": 12, "folgaMm": 2 },
+    "moduloPorPonto": {
+      "tomada": ["tomada"],
+      "interruptor": ["interruptor-simples", "interruptor-paralelo"],
+      "luz": ["bocal", "plafon"],
+      "chuveiro": ["chuveiro"]
+    },
+    "tomada": { "correntesA": [10, 20], "naoMenorQueDisjuntor": true },
+    "catalogo": {
+      "modulos": {
+        "tomada": { "nome": "Tomada 2P+T", "precoPorCorrente": { "10": 9.5, "20": 12.5 }, "suporte": true, "espelho": true },
+        "interruptor-simples": { "nome": "Interruptor simples", "preco": 8.5, "suporte": true, "espelho": true },
+        "interruptor-paralelo": { "nome": "Interruptor paralelo (three-way)", "preco": 12, "suporte": true, "espelho": true },
+        "bocal": { "nome": "Bocal E27 de porcelana", "preco": 6, "suporte": false, "espelho": false },
+        "plafon": { "nome": "Plafon com bocal E27", "preco": 18, "suporte": false, "espelho": false },
+        "chuveiro": { "nome": "Ligação do chuveiro (conectores)", "preco": 4, "suporte": false, "espelho": true }
+      },
+      "acabamento": {
+        "suporte": { "4x2": 3.5, "4x4": 5.5 },
+        "espelho": { "4x2": 6, "4x4": 9 }
+      },
+      "quadro": {
+        "disjuntor": {
+          "polos": [1, 2],
+          "curvas": ["B", "C"],
+          "precos": {
+            "1": {
+              "B": { "10": 19, "16": 19, "20": 20, "25": 21, "32": 22, "40": 29, "50": 32 },
+              "C": { "10": 16, "16": 16, "20": 17, "25": 18, "32": 19, "40": 26, "50": 29 }
+            },
+            "2": {
+              "B": { "10": 64, "16": 64, "20": 66, "25": 68, "32": 71, "40": 84, "50": 94 },
+              "C": { "10": 58, "16": 58, "20": 60, "25": 62, "32": 65, "40": 78, "50": 88 }
+            }
+          }
+        },
+        "dr": { "nome": "DR (interruptor diferencial) bipolar 30 mA", "polos": 2, "sensibilidadeMa": 30, "precos": { "25": 125, "40": 140, "63": 190 } },
+        "idr": { "nome": "Disjuntor DR (DDR 1P+N) curva C 30 mA", "polos": 2, "curva": "C", "sensibilidadeMa": 30, "precos": { "10": 190, "16": 190, "20": 195, "25": 200, "32": 210, "40": 230 } },
+        "dps": { "nome": "DPS classe II 275 V 20 kA", "preco": 45 }
+      }
+    }
   }
 }
