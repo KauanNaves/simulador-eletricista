@@ -390,9 +390,10 @@ function gerarBloco(w, h, rnd, c, furado) {
   const nBlocos = (w / comp) * (h / fiada) * 2;
   // Tom de cada bloco: laranja-avermelhado, uns mais queimados (escuros/vermelhos), uns mais claros.
   const tons = Array.from({ length: nBlocos }, () => {
-    const k = 0.9 + rnd() * 0.2;
-    const ver = (rnd() - 0.5) * 0.12; // mais vermelho ou mais laranja
-    const queimado = rnd() < 0.15 ? 0.82 : 1;
+    // Variacao contida: bloco muito diferente denuncia a repeticao da textura (1,2 x 0,8 m) de longe.
+    const k = 0.92 + rnd() * 0.16;
+    const ver = (rnd() - 0.5) * 0.1; // mais vermelho ou mais laranja
+    const queimado = rnd() < 0.12 ? 0.9 : 1;
     return [0.75 * k * queimado, (0.42 - ver * 0.6) * k * queimado * queimado, (0.27 - ver * 0.3) * k * queimado];
   });
   // Borra de argamassa em alguns blocos (perto da junta de baixo ou de um lado).

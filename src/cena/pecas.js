@@ -995,6 +995,9 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
     const curva = new THREE.CubicBezierCurve3(params.de, params.de.clone().addScaledVector(params.dirDe, k), fim.clone().addScaledVector(params.dirAte, k), fim);
     iso.geometry?.dispose();
     iso.geometry = new THREE.TubeGeometry(curva, Math.max(12, Math.ceil(dist / 0.01)), ext * CM, 8, false);
+    // No tubo u corre ao longo e v em volta (no cilindro e o contrario): troca para a listra ficar longitudinal.
+    const uv = iso.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i) * 20);
     cobre.geometry?.dispose();
     cobre.visible = dec > 0;
     if (dec > 0) {
