@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
   CATALOGO_PECAS, disjuntorDin, drBipolar, dps, barramento, moduloTomada, moduloInterruptor, bocalLampada, caixaEmbutir,
-  suporte, quadroDistribuicao, trilhoDin, posicaoNoTrilho, ligarDisjuntor, apertarBorne, animarPecas, bornesNoMundo, fioCurvo, pontaDeFio,
+  suporte, quadroDistribuicao, trilhoDin, encaixarNoQuadro, pontoDoModelo, POSICAO_GERAL, posicaoNoTrilho, ligarDisjuntor, apertarBorne, animarPecas, bornesNoMundo, fioCurvo, pontaDeFio,
 } from '../src/cena/pecas.js';
 
 const nomes = (p) => Object.keys(p.userData.bornes).sort();
@@ -22,11 +22,12 @@ describe('pecas 3D: bornes com os nomes do contrato (docs/MONTAGEM.md)', () => {
     expect(nomes(disjuntorDin({ polos: 1 }))).toEqual(['in', 'out']);
     expect(nomes(disjuntorDin({ polos: 2 }))).toEqual(['in:1', 'in:2', 'out:1', 'out:2']);
     expect(nomes(drBipolar())).toEqual(['in:1', 'in:2', 'out:1', 'out:2']);
-    expect(nomes(dps())).toEqual(['in', 'out']);
+    expect(nomes(dps())).toEqual(['in', 'pe']);
     expect(nomes(barramento({ tipo: 'terra', furos: 6 }))).toEqual(['1', '2', '3', '4', '5', '6']);
     const q = quadroDistribuicao();
-    expect(q.userData.trilho.userData.modulos).toBe(12);
+    expect(q.userData.trilho.userData.modulos).toBe(14); // 12 + o geral
     expect(Object.keys(q.userData.barraTerra.userData.bornes)).toHaveLength(8);
+    expect(q.userData.modulos).toBe(12);
   });
 
   it('escala real: disjuntor de 1 polo tem 18 mm de largura e entrada em cima', () => {
@@ -65,6 +66,40 @@ describe('pecas 3D: bornes com os nomes do contrato (docs/MONTAGEM.md)', () => {
     apertarBorne(t, 'F', true);
     for (let i = 0; i < 60; i++) animarPecas(t, 1 / 60);
     expect(t.userData.partes['parafuso:F'].position.z).toBeGreaterThan(zt + 0.001); // atras do modulo: desce para +z
+  });
+
+  it('quadro no referencial do modelo (mm): polos, entrada/saida, geral e barras', () => {
+    const q = quadroDistribuicao();
+    const ref = q.userData.referencia;
+    const mm = (v) => v.clone().multiplyScalar(1000);
+    const d = encaixarNoQuadro(q, disjuntorDin({ polos: 2 }), 3);
+    const b = d.userData.bornes;
+    const p1 = mm(b['in:1'].pos.clone().add(d.position)), p2 = mm(b['out:2'].pos.clone().add(d.position));
+    expect(p1.x).toBeCloseTo((3 + 1 - 0.5) * 18, 3);
+    expect(p1.y).toBeCloseTo(40, 3);
+    expect(p2.x).toBeCloseTo((3 + 2 - 0.5) * 18, 3);
+    expect(p2.y).toBeCloseTo(-40, 3);
+    const g = encaixarNoQuadro(q, disjuntorDin({ polos: 2 }), POSICAO_GERAL);
+    q.updateMatrixWorld(true);
+    const caixaG = new THREE.Box3().setFromObject(g);
+    expect((caixaG.min.x - ref.position.x) * 1000).toBeCloseTo(-41.8, 0);
+    expect((caixaG.max.x - ref.position.x) * 1000).toBeCloseTo(-6.2, 0);
+    for (const [barra, y] of [[q.userData.barraNeutro, -110], [q.userData.barraTerra, -140]]) {
+      for (const n of [1, 8]) {
+        const f = mm(barra.userData.bornes[String(n)].pos.clone().add(barra.position));
+        expect(f.x).toBeCloseTo(15 + (n - 1) * 14, 3);
+        expect(f.y).toBeCloseTo(y, 3);
+      }
+    }
+    expect(pontoDoModelo(q, 0, 0).x).toBeCloseTo(ref.position.x, 6);
+  });
+
+  it('modulo: origem na frente e bornes 20 mm atras', () => {
+    for (const m of [moduloTomada(), moduloInterruptor(), moduloInterruptor({ tipo: 'paralelo' })]) {
+      for (const b of Object.values(m.userData.bornes)) expect(b.pos.z).toBeCloseTo(-0.02, 5);
+      const caixa = new THREE.Box3().setFromObject(m);
+      expect(Math.abs(caixa.max.z)).toBeLessThan(0.0012);
+    }
   });
 
   it('posicao no trilho e bornes no mundo', () => {

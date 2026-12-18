@@ -10,13 +10,19 @@
 // - Frente sempre para +z. Origens:
 //   * Trilho DIN, disjuntor, DR, DPS: origem no plano de fixacao, no meio. Os aparelhos ficam com o fundo em
 //     z = 0 e encaixam no trilho em z = TRILHO_ALTURA_CM (use posicaoNoTrilho).
-//   * Caixa de embutir, suporte, modulos, espelho: origem no centro da boca da caixa, na face da parede (z = 0);
-//     a caixa vai para -z (dentro da parede), suporte/espelho/frente dos modulos ficam em z > 0.
+//   * Caixa de embutir, suporte, espelho: origem no centro da boca da caixa, na face da parede (z = 0); a caixa vai
+//     para -z (dentro da parede), suporte e espelho ficam em z > 0. suporte.userData.posicoes ja trazem a altura
+//     (z = Z_FRENTE_MODULO_CM) em que a frente do modulo fica.
+//   * Modulos (tomada, interruptor): origem no centro da FRENTE do modulo; bornes atras em z = -20 mm.
+//   * Quadro: userData.referencia e o referencial do modelo (src/jogo/montagem.js): origem na ponta esquerda do
+//     trilho (posicao 0 dos 12 modulos), x para a direita, y para cima, mm -> m. Polo k do aparelho na posicao p em
+//     x = (p + k - 0,5) * 18 mm; entrada y = +40 mm, saida y = -40 mm; geral (2P) de x = -42 a -6 mm
+//     (POSICAO_GERAL); barra de neutro em y = -110 mm e de terra em y = -140 mm, furo n em x = 15 + (n - 1) * 14 mm.
 //   * Barramento: origem no meio da base (encosta no fundo do quadro). Quadro: centro do fundo (na parede).
 //   * Bocal: origem na base (parede/laje). Ponta de fio e ferramentas: origem na ponta, corpo para +z... (ver cada uma).
 // - Nomes dos bornes (iguais ao contrato docs/MONTAGEM.md): tomada F, N, PE; interruptor simples L, R; paralelo C,
 //   R1, R2; bocal F (alias R) e N; disjuntor/DR/DPS 'in' e 'out' (1 polo) ou 'in:1', 'in:2', 'out:1', 'out:2';
-//   barramento '1'..'n' (furos numerados da esquerda para a direita).
+//   DPS 'in' e 'pe'; barramento '1'..'n' (furos numerados da esquerda para a direita).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -141,7 +147,13 @@ class Construtor {
   borne(nome, pos, dir, parafuso = null) {
     this.bornes[nome] = { pos, dir, parafuso };
   }
-  fundir() {
+  /** d: deslocamento (cm) aplicado a tudo (geometria fixa, pivos das partes e bornes). */
+  fundir(d = null) {
+    if (d) {
+      for (const geos of this.fixas.values()) for (const g of geos) g.translate(...d);
+      for (const p of this.partes.values()) p.pivo = p.pivo.map((v, i) => v + d[i]);
+      for (const b of Object.values(this.bornes)) b.pos = b.pos.map((v, i) => v + d[i]);
+    }
     const fixas = [];
     for (const [mat, geos] of this.fixas) fixas.push({ geo: fundirGeos(geos), mat });
     const partes = [];
@@ -181,7 +193,7 @@ function peca(tipo, params, construir) {
   if (!item) {
     const c = new Construtor();
     const ret = construir(c, M(), params) || {};
-    item = { ...c.fundir(), extra: ret.extra ?? {}, apos: ret.apos ?? null };
+    item = { ...c.fundir(ret.deslocarCm), extra: ret.extra ?? {}, apos: ret.apos ?? null };
     cache.set(chave, item);
   }
   const g = new THREE.Group();
@@ -292,7 +304,7 @@ function borneDin(c, m, nome, x, lado, chaveParafuso) {
   c.cx(m.latao, [x - 0.32, x + 0.32], s > 0 ? [ALT_CORPO - 0.2, ALT_CORPO - 0.1] : [-ALT_CORPO + 0.1, -ALT_CORPO + 0.2], [1.95, 2.85]);
   c.add(m.furo, T(cilZ(0.4, 0.05, 16), x, s * 3.4, PROF_CORPO + 0.005));
   c.parafuso(chaveParafuso, [x, s * 3.4, PROF_CORPO - 0.18]);
-  c.borne(nome, [x, s * ALT_CORPO, 2.4], [0, s, 0], chaveParafuso);
+  c.borne(nome, [x, s * 4.0, 2.4], [0, s, 0], chaveParafuso);
 }
 
 /** Alavanca (parte 'alavanca', pivo no pescoco), fenda da alavanca, janela de estado e etiqueta. */
@@ -367,13 +379,13 @@ export function drBipolar({ correnteA = 40, sensibilidadeMa = 30 } = {}) {
   });
 }
 
-/** DPS (protetor de surto), 1 modulo, cartucho com janela verde. Bornes 'in' (fase, em cima) e 'out' (terra, embaixo). */
+/** DPS (protetor de surto), 1 modulo, cartucho com janela verde. Bornes 'in' (fase, em cima) e 'pe' (terra, embaixo). */
 export function dps({ kA = 20 } = {}) {
   return peca('dps', { kA }, (c, m) => {
     const W = MODULO_DIN_CM - 0.04;
     corpoDin(c, m, W, { pescocoMat: m.cinzaClaro });
     borneDin(c, m, 'in', 0, 'in', 'parafuso:in');
-    borneDin(c, m, 'out', 0, 'out', 'parafuso:out');
+    borneDin(c, m, 'pe', 0, 'out', 'parafuso:pe');
     // Cartucho removivel e janela de estado (verde = bom).
     c.cx(m.brancoFosco, [-W / 2 + 0.12, W / 2 - 0.12], [-1.2, 2.1], [PESCOCO.z, PESCOCO.z + 0.25], 0.08);
     c.cx(m.janelaDesligado, [-0.3, 0.3], [1.3, 1.7], [PESCOCO.z + 0.25, PESCOCO.z + 0.26]);
@@ -390,8 +402,8 @@ export function dps({ kA = 20 } = {}) {
  */
 export function barramento({ tipo = 'terra', furos = 8 } = {}) {
   return peca('barramento', { tipo, furos }, (c, m) => {
-    const passo = 1.05;
-    const L = furos * passo + 1.8;
+    const passo = 1.4; // 14 mm entre furos (modelo)
+    const L = furos * passo + 1.2;
     const cor = tipo === 'terra' ? m.terra : m.neutro;
     // Pes isolantes e corpo.
     for (const x of [-L / 2 + 0.6, L / 2 - 0.6]) c.cx(cor, [x - 0.5, x + 0.5], [-0.75, 0.75], [0, 0.6], 0.1);
@@ -399,7 +411,7 @@ export function barramento({ tipo = 'terra', furos = 8 } = {}) {
     // Barra de latao aparente em cima.
     c.cx(m.latao, [-L / 2 + 0.3, L / 2 - 0.3], [0.85, 1.0], [0.8, 1.6]);
     for (let i = 1; i <= furos; i++) {
-      const x = -L / 2 + 0.9 + passo * (i - 0.5);
+      const x = (i - (furos + 1) / 2) * passo;
       c.add(m.furo, T(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 12), x, -0.86, 1.2));
       c.add(m.latao, T(cilZ(0.4, 0.06, 14), x, 0.2, 1.9));
       c.parafuso(`parafuso:${i}`, [x, 0.2, 1.9], { raio: 0.3 });
@@ -458,17 +470,45 @@ export function quadroDistribuicao({ modulos = 12, larguraCm = 30, alturaCm = 40
     for (const y of [-H / 2 + 5, H / 2 - 5]) c.add(m.cinzaEscuro, T(new THREE.CylinderGeometry(0.35, 0.35, 3, 10), -L / 2 - 0.1, y, P));
     return { extra: { profundidadeCm: P, entradas, yTrilhoCm: yTrilho } };
   });
-  // Trilho e barramentos: pecas filhas (cada uma com seus bornes).
-  const trilho = trilhoDin({ modulos });
-  trilho.position.set(0, yTrilho * CM, 1.0 * CM);
-  g.add(trilho);
+  // Referencial do modelo: posicao 0 do trilho (ver cabecalho). O trilho fisico tem 12 modulos + o geral (2).
+  const ref = new THREE.Group();
+  ref.name = 'referencia';
+  const xRef = -(-4.6 + modulos * MODULO_DIN_CM + 0.4) / 2;
+  ref.position.set(xRef * CM, yTrilho * CM, 1.0 * CM);
+  g.add(ref);
+  const trilho = trilhoDin({ modulos: modulos + 2 });
+  // Cobre de x = -46 mm (folga antes do geral) ate 12 modulos + 4 mm.
+  trilho.position.set(((-4.6 + modulos * MODULO_DIN_CM + 0.4) / 2) * CM, 0, 0);
+  trilho.name = 'trilho';
+  ref.add(trilho);
   const barraNeutro = barramento({ tipo: 'neutro', furos: 8 });
-  barraNeutro.position.set(-larguraCm * 0.23 * CM, (-alturaCm / 2 + 8) * CM, 0.3 * CM);
   const barraTerra = barramento({ tipo: 'terra', furos: 8 });
-  barraTerra.position.set(larguraCm * 0.23 * CM, (-alturaCm / 2 + 8) * CM, 0.3 * CM);
-  g.add(barraNeutro, barraTerra);
-  Object.assign(g.userData, { trilho, barraTerra, barraNeutro, estado: { porta: 0, tampa: true } });
+  const xBarra = 1.5 + 3.5 * 1.4; // centro dos 8 furos (furo 1 em 15 mm)
+  // O borne (furo, por baixo da barra) fica exatamente em y = -110 / -140 mm.
+  barraNeutro.position.set(xBarra * CM, (-11 + 0.85) * CM, -0.7 * CM);
+  barraTerra.position.set(xBarra * CM, (-14 + 0.85) * CM, -0.7 * CM);
+  ref.add(barraNeutro, barraTerra);
+  Object.assign(g.userData, { trilho, barraTerra, barraNeutro, referencia: ref, modulos, estado: { porta: 0, tampa: true } });
   return g;
+}
+
+/** Posicao do geral (2P) no referencial do quadro: ocupa de x = -42 a -6 mm. */
+export const POSICAO_GERAL = -42 / 18;
+
+/**
+ * Encaixa um aparelho DIN (disjuntor, DR, DPS) no trilho do quadro, na posicao `posicao` (0..11; o geral usa
+ * POSICAO_GERAL). Fica filho de quadro.userData.referencia: os bornes caem nas coordenadas do modelo.
+ */
+export function encaixarNoQuadro(quadro, aparelho, posicao) {
+  const larg = aparelho.userData.larguraModulos ?? 1;
+  aparelho.position.set((posicao + larg / 2) * MODULO_DIN_CM * CM, 0, TRILHO_ALTURA_CM * CM);
+  quadro.userData.referencia.add(aparelho);
+  return aparelho;
+}
+
+/** Ponto do modelo (mm, referencial do trilho) no espaco local do quadro (m). */
+export function pontoDoModelo(quadro, xMm, yMm, zMm = 0) {
+  return quadro.userData.referencia.position.clone().add(new THREE.Vector3(xMm / 1000, yMm / 1000, zMm / 1000));
 }
 
 // ---------------- caixas de embutir ----------------
@@ -663,7 +703,11 @@ function geoRemendo(tipo, rw, rh) {
 // Tudo no referencial da caixa: z = 0 na face da parede. Uma posicao de modulo = 4,4 x 2,25 cm.
 const POSICAO = { w: 4.4, h: 2.25, passo: 2.3 };
 const Z_SUPORTE = [0.12, 0.42];
+/** Altura (cm, referencial da caixa) da frente dos modulos encaixados no suporte. */
+export const Z_FRENTE_MODULO_CM = 0.95;
+// Modulos: construidos no referencial da caixa e deslocados -Z_FRENTE_MODULO_CM (origem na frente).
 const Z_FACE = [0.42, 0.95];
+const Z_TRAS_MODULO = Z_FRENTE_MODULO_CM - 2.0; // bornes a 20 mm atras da frente
 
 /**
  * Suporte 4x2 (3 posicoes) ou 4x4 (2 x 3), com os 2 parafusos de fixacao (partes 'parafuso:1', 'parafuso:2').
@@ -702,7 +746,7 @@ export function suporte({ tipo = '4x2' } = {}) {
     c.parafuso('parafuso:1', [0, 4.3, z2 - 0.1], { raio: 0.32 });
     c.parafuso('parafuso:2', [0, -4.3, z2 - 0.1], { raio: 0.32 });
     const posicoes = [];
-    for (const x of cols) for (let i = 0; i < 3; i++) posicoes.push(cm(x, (1 - i) * POSICAO.passo, 0));
+    for (const x of cols) for (let i = 0; i < 3; i++) posicoes.push(cm(x, (1 - i) * POSICAO.passo, Z_FRENTE_MODULO_CM));
     return { extra: { tipoSuporte: tipo, posicoes } };
   });
 }
@@ -710,20 +754,21 @@ export function suporte({ tipo = '4x2' } = {}) {
 /** Corpo comum dos modulos: caixa de tras (com os bornes) e a face que passa pelo espelho. */
 function corpoModulo(c, m, posicoes) {
   const h = posicoes * POSICAO.passo - 0.05;
-  c.cx(m.branco, [-2.0, 2.0], [-h / 2 + 0.08, h / 2 - 0.08], [-2.6, Z_SUPORTE[0]], 0.12);
+  c.cx(m.branco, [-2.0, 2.0], [-h / 2 + 0.08, h / 2 - 0.08], [Z_TRAS_MODULO, Z_SUPORTE[0]], 0.12);
   c.cx(m.branco, [-POSICAO.w / 2, POSICAO.w / 2], [-h / 2, h / 2], [Z_SUPORTE[0] - 0.5, Z_SUPORTE[0]], 0.06);
   return h;
 }
 function borneTras(c, m, nome, x, y) {
-  c.add(m.furo, T(cilZ(0.36, 0.02, 12), x, y, -2.62));
-  c.add(m.latao, T(cilZ(0.42, 0.06, 12), x + 0.85 * Math.sign(x || 1), y, -2.66).rotateY(0));
-  c.parafuso(`parafuso:${nome}`, [x + 0.85 * Math.sign(x || 1), y, -2.66], { raio: 0.3, normal: '-z' });
-  c.borne(nome, [x, y, -2.6], [0, 0, -1], `parafuso:${nome}`);
+  const z = Z_TRAS_MODULO;
+  c.add(m.furo, T(cilZ(0.36, 0.02, 12), x, y, z - 0.02));
+  c.add(m.latao, T(cilZ(0.42, 0.06, 12), x + 0.85 * Math.sign(x || 1), y, z - 0.06));
+  c.parafuso(`parafuso:${nome}`, [x + 0.85 * Math.sign(x || 1), y, z - 0.06], { raio: 0.3, normal: '-z' });
+  c.borne(nome, [x, y, z], [0, 0, -1], `parafuso:${nome}`);
 }
 
 /**
- * Modulo de tomada 2P+T (NBR 14136), 10 A ou 20 A, 2 posicoes. Bornes F, N, PE atras (o fio sai para -z).
- * Origem no centro do modulo, no referencial da caixa (ponha na posicao do suporte).
+ * Modulo de tomada 2P+T (NBR 14136), 10 A ou 20 A, 2 posicoes. Bornes F, N, PE atras, em z = -20 mm (o fio sai
+ * para -z). Origem no centro da frente: ponha em suporte.userData.posicoes[i] (+ meia posicao, por ter 2).
  */
 export function moduloTomada({ correnteA = 10 } = {}) {
   return peca('moduloTomada', { correnteA }, (c, m) => {
@@ -754,10 +799,10 @@ export function moduloTomada({ correnteA = 10 } = {}) {
     borneTras(c, m, 'F', -1.1, 0.9);
     borneTras(c, m, 'N', 1.1, 0.9);
     borneTras(c, m, 'PE', 0, -1.2);
-    return { extra: { posicoes: 2, correnteA }, apos: (g) => {
+    return { deslocarCm: [0, 0, -Z_FRENTE_MODULO_CM], extra: { posicoes: 2, correnteA }, apos: (g) => {
       if (!temDom || correnteA < 20) return;
       const t = new THREE.Mesh(new THREE.PlaneGeometry(0.9 * CM, 0.32 * CM), matTexto('20A', ['20A'], { fundo: '#f3f2ee', cor: '#b3261e', w: 96, h: 32, peso: 800 }));
-      t.position.set(0, -1.85 * CM, (Z_FACE[1] + 0.06) * CM);
+      t.position.set(0, -1.85 * CM, 0.06 * CM);
       g.add(t);
     } };
   });
@@ -783,7 +828,7 @@ export function moduloInterruptor({ tipo = 'simples' } = {}) {
       borneTras(c, m, 'L', -1.1, 0.2);
       borneTras(c, m, 'R', 1.1, 0.2);
     }
-    return { extra: { posicoes: 1, tipoInterruptor: tipo }, apos: (g) => (g.userData.estado = { ligado: false }) };
+    return { deslocarCm: [0, 0, -Z_FRENTE_MODULO_CM], extra: { posicoes: 1, tipoInterruptor: tipo }, apos: (g) => (g.userData.estado = { ligado: false }) };
   });
 }
 

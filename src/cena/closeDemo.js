@@ -5,7 +5,7 @@
 // disjuntor/DR liga e desliga (estalo); no interruptor alterna. Nada disso mexe no estado do jogo.
 import * as THREE from 'three';
 import {
-  quadroDistribuicao, disjuntorDin, drBipolar, dps, posicaoNoTrilho, abrirPorta, definirTampa, ligarDisjuntor,
+  quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, ligarDisjuntor,
   definirEtiqueta, apertarBorne, apertarBotaoTeste, fioCurvo, bornesNoMundo, caixaEmbutir, moduloTomada,
   moduloInterruptor, suporte, pontaDeFio, ligarInterruptor,
 } from './pecas.js';
@@ -21,19 +21,18 @@ function quadroMontado() {
   abrirPorta(q, 105, { imediato: true });
   definirTampa(q, false, { imediato: true });
   q.userData.partes.tampa.visible = false;
-  const trilho = q.userData.trilho;
+  // Posicoes do modelo (src/jogo/montagem.js): geral antes da posicao 0, depois DR, circuitos e DPS.
   const itens = [
-    { p: disjuntorDin({ polos: 2, correnteA: 40 }), pos: 0, larg: 2, etq: 'GERAL' },
-    { p: drBipolar({ correnteA: 40 }), pos: 2, larg: 2, etq: 'DR' },
-    { p: disjuntorDin({ polos: 1, correnteA: 10 }), pos: 5, larg: 1, etq: 'LIGHT' },
-    { p: disjuntorDin({ polos: 1, correnteA: 20 }), pos: 6, larg: 1, etq: 'TUG' },
-    { p: disjuntorDin({ polos: 2, correnteA: 32 }), pos: 7, larg: 2, etq: 'CHUV' },
-    { p: dps(), pos: 10, larg: 1, etq: 'DPS' },
+    { p: disjuntorDin({ polos: 2, correnteA: 40 }), pos: POSICAO_GERAL, etq: 'GERAL' },
+    { p: drBipolar({ correnteA: 40 }), pos: 0, etq: 'DR' },
+    { p: disjuntorDin({ polos: 1, correnteA: 10 }), pos: 3, etq: 'LIGHT' },
+    { p: disjuntorDin({ polos: 1, correnteA: 20 }), pos: 4, etq: 'TUG' },
+    { p: disjuntorDin({ polos: 2, correnteA: 32 }), pos: 5, etq: 'CHUV' },
+    { p: dps(), pos: 9, etq: 'DPS' },
   ];
   for (const it of itens) {
-    it.p.position.copy(posicaoNoTrilho(trilho, it.pos, it.larg));
+    encaixarNoQuadro(q, it.p, it.pos);
     definirEtiqueta(it.p, it.etq);
-    trilho.add(it.p);
   }
   ligarDisjuntor(itens[0].p, true, { imediato: true });
   ligarDisjuntor(itens[1].p, true, { imediato: true });
