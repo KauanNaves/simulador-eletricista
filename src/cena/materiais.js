@@ -2,18 +2,16 @@
 // Superficies da obra usam texturas PBR procedurais (cor + normal + ORM) e um "AO falso" de canto:
 // escurece perto do encontro parede-piso, parede-teto e parede-parede, calculado no shader pela
 // posicao no mundo e pelos retangulos dos comodos (configurarAOCantos).
+// Bocas das caixas chumbadas: recorte de verdade na malha (recorte.js), nao mais discard no shader.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { texturaPBR, texturaCanvas } from './texturas.js';
+import { recortarMalha, chaveAberturas } from './recorte.js';
 
 const MAX_AREAS = 24;
-// Aberturas das caixas chumbadas: a face da parede/laje some (discard) dentro da boca da caixa e o
-// interior da caixa (pecas.js) aparece de verdade, com profundidade, sem CSG na parede.
+/** Antigo limite do discard; o recorte na malha nao tem limite (fica a constante para quem a importa). */
 export const MAX_ABERTURAS = 32;
 const aoUniforms = {
-  uAbertA: { value: Array.from({ length: MAX_ABERTURAS }, () => new THREE.Vector4(0, -99, 0, 0)) },
-  uAbertB: { value: Array.from({ length: MAX_ABERTURAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
-  uNAbert: { value: 0 },
   uAreasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uBordasAO: { value: Array.from({ length: MAX_AREAS }, () => new THREE.Vector4(1, 1, 1, 1)) },
   uNAreasAO: { value: 0 },
@@ -36,39 +34,35 @@ export function configurarAOCantos(fase) {
   aoUniforms.uPeAO.value = fase.peDireitoCm / 100;
 }
 
+// Bocas atuais. A parede, o azulejo e a laje (malhas com material de obra) sao recortados na malha.
+let aberturas = [];
+let chaveAtual = '';
+let versaoAberturas = 0;
+
 /**
- * Bocas das caixas chumbadas (no maximo MAX_ABERTURAS). Cada uma: { centro: {x,y,z} em m (na face da
- * parede), eixo: 0 | 1 | 2 (eixo da normal: x, y, z), meiaU, meiaV (m; u = z/x/x e v = y/z/y conforme o
- * eixo), octogono: bool }. A face da parede dentro do retangulo (ou octogono) e a menos de 2 cm do plano some.
+ * Bocas das caixas chumbadas. Cada uma: { centro: {x,y,z} em m (na face da parede), eixo: 0 | 1 | 2 (eixo da
+ * normal: x, y, z), meiaU, meiaV (m; u = z/x/x e v = y/z/y conforme o eixo), octogono: bool }. A face de obra
+ * (material com AO de canto) a menos de 2 cm do plano ganha o furo do retangulo (ou octogono) da boca: a malha e
+ * refeita em aplicarAberturas (a cena chama antes de desenhar) ou, em outra cena, no primeiro desenho da malha.
  */
 export function definirAberturas(lista = []) {
-  const n = Math.min(lista.length, MAX_ABERTURAS);
-  for (let i = 0; i < n; i++) {
-    const a = lista[i];
-    aoUniforms.uAbertA.value[i].set(a.centro.x, a.centro.y, a.centro.z, a.octogono ? 1 : 0);
-    aoUniforms.uAbertB.value[i].set(a.eixo, a.meiaU, a.meiaV, 0);
-  }
-  aoUniforms.uNAbert.value = n;
+  const chave = chaveAberturas(lista);
+  if (chave === chaveAtual) return;
+  aberturas = lista.map((a) => ({ centro: { x: a.centro.x, y: a.centro.y, z: a.centro.z }, eixo: a.eixo, meiaU: a.meiaU, meiaV: a.meiaV, octogono: !!a.octogono }));
+  chaveAtual = chave;
+  versaoAberturas++;
 }
+/** Contador que muda a cada definirAberturas com bocas diferentes. */
+export const versaoDasAberturas = () => versaoAberturas;
 
-const GLSL_ABERTURAS = /* glsl */ `
-uniform vec4 uAbertA[${MAX_ABERTURAS}];
-uniform vec4 uAbertB[${MAX_ABERTURAS}];
-uniform int uNAbert;
-bool dentroDeAbertura(vec3 p) {
-  for (int i = 0; i < ${MAX_ABERTURAS}; i++) {
-    if (i >= uNAbert) break;
-    vec4 a = uAbertA[i];
-    vec4 b = uAbertB[i];
-    vec3 d = p - a.xyz;
-    float dn = b.x < 0.5 ? d.x : (b.x < 1.5 ? d.y : d.z);
-    if (abs(dn) > 0.02) continue;
-    vec2 q = abs(b.x < 0.5 ? d.zy : (b.x < 1.5 ? d.xz : d.xy));
-    if (q.x < b.y && q.y < b.z && (a.w < 0.5 || q.x + q.y < b.y * 1.4142)) return true;
-  }
-  return false;
+/** Recorta agora todas as malhas de obra sob `raiz`. Devolve true se alguma geometria mudou (sombra a refazer). */
+export function aplicarAberturas(raiz) {
+  let mudou = false;
+  raiz.traverse((o) => {
+    if (o.isMesh && o.material?.userData?.aoCantos && recortarMalha(o, aberturas, chaveAtual)) mudou = true;
+  });
+  return mudou;
 }
-`;
 
 const GLSL_AO = /* glsl */ `
 uniform vec4 uAreasAO[${MAX_AREAS}];
@@ -97,18 +91,36 @@ float aoCantos(vec3 p, vec3 n) {
 }
 `;
 
-function comAOCantos(m) {
+// Variacao de tom por bloco (so no bloco ceramico): a textura repete a cada 4 x 4 blocos (1,20 x 0,80 m); um hash
+// do indice do bloco no mundo (fiadas em amarracao, como o gerador) quebra a repeticao sem textura maior.
+// vMapUv ja esta em "texturas": 4 blocos por repeticao em u, 4 fiadas em v; fiada par (de baixo) com meio bloco.
+const GLSL_VARIA_BLOCO = /* glsl */ `
+{
+  float fiadaB = floor(vMapUv.y * 4.0);
+  float meioB = mod(fiadaB, 2.0) < 0.5 ? 0.5 : 0.0;
+  vec2 idB = vec2(floor(vMapUv.x * 4.0 + meioB), fiadaB);
+  float hB = fract(sin(dot(idB, vec2(12.9898, 78.233))) * 43758.5453);
+  diffuseColor.rgb *= 0.955 + 0.09 * hB;
+}
+`;
+
+function comAOCantos(m, { variaBloco = false } = {}) {
+  m.userData.aoCantos = true;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, aoUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoAO;\nvarying vec3 vNormalAO;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoAO = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNormalAO = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + GLSL_AO + GLSL_ABERTURAS)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (dentroDeAbertura(vMundoAO)) discard;')
+      .replace('#include <common>', '#include <common>\n' + GLSL_AO)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float aoC = aoCantos(vMundoAO, normalize(vNormalAO)); reflectedLight.indirectDiffuse *= aoC; reflectedLight.directDiffuse *= mix(1.0, aoC, 0.5); reflectedLight.indirectSpecular *= aoC; }');
+    if (variaBloco && m.map) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + GLSL_VARIA_BLOCO);
   };
-  m.customProgramCacheKey = () => 'ao-cantos';
+  m.customProgramCacheKey = () => (variaBloco ? 'ao-cantos-bloco' : 'ao-cantos');
+  // Cena que nao chama aplicarAberturas (catalogo): recorta a malha no primeiro desenho depois da mudanca.
+  m.onBeforeRender = (_r, _s, _c, _g, obj) => {
+    if (obj.isMesh && obj.userData.chaveRecorte !== chaveAtual) recortarMalha(obj, aberturas, chaveAtual);
+  };
   return m;
 }
 
@@ -116,9 +128,15 @@ function comAOCantos(m) {
 function pbr(tipo, extra = {}, aoCanto = false) {
   const t = texturaPBR(tipo);
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra });
-  if (t) Object.assign(m, { map: t.map, normalMap: t.normalMap, aoMap: t.ormMap, roughnessMap: t.ormMap, aoMapIntensity: 0.9 });
+  if (t) {
+    m.map = t.map;
+    if (t.normalMap) m.normalMap = t.normalMap;
+    if (t.ormMap) Object.assign(m, { aoMap: t.ormMap, roughnessMap: t.ormMap, aoMapIntensity: 0.9 });
+    // Perfil com mapas simples: sem ORM, a rugosidade media da textura (a oclusao ja foi para a cor).
+    else if (extra.roughness == null) m.roughness = t.rugosidade;
+  }
   m.name = tipo;
-  return aoCanto ? comAOCantos(m) : m;
+  return aoCanto ? comAOCantos(m, { variaBloco: tipo.startsWith('bloco') }) : m;
 }
 
 /** Soma um termo emissivo modulado pela cor da textura (luz difusa do ceu, so nas superficies de fora). */
