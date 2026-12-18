@@ -29,6 +29,8 @@ const PORTA_ABERTA = 172; // graus: a porta fica quase encostada na parede, fora
 const DUR_FIO = 0.32;
 const DUR_PECA = 0.42;
 const suave = (t) => 1 - Math.pow(1 - t, 3);
+const LEVANTA_CAIXA = v(0, 0.9, 1.6); // ponta pega (selecionada) sobe na direcao da camera
+const LEVANTA_QUADRO = v(0, 1.1, 1.8);
 
 function orientar(obj, n) {
   if (n.y === -1) obj.rotation.set(Math.PI / 2, 0, 0);
@@ -77,6 +79,10 @@ function pontoDoFio(p, u) {
 export function criarMontagem3d({ fase, obra, camera, canvas }) {
   const grupo = new THREE.Group();
   grupo.name = 'montagem';
+  // Alca invisivel para o close.arrastar segurar o ponteiro (sem orbitar) durante um gesto na peca.
+  const alca = new THREE.Object3D();
+  alca.name = 'alca';
+  grupo.add(alca);
   const alvos = [];
   const estacoes = new Map(); // onde -> estacao
   const quadroObra = obra?.getObjectByName('quadro') ?? null;
@@ -136,14 +142,14 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   const pose = (pos, rotY = 0, rotX = 0) => ({ pos, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, rotY, 0)) });
 
   /** Fio: cria (ou reaproveita a ponta anterior para animar a curva ate o novo destino). */
-  function desenharFio(est, f, { de, dirDe, ate, dirAte }, anterior) {
+  function desenharFio(est, f, { de, dirDe, ate, dirAte, descanso = ate }, anterior) {
     const params = { de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), cor: f.cor, secaoMm2: f.secaoMm2, decapeMm: f.decapeMm };
     const ant = anterior?.get(f.id);
     const mudou = ant && (ant.ate.distanceTo(ate) > 0.001 || ant.dirAte.angleTo(dirAte) > 0.05);
     const obj = fioCurvo({ ...params, ...(mudou ? { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() } : {}) });
     obj.userData.fioId = f.id;
     est.raiz.add(obj);
-    const reg = { obj, de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), descanso: { ate: ate.clone(), dirAte: dirAte.clone() }, decapeMm: f.decapeMm, f, atual: mudou ? { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() } : { ate: ate.clone(), dirAte: dirAte.clone() } };
+    const reg = { obj, de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), descanso: { ate: descanso.clone(), dirAte: dirAte.clone() }, decapeMm: f.decapeMm, f, atual: mudou ? { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() } : { ate: ate.clone(), dirAte: dirAte.clone() } };
     est.fios.set(f.id, reg);
     if (mudou) tweensFio.push({ reg, de: { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() }, para: { ate: ate.clone(), dirAte: dirAte.clone() }, t: 0 });
     return reg;
@@ -278,7 +284,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     desc.fios.forEach((f, i) => {
       const de = v((i - (n - 1) / 2) * passoRaiz, d.altura / 2 - 1.6, -2.8);
       const dirDe = new THREE.Vector3(0, -0.25, 1).normalize();
-      let ate, dirAte;
+      let ate, dirAte, descanso;
       const b = f.borne && est.bornes.get(f.borne);
       if (b) {
         ate = b.pos.clone();
@@ -289,12 +295,12 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
           ate = v((k - (m - 1) / 2) * 0.9, -d.altura / 2 + 1.8, -1.6);
           dirAte = new THREE.Vector3(0, 1, -0.4).normalize();
         } else {
-          ate = v((k - (m - 1) / 2) * 2.6 - 1.4, -d.altura / 2 - 3.8 - (k % 2) * 1.3, 4.6);
+          descanso = v((k - (m - 1) / 2) * 2.6 - 1.4, -d.altura / 2 - 3.8 - (k % 2) * 1.3, 4.6);
           dirAte = new THREE.Vector3(0, 1, -0.6).normalize();
-          if (est.selecionado === f.id) ate.add(v(0, 0.9, 1.6));
+          ate = est.selecionado === f.id ? descanso.clone().add(LEVANTA_CAIXA) : descanso.clone();
         }
       }
-      desenharFio(est, f, { de, dirDe, ate, dirAte }, anterior);
+      desenharFio(est, f, { de, dirDe, ate, dirAte, descanso: descanso ?? ate }, anterior);
     });
     marcarAlvos(est, { tipo: 'caixa', id: desc.onde, pontoId: p.id });
   }
@@ -319,7 +325,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const H = fq.alturaCm;
     [['in:1', 'preto', -0.5], ['in:2', 'azul-claro', 0.5]].forEach(([nome, cor, dx]) => {
       const b = bg[nome];
-      const f = fioCurvo({ de: v(-9 + dx, H / 2 - 0.3, 3.4), dirDe: new THREE.Vector3(0, -1, 0), ate: b.pos, dirAte: b.dir, cor, secaoMm2: 10, decapeMm: 11 });
+      const f = fioCurvo({ de: v(-fq.larguraCm / 2 + 6 + dx, H / 2 - 0.3, 3.4), dirDe: new THREE.Vector3(0, -1, 0), ate: b.pos, dirAte: b.dir, cor, secaoMm2: 10, decapeMm: 11 });
       est.raiz.add(f);
       apertarBorne(geral, nome, true, { imediato: true });
     });
@@ -395,23 +401,23 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     desc.fios.forEach((f, i) => {
       const ox = ((i % 3) - 1) * 0.36, oz = ((Math.floor(i / 3) % 3) - 1) * 0.36;
       const yLib = -5.5 - (i % 6) * 0.55;
-      const A = v(8.6 + ox * 0.6, H / 2 - 0.3, 4.2 + oz), B = v(xCalha + ox, H / 2 - 4.5, 4.2 + oz), C = v(xCalha + ox, yLib, 4.2 + oz);
+      const A = v(L / 2 - 6.4 + ox * 0.6, H / 2 - 0.3, 4.2 + oz), B = v(xCalha + ox, H / 2 - 4.5, 4.2 + oz), C = v(xCalha + ox, yLib, 4.2 + oz);
       const calha = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([A, A.clone().lerp(B, 0.5).add(v(0.6, 0.6, 0)), B, C]), 24, raiosFio(f.secaoMm2).ext * CM, 7, false), materialFio(f.cor));
       est.raiz.add(calha);
       est.extras.push(calha);
-      let ate, dirAte;
+      let ate, dirAte, descanso;
       const b = f.borne && est.bornes.get(f.borne);
       if (b) {
         ate = b.pos.clone();
         dirAte = b.dir.clone();
       } else {
         const k = soltos.indexOf(f), m = soltos.length;
-        const passo = Math.min(2.7, 24 / Math.max(1, m));
-        ate = v(-11.6 + (k + 0.5) * passo + (24 - m * passo) / 2, -11.2 - (k % 2) * 2.5, 5.2);
+        const passo = Math.min(2.7, (L - 6) / Math.max(1, m));
+        descanso = v(-L / 2 + 3 + (k + 0.5) * passo + (L - 6 - m * passo) / 2, -H / 2 + 8.8 - (k % 2) * 2.5, 5.2);
         dirAte = new THREE.Vector3(0.1, -1, 0.15).normalize();
-        if (est.selecionado === f.id) ate.add(v(0, 1.1, 1.8));
+        ate = est.selecionado === f.id ? descanso.clone().add(LEVANTA_QUADRO) : descanso.clone();
       }
-      desenharFio(est, f, { de: C, dirDe: new THREE.Vector3(-0.35, -1, 0).normalize(), ate, dirAte }, anterior);
+      desenharFio(est, f, { de: C, dirDe: new THREE.Vector3(-0.35, -1, 0).normalize(), ate, dirAte, descanso: descanso ?? ate }, anterior);
     });
     void n;
     marcarAlvos(est, { tipo: 'quadro', id: QUADRO_ID });
@@ -616,14 +622,11 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       // A ponta sobe um pouco (pegou o fio) ou volta.
       for (const id of [tinha, tem]) {
         const reg = id && est.fios.get(id);
-        if (!reg || reg.f.borne) continue;
-        const desc = est.desc;
+        if (!reg || reg.f.borne || est.desc?.fixado) continue;
         const sobe = id === tem;
-        const delta = est.onde === QUADRO ? v(0, 1.1, 1.8) : v(0, 0.9, 1.6);
-        const base = sobe ? reg.descanso.ate.clone().add(delta) : reg.descanso.ate.clone();
-        if (!sobe && est.chaveSelecionadoNoDesenho === id) base.sub(delta);
-        moverFio(reg, base, reg.descanso.dirAte);
-        void desc;
+        const alvo = sobe ? reg.descanso.ate.clone().add(est.onde === QUADRO ? LEVANTA_QUADRO : LEVANTA_CAIXA) : reg.descanso.ate.clone();
+        reg.ate = alvo.clone();
+        moverFio(reg, alvo, reg.descanso.dirAte);
       }
       est.chave = null; // o proximo desenhar refaz com a ponta no lugar certo
     }
@@ -747,6 +750,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
 
   return {
     grupo,
+    alca,
     alvos,
     desenhar,
     animar,

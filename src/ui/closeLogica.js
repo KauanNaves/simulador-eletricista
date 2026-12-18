@@ -92,9 +92,8 @@ export function nomeComponente(c) {
   return 'DPS';
 }
 
-// ---------- etiquetas ----------
-/** Texto curto da etiqueta: 'GERAL', 'C1 LUZ', 'C2 TUG', 'C3 CHUV.' (chuveiro) ou 'C4 TUE'. */
-exporgado, meio da curva),
+// ---------- alvo do toque ----------
+// Prioridade por ferramenta (menor primeiro). Tipos de candidato: ponta (fio solto), fio (fio ligado, meio da curva),
 // borne, parafuso, componente (retangulo na tela).
 const PRIORIDADE = {
   mao: { borne: 0, ponta: 1, fio: 2, componente: 3 },
@@ -293,11 +292,8 @@ export function tituloDoLugar(desc) {
 export function botoesDoLugar(desc) {
   if (desc.onde === QUADRO) return [{ id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
   if (!desc.modulo) return [];
-  const r = [];
-  if (!desc.fixado) r.push({ id: 'fixar', texto: 'Parafusar módulo', ativo: true });
-  if (desc.pedeEspelho) r.push({ id: 'espelho', texto: 'Encaixar espelho', ativo: desc.fixado && !desc.espelho });
-  if (!desc.fixado) r.push({ id: 'remover-modulo', texto: 'Tirar módulo', ativo: true });
-  return r;
+  if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
+  return desc.pedeEspelho ? [{ id: 'espelho', texto: desc.espelho ? 'Espelho ✓' : 'Encaixar espelho', ativo: !desc.espelho }] : [];
 }
 
 /** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */

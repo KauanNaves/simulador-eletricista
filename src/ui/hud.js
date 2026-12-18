@@ -65,8 +65,8 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   const painelAlvo = h('div', { class: 'alvo' });
   const painelContador = h('div', { class: 'contador' });
   const painelPendencias = h('ul', { class: 'pendencias' });
-  // PROVISORIO: substituido pelo close na rodada 2 (etapas 7 e 8: montagem automatica).
-  const botaoMontagem = h('button', { class: 'botao secundario', type: 'button', hidden: true, onclick: () => aoMontagemAuto() }, 'Montagem automática (provisório) ', h('kbd', {}, '1'));
+  // Etapas 7 e 8, so no modo dev (?dev=1): atalho de QA que monta tudo certo.
+  const botaoMontagem = h('button', { class: 'botao secundario', type: 'button', hidden: true, onclick: () => aoMontagemAuto() }, 'Montagem automática (dev) ', h('kbd', {}, '0'));
   const painelAcoes = h('div', { class: 'acoes' },
     h('button', { class: 'botao secundario', type: 'button', onclick: () => aoVoltar() }, 'Voltar ', h('kbd', {}, 'Backspace')),
     botaoMontagem,
@@ -166,7 +166,7 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     painelContador.hidden = !vm.contador;
     painelContador.classList.toggle('completo', !!vm.completo);
     trocarLista(painelPendencias, vm.pendencias, (t) => [h('li', {}, t)]);
-    botaoMontagem.hidden = !vm.montagemAuto; // PROVISORIO: substituido pelo close na rodada 2
+    botaoMontagem.hidden = !vm.montagemAuto; // so no modo dev
     painelPendencias.hidden = !vm.pendencias.length;
     // So recria a barra quando ela muda (senao o toque num botao se perde entre o toque e o clique).
     const chaveF = JSON.stringify(vm.ferramentas) + toque;

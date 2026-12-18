@@ -53,8 +53,8 @@ describe('botao de acao e botoes contextuais', () => {
     expect(modoAcao('eletrodutos')).toBe('usar');
     expect(modoAcao('dimensionar')).toBeNull();
     expect(modoAcao('fios')).toBe('segurar');
-    expect(modoAcao('modulos')).toBeNull(); // provisorio: o close da rodada 2 usa o Usar
-    expect(modoAcao('quadro')).toBeNull();
+    expect(modoAcao('modulos')).toBe('usar'); // Usar na caixa/quadro entra no close da montagem
+    expect(modoAcao('quadro')).toBe('usar');
     expect(modoAcao('testar')).toBe('usar');
   });
   it('etapa 2: remover sempre; altura so com ponto selecionado', () => {
@@ -72,8 +72,9 @@ describe('botao de acao e botoes contextuais', () => {
     expect(botoesContextuais({ etapaId: 'caixinhas', selecionado: true })).toEqual(['remover']);
     expect(botoesContextuais({ etapaId: 'dimensionar' })).toEqual(['prancheta']);
     expect(botoesContextuais({ etapaId: 'fios' })).toEqual(['bancada']);
-    expect(botoesContextuais({ etapaId: 'modulos' })).toEqual(['montagem']);
-    expect(botoesContextuais({ etapaId: 'quadro' })).toEqual(['montagem']);
+    expect(botoesContextuais({ etapaId: 'modulos' })).toEqual([]); // montagem automatica so no modo dev
+    expect(botoesContextuais({ etapaId: 'quadro' })).toEqual([]);
+    expect(botoesContextuais({ etapaId: 'quadro', dev: true })).toEqual(['montagem']);
     expect(botoesContextuais({ etapaId: 'testar' })).toEqual([]);
   });
 });
