@@ -11,7 +11,11 @@ import { criarInteracao } from './interacao.js';
 import { irParaEtapa } from './jogo/estado.js';
 import { marcarPonto, chumbarCaixa, ajustarAltura } from './jogo/obra.js';
 import { tracarEletroduto, distanciasAoQuadro, iniciarTracado, adicionarPassagem } from './jogo/tracado.js';
-import { marcarExemplo, chumbarExemplo, montarExemplo, dimensionarExemplo, fiosExemplo, montarExemploCompleto, montarExemploComErros, CIRCUITOS_COM_ERROS } from './jogo/exemplo.js';
+import {
+  marcarExemplo, chumbarExemplo, montarExemplo, dimensionarExemplo, montarExemploCompleto, CIRCUITOS_COM_ERROS,
+  modulosExemplo, montarExemploMontado, montarExemploComErrosMontado, montarExemploMontagemComErros,
+} from './jogo/exemplo.js';
+import * as montagem from './jogo/montagem.js';
 import { criarCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirComando } from './jogo/circuitos.js';
 import { adicionarCondutor, alterarCondutor, puxarFios } from './jogo/fios.js';
 import { alternarDisjuntor, alternarInterruptor, efeitosDoTeste, GERAL } from './jogo/teste.js';
@@ -64,6 +68,7 @@ const hud = criarHud(document.querySelector('#hud'), fase, {
   aoConcluir: () => interacao.concluir(),
   aoVoltar: () => interacao.voltar(),
   aoFerramenta: (n) => interacao.ferramenta(n),
+  aoMontagemAuto: () => interacao.montagemAutomatica(), // PROVISORIO: substituido pelo close na rodada 2
 });
 
 let iniciado = false;
@@ -288,12 +293,39 @@ if (DEV) {
         eletrodutos: montarExemplo,
         dimensionar: (e) => dimensionarExemplo(montarExemplo(e, fase), fase),
         fios: montarExemploCompleto,
-        erros: montarExemploComErros,
+        modulos: (e) => modulosExemplo(montarExemploCompleto(e, fase), fase),
+        quadro: montarExemploMontado,
+        erros: montarExemploComErrosMontado, // erros de projeto (etapas 2-6) com a montagem certa
         'dimensionar-erros': (e) => dimensionarExemplo(montarExemplo(e, fase), fase, CIRCUITOS_COM_ERROS),
+        'montagem-erros': montarExemploMontagemComErros, // projeto certo, cada regra da montagem errada
       }[ate];
+      if (!f) throw new Error(`Exemplo desconhecido: ${ate}`);
       jogo.aplicar((e) => f(e, fase));
     },
-    // Etapas 5-7 por codigo.
+    // Etapas 7 e 8 por codigo (src/jogo/montagem.js). cx: 'cx-<pontoId>'; fio e borne: ids de fios()/bornes().
+    montagem: {
+      fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)),
+      bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx),
+      bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado),
+      estado: () => jogo.estado.montagem,
+      colocarModulo: (cx, modulo) => jogo.aplicar(montagem.colocarModulo, cx, modulo),
+      removerModulo: (cx) => jogo.aplicar(montagem.removerModulo, cx),
+      decapar: (fio, mm) => jogo.aplicar(montagem.decapar, fase, fio, mm),
+      ligar: (fio, borne) => jogo.aplicar(montagem.ligar, fase, fio, borne),
+      desligar: (fio) => jogo.aplicar(montagem.desligar, fio),
+      apertar: (borne) => jogo.aplicar(montagem.apertar, borne),
+      fixar: (cx) => jogo.aplicar(montagem.fixarModulo, cx),
+      espelho: (cx) => jogo.aplicar(montagem.encaixarEspelho, cx),
+      encaixar: (componente, posicao) => jogo.aplicar(montagem.encaixarComponente, componente, posicao),
+      removerComponente: (id) => jogo.aplicar(montagem.removerComponente, id),
+      etiquetar: (id, circuitoId) => jogo.aplicar(montagem.etiquetar, id, circuitoId),
+      tampa: (fechada = true) => jogo.aplicar(fechada ? montagem.fecharTampa : montagem.abrirTampa),
+      pendencias: () => ({ modulos: montagem.pendenciasModulos(jogo.estado, fase), quadro: montagem.pendenciasQuadro(jogo.estado, fase) }),
+      verificar: () => montagem.verificarMontagem(jogo.estado, fase, regras),
+      instalacao: () => montagem.instalacaoMontada(jogo.estado, fase),
+      automatica: () => interacao.montagemAutomatica(), // PROVISORIO: substituido pelo close na rodada 2
+    },
+    // Etapas 5, 6 e 9 por codigo.
     criarCircuito: (tipo) => jogo.aplicar(criarCircuito, tipo),
     atualizarCircuito: (id, campos) => jogo.aplicar(atualizarCircuito, id, campos),
     atribuir: (pontoId, circuitoId) => jogo.aplicar(atribuirPonto, pontoId, circuitoId),

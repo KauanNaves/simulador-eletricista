@@ -11,7 +11,7 @@ const GRUPOS = [
   { tipo: 'fora_da_norma', nome: 'Fora da norma' },
   { tipo: 'incompleto', nome: 'Incompleto' },
 ];
-const CORRIGIVEIS = ['marcar-pontos', 'caixinhas', 'eletrodutos', 'dimensionar', 'fios'];
+const CORRIGIVEIS = ['marcar-pontos', 'caixinhas', 'eletrodutos', 'dimensionar', 'fios', 'modulos', 'quadro'];
 const n1 = (v) => (v == null ? '—' : numBR(v, 1));
 
 export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {

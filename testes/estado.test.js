@@ -17,18 +17,19 @@ import {
 } from '../src/jogo/estado.js';
 
 describe('estado do jogo', () => {
-  it('tem as 7 etapas na ordem combinada', () => {
+  it('tem as 9 etapas na ordem combinada (modulos e quadro entre fios e testar)', () => {
     expect(ETAPAS.map((e) => e.id)).toEqual([
-      'pedido', 'marcar-pontos', 'caixinhas', 'eletrodutos', 'dimensionar', 'fios', 'testar',
+      'pedido', 'marcar-pontos', 'caixinhas', 'eletrodutos', 'dimensionar', 'fios', 'modulos', 'quadro', 'testar',
     ]);
   });
 
   it('comeca no pedido, em primeira pessoa, com instalacao vazia', () => {
     const e = criarEstado(fase);
     expect(etapaAtual(e).id).toBe('pedido');
-    expect(rotuloEtapa(e)).toBe('Etapa 1/7 · Pedido do cliente');
+    expect(rotuloEtapa(e)).toBe('Etapa 1/9 · Pedido do cliente');
     expect(e.vista).toBe('primeira-pessoa');
     expect(e.instalacao).toEqual({ pontos: [], caixas: [], circuitos: [], eletrodutos: [] });
+    expect(e.montagem).toEqual({ caixas: {}, quadro: { trilho: [], ligacoes: [], decapados: {}, etiquetas: {}, tampa: false } });
   });
 
   it('a instalacao vazia ja e aceita pelo motor (reprova por pedido incompleto)', () => {
@@ -57,6 +58,9 @@ describe('estado do jogo', () => {
 
   it('vai direto para uma etapa pelo id e recusa id invalido', () => {
     expect(irParaEtapa(criarEstado(fase), 'fios').etapa).toBe(5);
+    expect(irParaEtapa(criarEstado(fase), 'modulos').etapa).toBe(6);
+    expect(irParaEtapa(criarEstado(fase), 'quadro').etapa).toBe(7);
+    expect(irParaEtapa(criarEstado(fase), 'testar').etapa).toBe(8);
     expect(() => irParaEtapa(criarEstado(fase), 'pintar')).toThrow();
   });
 

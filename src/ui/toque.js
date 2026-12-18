@@ -17,6 +17,7 @@ const ROTULOS = {
   'alt+5': ['+5', 'Subir 5 cm'],
   prancheta: ['Prancheta', 'Abrir a prancheta'],
   bancada: ['Bancada', 'Abrir a bancada de carretéis'],
+  montagem: ['Montar (provisório)', 'Montagem automática da etapa (provisório)'], // PROVISORIO: substituido pelo close na rodada 2
 };
 const SENSIBILIDADE_OLHAR = 1.1;
 // Onde o arrasto NAO vira olhar: controles, campos e areas que rolam. Todo o resto da tela olha
@@ -220,6 +221,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
     aoTocar(b, () => {
       if (id in DELTA_ALTURA) acoes.ajustarAltura(DELTA_ALTURA[id]);
       else if (id === 'prancheta' || id === 'bancada') acoes.painelDaEtapa(true);
+      else if (id === 'montagem') acoes.montagemAutomatica(); // PROVISORIO: substituido pelo close na rodada 2
       else acoes[id]();
     });
     botoes[id] = b;
