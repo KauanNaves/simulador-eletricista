@@ -1,9 +1,10 @@
-// Etapas 5 a 7 (circuitos, fios, teste), pontuacao e salvamento. Tudo sem three.js.
+// Etapas 5, 6 e 9 (circuitos, fios, teste), pontuacao e salvamento. Tudo sem three.js.
+// A montagem (etapas 7 e 8) tem testes proprios em montagem.test.js; aqui o teste usa a montagem certa por cima.
 import { describe, it, expect } from 'vitest';
 import regras from '../regras/regras.json';
 import fase from '../fases/banheiro.json';
 import { criarEstado, irParaEtapa, progressoEtapa, concluirEtapa, voltarEtapa, etapaAtual } from '../src/jogo/estado.js';
-import { montarExemplo, montarExemploCompleto, montarExemploComErros, dimensionarExemplo } from '../src/jogo/exemplo.js';
+import { montarExemplo, montarExemploCompleto, montarExemploComErrosMontado, montarExemploMontado, dimensionarExemplo, quadroExemplo } from '../src/jogo/exemplo.js';
 import {
   criarCircuito, removerCircuito, atualizarCircuito, atribuirPonto, definirPotencia, definirComando, comandoPadrao,
   definirDR, modoDR, contarDRs, circuitosNoDRGeral, somaPotencia, rotaCircuito, sincronizarComprimentos, pendenciasDimensionar, secoesDisponiveis, disjuntoresDisponiveis,
@@ -11,13 +12,17 @@ import {
 import { adicionarCondutor, alterarCondutor, removerCondutor, puxarFios, fiosPuxados, erroPuxar, pendenciasFios } from '../src/jogo/fios.js';
 import { alternarDisjuntor, alternarInterruptor, efeitosDoTeste, resultadoDoTeste, pendenciasTeste, GERAL, testeDe } from '../src/jogo/teste.js';
 import { notaSeguranca, notaCusto, notaTempo, custoMaterial, custoReferencia, calcularPontuacao, avaliarObra } from '../src/jogo/pontuacao.js';
-import { salvar, carregar, apagar, CHAVE_SAVE } from '../src/jogo/salvamento.js';
+import { salvar, carregar, apagar, CHAVE_SAVE, VERSAO_SAVE } from '../src/jogo/salvamento.js';
 import { distanciasAoQuadro, tracarEletroduto } from '../src/jogo/tracado.js';
 import { idCaixa } from '../src/jogo/obra.js';
 
 const base = () => irParaEtapa(montarExemplo(criarEstado(fase), fase), 'dimensionar');
 const pid = (e, tipo) => e.instalacao.pontos.find((p) => p.tipo === tipo).id;
-const completo = () => montarExemploCompleto(criarEstado(fase), fase);
+const completo = () => montarExemploCompleto(criarEstado(fase), fase); // etapas 2 a 6
+const montado = () => montarExemploMontado(criarEstado(fase), fase); // etapas 2 a 8 (aprovado)
+const comErros = () => montarExemploComErrosMontado(criarEstado(fase), fase); // erros de projeto, montagem certa
+// O teste usa o disjuntor INSTALADO: muda o dimensionado e remonta o quadro com ele.
+const comDisjuntor = (e, cid, disjuntorA) => quadroExemplo(atualizarCircuito(e, cid, { disjuntorA }), fase);
 const ligarTudo = (estado) => {
   const r = resultadoDoTeste(estado, fase, regras);
   let e = alternarDisjuntor(estado, GERAL, r);
@@ -148,10 +153,12 @@ describe('DR geral do quadro', () => {
   });
 
   it('motor: circuito no DR geral conta como temDR (passa na area molhada); referencia aprovada', () => {
-    const ref = completo();
+    const ref = montado();
     expect(ref.instalacao.circuitos.every((c) => modoDR(c) === 'geral')).toBe(true);
     expect(resultadoDoTeste(ref, fase, regras).aprovado).toBe(true);
-    const sem = definirDR(ref, 'C3', 'nenhum');
+    // Vale o quadro montado: sem DR na prancheta e o quadro remontado, C3 fica antes do DR (fora dele).
+    expect(resultadoDoTeste(definirDR(ref, 'C3', 'nenhum'), fase, regras).aprovado).toBe(true);
+    const sem = quadroExemplo(definirDR(ref, 'C3', 'nenhum'), fase);
     expect(resultadoDoTeste(sem, fase, regras).falhas.filter((f) => f.regra === 'dr_area_molhada').map((f) => f.circuitoId)).toEqual(['C3']);
   });
 });
@@ -189,9 +196,9 @@ describe('etapa 6: passar fios', () => {
   });
 });
 
-describe('etapa 7: ligar e testar', () => {
+describe('etapa 9: ligar e testar', () => {
   it('instalacao correta: nada desarma, luz acende e o interruptor apaga', () => {
-    const { e, r } = ligarTudo(irParaEtapa(completo(), 'testar'));
+    const { e, r } = ligarTudo(irParaEtapa(montado(), 'testar'));
     expect(r.aprovado).toBe(true);
     const fx = efeitosDoTeste(e, fase, r);
     expect(fx.estados).toEqual({ geral: 'ligado', C1: 'ligado', C2: 'ligado', C3: 'ligado' });
@@ -204,7 +211,7 @@ describe('etapa 7: ligar e testar', () => {
   });
 
   it('com erros: aquecimento no trajeto do chuveiro, choque na tomada e no chuveiro, alerta de cor', () => {
-    const { e, r } = ligarTudo(irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar'));
+    const { e, r } = ligarTudo(irParaEtapa(comErros(), 'testar'));
     const tipos = new Set(r.falhas.map((f) => f.tipo));
     expect([...tipos].sort()).toEqual(['aquecimento', 'choque', 'fora_da_norma']);
     const fx = efeitosDoTeste(e, fase, r);
@@ -216,26 +223,25 @@ describe('etapa 7: ligar e testar', () => {
 
   it('chuveiro: seco desligado, agua com o circuito certo, brasa e faisca com erro, seco sem neutro ou com desarme', () => {
     const ch = (e, r) => efeitosDoTeste(e, fase, r).chuveiros[pid(e, 'chuveiro')];
-    const e0 = irParaEtapa(completo(), 'testar');
+    const e0 = irParaEtapa(montado(), 'testar');
     const r0 = resultadoDoTeste(e0, fase, regras);
     expect(ch(e0, r0)).toEqual({ energizado: false, agua: false, aquecendo: false, choque: false });
     expect(ch(ligarTudo(e0).e, r0)).toEqual({ energizado: true, agua: true, aquecendo: false, choque: false });
-    const { e: e1, r: r1 } = ligarTudo(irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar'));
+    const { e: e1, r: r1 } = ligarTudo(irParaEtapa(comErros(), 'testar'));
     expect(ch(e1, r1)).toEqual({ energizado: true, agua: true, aquecendo: true, choque: true }); // 2,5 mm2 em 32 A, sem DR
     // Sem neutro: o circuito nao fecha.
-    let e2 = removerCondutor(irParaEtapa(completo(), 'fios'), 'C3', 1);
+    let e2 = removerCondutor(irParaEtapa(montado(), 'fios'), 'C3', 1);
     e2 = irParaEtapa(puxarFios(e2, fase, 'C3'), 'testar');
     const l2 = ligarTudo(e2);
     expect(ch(l2.e, l2.r)).toMatchObject({ energizado: true, agua: false });
-    // Disjuntor de 10 A desarma: sem agua.
-    let e3 = irParaEtapa(completo(), 'testar');
-    e3 = { ...e3, instalacao: { ...e3.instalacao, circuitos: e3.instalacao.circuitos.map((c) => (c.id === 'C3' ? { ...c, disjuntorA: 10 } : c)) } };
+    // Disjuntor de 10 A (instalado) desarma: sem agua.
+    const e3 = irParaEtapa(comDisjuntor(montado(), 'C3', 10), 'testar');
     const l3 = ligarTudo(e3);
     expect(ch(l3.e, l3.r).agua).toBe(false);
   });
 
   it('nada aparece com o circuito desligado', () => {
-    const e0 = irParaEtapa(montarExemploComErros(criarEstado(fase), fase), 'testar');
+    const e0 = irParaEtapa(comErros(), 'testar');
     const r = resultadoDoTeste(e0, fase, regras);
     const e = alternarDisjuntor(e0, 'C3', r); // geral desligado
     const fx = efeitosDoTeste(e, fase, r);
@@ -245,8 +251,7 @@ describe('etapa 7: ligar e testar', () => {
   });
 
   it('disjuntor pequeno demais desarma ao ligar (e de novo a cada tentativa)', () => {
-    let e = irParaEtapa(completo(), 'testar');
-    e = { ...e, instalacao: { ...e.instalacao, circuitos: e.instalacao.circuitos.map((c) => (c.id === 'C3' ? { ...c, disjuntorA: 10 } : c)) } };
+    let e = irParaEtapa(comDisjuntor(montado(), 'C3', 10), 'testar');
     const r = resultadoDoTeste(e, fase, regras);
     expect(r.falhas.some((f) => f.tipo === 'desarme' && f.circuitoId === 'C3')).toBe(true);
     e = alternarDisjuntor(alternarDisjuntor(e, GERAL, r), 'C3', r);
@@ -256,8 +261,8 @@ describe('etapa 7: ligar e testar', () => {
     expect(testeDe(e).tentativas.C3).toBe(2);
   });
 
-  it('voltar da etapa 7 desliga o quadro e mantem o trabalho', () => {
-    const { e } = ligarTudo(irParaEtapa(completo(), 'testar'));
+  it('voltar da etapa 9 desliga o quadro e mantem o trabalho', () => {
+    const { e } = ligarTudo(irParaEtapa(montado(), 'testar'));
     const v = voltarEtapa(e);
     expect(v.teste).toBeNull();
     expect(v.instalacao).toBe(e.instalacao);
@@ -286,17 +291,21 @@ describe('pontuacao', () => {
     expect(notaTempo(90 * 60, regras)).toBe(0);
   });
 
-  it('material da referencia: eletroduto por diametro, fio com sobras, caixas, disjuntores e DR', () => {
-    const e = completo();
+  it('material da referencia: eletroduto por diametro, fio com sobras, caixas, modulos, espelhos, disjuntores e DR instalados', () => {
+    const e = montado();
     const m = custoMaterial(e, fase, regras);
     const item = (g, k) => m.itens.find((i) => i.grupo === g && i.chave === k);
     // C1: trajeto E1+E2, passa por 2 caixas; 4 condutores de 1,5 mm2.
     const r1 = rotaCircuito(e, fase, 'C1');
     expect(item('fio', '1.5').quantidade).toBeCloseTo(4 * (r1.fioM + 2 * 0.2 + 0.5), 2);
     expect(item('caixa', '4x2').quantidade).toBe(2);
-    expect(item('disjuntor', '32').quantidade).toBe(1);
+    expect(item('disjuntor', '1P-C-32').quantidade).toBe(1);
     expect(item('dr', 'dr')).toBeUndefined(); // os tres circuitos no DR geral: um DR so
-    expect(item('dr', 'dr-geral').quantidade).toBe(1);
+    expect(item('dr', 'dr-40').quantidade).toBe(1);
+    expect(item('modulo', 'tomada-20').quantidade).toBe(1);
+    expect(item('acabamento', 'espelho-4x2').quantidade).toBe(2);
+    // Antes de montar o quadro, a estimativa usa o dimensionado da prancheta.
+    expect(custoMaterial(completo(), fase, regras).itens.find((i) => i.chave === 'dr-geral').quantidade).toBe(1);
     expect(m.total).toBeCloseTo(m.itens.reduce((s, i) => s + i.total, 0), 2);
     expect(custoReferencia(fase, regras)).toBe(m.total);
   });
@@ -304,7 +313,7 @@ describe('pontuacao', () => {
   it('nota final ponderada; reprovada com falha mesmo com nota', () => {
     const p = calcularPontuacao({ resultado: { aprovado: false, falhas: [{ tipo: 'fora_da_norma' }], avisos: [] }, custo: 100, referencia: 100, tempoS: 0, regras });
     expect(p).toEqual({ aprovado: false, seguranca: 90, custo: 100, tempo: 100, final: 94 });
-    const ok = avaliarObra(completo(), fase, regras, 20 * 60);
+    const ok = avaliarObra(montado(), fase, regras, 20 * 60);
     expect(ok.pontuacao.aprovado).toBe(true);
     expect(ok.pontuacao.final).toBeCloseTo(60 + 25 + 0.15 * notaTempo(1200, regras), 1);
   });
@@ -344,7 +353,7 @@ describe('salvamento', () => {
   it('save com formato estragado vira null (nao quebra o Continuar) e tempo invalido vira 0', () => {
     const s = memoria();
     const c = completo();
-    const gravar = (estado, extra = {}) => s.setItem(CHAVE_SAVE, JSON.stringify({ versao: 1, faseId: fase.id, tempoS: 5, estado, ...extra }));
+    const gravar = (estado, extra = {}) => s.setItem(CHAVE_SAVE, JSON.stringify({ versao: VERSAO_SAVE, faseId: fase.id, tempoS: 5, estado, ...extra }));
     const ruins = [
       { ...c, etapa: 99 }, { ...c, etapa: -1 }, { ...c, etapa: 2.5 }, { ...c, etapa: '3' },
       { ...c, instalacao: { pontos: [] } }, { ...c, instalacao: { ...c.instalacao, circuitos: {} } },
