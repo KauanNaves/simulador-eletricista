@@ -1,4 +1,4 @@
-# Modo Livre (sandbox) — contrato da rodada 6
+# Modo Livre (sandbox) — contrato (rodada 6; casa do zero na rodada 7)
 
 Pedido do Kauan: "eu quero o jogo livre, um menu onde eu escolha os equipamentos como disjuntores, lâmpadas,
 tomadas, conduítes, fios e posso usá-los livremente / e também tem muita poluição na tela".
@@ -6,6 +6,47 @@ tomadas, conduítes, fios e posso usá-los livremente / e também tem muita polu
 O **Livre** é a primeira opção da tela inicial. Não há etapas: o jogador escolhe peças num menu, coloca onde quiser,
 liga e a energia é calculada **ao vivo** pela topologia real dos fios e bornes. A **Obra guiada** (9 etapas) continua
 igual (banheiro e casa do editor).
+
+## Casa do zero (rodada 7) — decisão do Engenheiro
+Pedido do Kauan: "Porque os cômodos tem uma lâmpada própria? Quero as coisas literalmente do zero". Ajuste dele:
+"deixa uma iluminação ambiente, suficiente para trabalhar".
+
+- **A casa vem só com obra civil**: paredes, laje, piso, portas, janelas, louças e móveis. Elétrica: **nada** — sem
+  quadro, sem caixas, sem lâmpadas, sem eletrodutos. `prepararFaseLivre(fase, regras)` tira `geometria.quadro` (guarda
+  a sugestão da planta em `geometria.quadroSugerido`) e cria `geometria.padrao`.
+- **Padrão de entrada** (a única coisa da concessionária): caixa de medição com medidor e **disjuntor do padrão**
+  (`regras.livre.padrao.disjuntorA`, sempre ligado de fábrica; a Mão na caixa liga/desliga/rearma) na fachada, com o
+  eletroduto que atravessa a parede e a **haste de terra** no chão. Posição (`padraoDaFase`): onde a planta tinha o
+  quadro (banheiro: fundo do corredor; casa do editor: o "Quadro" que o jogador desenhou vira a **posição sugerida do
+  padrão**), se essa parede for externa; senão, a parede externa ao lado da porta de entrada (`afastamentoPortaCm`).
+  A entrada do cabo fica na face interna, a `alturaEntradaCm` (nó **PD** do conduíte, lugar `'padrao'` do fio).
+- **O jogador instala tudo pelo Material**:
+  - **Quadro** QDC de embutir **12** ou **24 módulos** (`regras.livre.quadros`, com preço; barramentos de neutro e
+    terra inclusos, 8 furos cada). Vai inteiro numa parede (`validarQuadro`: cabe na parede, um por casa, longe das
+    caixas e da entrada do padrão). Fica em `estado.livre.quadro`; `faseDoLivre(fase, estado)` devolve a fase com o
+    quadro no formato de `geometria.quadro` (o 3D, o close e o traçado leem esse formato). Remover tira o quadro com
+    os componentes, os conduítes que chegam nele e os fios.
+  - **Geral** = o **disjuntor 2P mais à esquerda** do trilho, que o jogador põe e liga. Não existe geral automático.
+  - **Cabo de entrada**: conduíte do PD até o quadro e fios do `'padrao'` ao `'quadro'` (do padrão o fio só vai ao
+    quadro). No padrão a ponta liga sozinha pela cor (azul-claro = neutro, verde-amarelo = haste de terra, o resto =
+    fase); no quadro o jogador liga no close (normalmente fase e neutro nas entradas do geral, terra na barra de terra).
+    **Sem cabo de entrada, nada energiza.**
+  - **Pente** (decisão: automático, não é peça): sai da **saída do geral** e encaixa nas entradas dos componentes
+    **encostados** à direita dele; um módulo vago interrompe o pente. O polo 2 da saída do geral vai ao barramento de
+    neutro (como fazia o geral automático). O DR alimenta os encostados à direita dele até o próximo DR. Sem geral, não
+    há pente: cada componente só recebe o que o jogador ligar na entrada dele. O barramento de terra **não** vem ligado:
+    só pelo fio verde-amarelo da haste.
+- **Iluminação**: no Livre não há lâmpada de obra (pareciam lâmpadas instaladas). Só **luz ambiente uniforme**
+  (hemisférica, `AMBIENTE_LIVRE` em `src/cena/index.js`, sem luz por cômodo), clara o bastante para ver parede, caixas,
+  fios e cores em qualquer cômodo, com ou sem janela. A lâmpada que o jogador instala e acende usa uma das
+  `qualidade.luzesCasa` luzes de verdade (as acesas mais perto da câmera; baixa = 2), **quente e mais forte** que o
+  ambiente. **Lanterna** (extra, barata): tecla **L** ou ☰ → Lanterna; SpotLight sem sombra que segue a câmera.
+  Luzes de verdade no Livre: `luzesCasa` + lanterna + clarão da faísca (antes: lâmpadas de obra + 2 + clarão).
+  A Obra guiada não mudou (continua com as lâmpadas de obra).
+- **Save v2** (`VERSAO_LIVRE = 2`): o save v1 (quadro e geral automáticos) é **descartado** — `carregarLivre` devolve
+  `{ reiniciado: true }`, o save é apagado e o jogo avisa "A casa foi reiniciada do zero". Migrar exigiria inventar
+  onde ficam o quadro, o geral e um cabo de entrada que o jogador não fez.
+- **Inspeção** (F) também avisa: falta o quadro, falta o cabo de entrada, sem terra da haste, sem geral 2P.
 
 ## Casa
 - **Banheiro pronto** (casa rápida: `fases/banheiro.json`) ou **uma casa do editor** ("Construir casa" → Construir).
@@ -22,8 +63,9 @@ estadoLivre = {
   instalacao: { pontos, caixas, eletrodutos, circuitos: [] },   // ponto + caixa nascem juntos ao colocar
   montagem: { caixas, quadro },                                   // o mesmo de src/jogo/montagem.js
   livre: {
-    fios: [{ id: 'F1', secaoMm2, cor, de: 'quadro' | 'cx-<pontoId>', ate: 'cx-<pontoId>', eletrodutos: ['E1', ...] }],
-    energia: { geral, componentes: { Q1: 'ligado'|'desligado'|'desarmado' }, interruptores: { pontoId: true|false|1|2 },
+    fios: [{ id: 'F1', secaoMm2, cor, de: 'quadro' | 'padrao' | 'cx-<pontoId>', ate: 'cx-<pontoId>', eletrodutos: ['E1', ...] }],
+    quadro: null | { modulos, larguraCm, alturaCm, profundidadeCm, comodo, posicao, normal },   // rodada 7
+    energia: { padrao, componentes: { Q1: 'ligado'|'desligado'|'desarmado' }, interruptores: { pontoId: true|false|1|2 },
                aparelhos: { pontoId: bool } },                    // tomada com aparelho = carga de 600 VA
   },
 }
@@ -34,7 +76,7 @@ estadoLivre = {
   `ferramenta` (mão, desencapador, chave, etiqueta, marreta, remover).
 - `colocarPeca(estado, fase, item, pos)`: ponto + caixa chumbada + módulo já parafusado (com espelho). O tipo do ponto
   segue o módulo (`tipoDoModulo`). Caixa sem módulo = ponto `caixa` (passagem).
-- `colocarComponente(estado, componente)`: no primeiro espaço livre do trilho (12 módulos DIN).
+- `colocarComponente(estado, componente)`: no primeiro espaço livre do trilho do quadro do jogador (12 ou 24 módulos); sem quadro, erro.
 - Eletroduto: `tracarEletroduto` de `tracado.js` (mesma rota ortogonal por parede e laje).
 - `passarFio(estado, fase, regras, { secaoMm2, cor }, de, ate)`: caminho mais curto pelos eletrodutos (BFS),
   ocupação de cada eletroduto (regras `ocupacaoMaximaEletroduto`) ou erro. Sem caminho: erro "sem eletroduto".
@@ -65,9 +107,9 @@ condutância P/V²) nos grupos ligados a algum nó fixo; (4) corrente em cada co
 por fora); (6) proteção com corrente > nominal → desarma (sobrecarga); fio com corrente > capacidade (Iz) e sem desarme
 → `aquecendo`. Repete até estabilizar.
 
-`redeDoLivre(estado, fase, regras)` (em `livre.js`) monta a rede do sandbox: concessionária (220 V F-N e terra) → geral
-2P → pente (o DR alimenta os componentes à direita dele até o próximo DR, como na montagem) → bornes dos componentes
-→ fios (ponta ligada e descascada; sem descascar não faz contato) → bornes dos módulos. Interruptor simples L–R;
+`redeDoLivre(estado, fase, regras)` (em `livre.js`) monta a rede do sandbox: concessionária (220 V F-N e terra) →
+disjuntor do padrão → fios do cabo de entrada (pela cor) → o que o jogador ligou no quadro → pente da saída do geral do
+jogador (rodada 7: ver "Casa do zero") → bornes dos componentes → fios (ponta ligada e descascada; sem descascar não faz contato) → bornes dos módulos. Interruptor simples L–R;
 paralelo three-way C–R1 / C–R2; bocal e plafon F–N; tomada F–N com aparelho; chuveiro F–N. Barras de neutro e terra
 ligam todos os furos. `energizar(estado)` roda o solucionador e grava os desarmes; o resultado sai em
 `energiaLivre(estado, fase, regras)` (lâmpadas acesas, tomadas energizadas, chuveiros, faíscas, fios quentes, avisos

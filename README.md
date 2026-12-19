@@ -12,7 +12,7 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 
 ## Modos (tela inicial)
 
-- **Livre** (primeira opção, rodada 6, `rodada6-sandbox`) — sandbox sem etapas no **banheiro pronto** ou numa casa do editor (**Minhas casas**). Ver "Modo Livre" abaixo e `docs/LIVRE.md`.
+- **Livre** (primeira opção, rodada 6, `rodada6-sandbox`) — sandbox sem etapas no **banheiro pronto** ou numa casa do editor (**Minhas casas**). Rodada 7 (`rodada7-zero`): a casa começa **do zero** (só obra civil e o padrão de entrada; quadro, geral, cabo de entrada e lâmpadas são do jogador). Ver "Modo Livre" abaixo e `docs/LIVRE.md`.
 - **Obra guiada: banheiro** — a fase de sempre (Iniciar obra / Continuar obra), nas 9 etapas.
 - **Construir casa** — lista de projetos salvos (Abrir, Duplicar, Apagar), **Nova planta** (em branco), **Modelo: casa 2 quartos** (planta pronta, ~54 m² úteis: sala, cozinha, 2 quartos, banheiro, circulação e área de serviço nos fundos, casa em L) e **Importar .json**. Ao entrar no modo casa o 3D do banheiro é liberado; voltar ao início recarrega a página (o banheiro volta como estava salvo).
 
@@ -87,22 +87,23 @@ Paredes fundidas por acabamento (reboco dentro, `fachada` = bloco cerâmico apar
 
 ## Modo Livre (sandbox)
 
-Sem etapas nem ordem: tudo pelo **menu de equipamentos** (Tab ou I; botão **Material** no toque), em grade por categoria e com preço — quadro e proteção (disjuntores 1P/2P B/C de 6 a 63 A, DR, DDR, DPS), pontos (tomada 10/20 A, interruptor simples e paralelo, lâmpada no teto ou arandela, chuveiro, caixas 4×2/4×4/octogonal), infra (conduíte 3/4" e 1"), fios (1,5 a 10 mm² × 5 cores) e ferramentas (mão, desencapador, chave, etiqueta, marreta, remover). O item escolhido vai para a posição atual da **barra** (teclas 1–9 / roda do mouse; botões de 44 px no toque).
+Sem etapas nem ordem: tudo pelo **menu de equipamentos** (Tab ou I; botão **Material** no toque), em grade por categoria e com preço — quadro e proteção (QDC de embutir 12/24 módulos, disjuntores 1P/2P B/C de 6 a 63 A, DR, DDR, DPS), pontos (tomada 10/20 A, interruptor simples e paralelo, lâmpada no teto ou arandela, chuveiro, caixas 4×2/4×4/octogonal), infra (conduíte 3/4" e 1"), fios (1,5 a 10 mm² × 5 cores) e ferramentas (mão, desencapador, chave, etiqueta, marreta, remover). O item escolhido vai para a posição atual da **barra** (teclas 1–9 / roda do mouse; botões de 44 px no toque).
 
 | Item na barra | Clique (ou Usar no toque) |
 |---|---|
+| Quadro (QDC) | embute o quadro na parede mirada (prévia fantasma); um por casa. Depois: o geral 2P (o mais à esquerda) e o cabo de entrada do padrão |
 | Ponto | coloca na parede/laje mirada (prévia fantasma encaixada): caixa chumbada na hora (poeira e som) com o módulo parafusado; mirando uma caixa vazia, põe o módulo nela |
 | Componente | mirando o quadro: encaixa no primeiro espaço livre do trilho |
-| Conduíte | quadro/caixa → parede/laje (passagens) → outra caixa/quadro (a rota da Obra guiada) |
+| Conduíte | padrão (entrada na parede)/quadro/caixa → parede/laje (passagens) → outra caixa/quadro (a rota da Obra guiada) |
 | Fio | origem (quadro/caixa) → destino: passa pelo caminho mais curto de conduítes, com a ocupação valendo; sem caminho, avisa |
-| Mão | disjuntor/geral do quadro: liga/desliga/rearma; interruptor: aciona; tomada: liga/desliga um aparelho (LED e "220 V ✓" ao mirar); chuveiro: liga/desliga; caixa/quadro: monta de perto |
+| Mão | disjuntor do quadro ou caixa do padrão: liga/desliga/rearma; interruptor: aciona; tomada: liga/desliga um aparelho (LED e "220 V ✓" ao mirar); chuveiro: liga/desliga; caixa/quadro: monta de perto |
 | Desencapador / Chave / Etiqueta | entra no close da caixa ou do quadro com a ferramenta |
 | Marreta | abre a parede e chumba uma caixa 4×2 (octogonal na laje) |
 | Remover | tira o mirado (caixa com o que liga nela, conduíte com os fios dele, componente do quadro) |
 
-**E** monta de perto (o close da Obra guiada: `montagemClose`, com **Soltar módulo** para mexer nos fios de uma caixa pronta). Clique direito/Delete tira o mirado (no conduíte, desfaz o último ponto), **Ctrl+Z** desfaz, **F** abre a **inspeção** (NBR 5410, lista curta, nada trava), **M** a planta, **Esc** fecha. Orçamento discreto na ponta da barra.
-**Energia ao vivo**: a cada mudança, `src/jogo/rede.js` resolve a rede pela topologia real dos fios e bornes (concessionária 220 V F-N e terra → geral 2P → pente → disjuntores/DR → fios → módulos): lâmpada acende (bocal e luz de verdade), tomada energiza, chuveiro sai água; curto desarma com faísca e som; DR desarma com fuga ou neutro por fora; sobrecarga desarma; disjuntor maior que o fio deixa o fio esquentar (eletroduto em brasa). Circuitos = o que está ligado em cada disjuntor (`circuitosLivres`).
-Save por casa (`simulador-eletricista:livre:<faseId>`, versão própria; a Obra guiada não muda). Dev: `sim.abrirLivre()` → `sim.colocar(chave, x, y, z)`, `sim.componente(c)`, `sim.conduite(de, passagens, ate)`, `sim.fio(secao, cor, de, ate)`, `sim.ligarPonta(ponta, borne)`, `sim.acionar('GERAL'|'Q1')`, `sim.interruptor(id)`, `sim.aparelho(id)`, `sim.energia()`, `sim.circuitos()`, `sim.inspecao()`, `sim.orcamento()`, `sim.item(id, slot)`, `sim.posAcionavel(id)`, `sim.hudVisivel()`. e2e: `node testes/e2e/livre.e2e.mjs pc|toque [url] [pasta|-]`.
+**E** monta de perto (o close da Obra guiada: `montagemClose`, com **Soltar módulo** para mexer nos fios de uma caixa pronta). Clique direito/Delete tira o mirado (no conduíte, desfaz o último ponto), **Ctrl+Z** desfaz, **F** abre a **inspeção** (NBR 5410, lista curta, nada trava), **L** a lanterna, **M** a planta, **Esc** fecha. Orçamento discreto na ponta da barra.
+**Energia ao vivo**: a cada mudança, `src/jogo/rede.js` resolve a rede pela topologia real dos fios e bornes (padrão de entrada 220 V F-N e terra da haste → cabo de entrada → geral 2P do jogador → pente → disjuntores/DR → fios → módulos; sem quadro ou sem cabo de entrada nada liga): lâmpada acende (bocal e luz de verdade), tomada energiza, chuveiro sai água; curto desarma com faísca e som; DR desarma com fuga ou neutro por fora; sobrecarga desarma; disjuntor maior que o fio deixa o fio esquentar (eletroduto em brasa). Circuitos = o que está ligado em cada disjuntor (`circuitosLivres`).
+Save por casa (`simulador-eletricista:livre:<faseId>`, versão própria; a Obra guiada não muda). Dev: `sim.abrirLivre()` → `sim.colocar(chave, x, y, z)`, `sim.componente(c)`, `sim.conduite(de, passagens, ate)`, `sim.fio(secao, cor, de, ate)`, `sim.ligarPonta(ponta, borne)`, `sim.quadro(12|24, x, y, z)`, `sim.acionar('Q1')`, `sim.padrao()`, `sim.lanterna(v)`, `sim.interruptor(id)`, `sim.aparelho(id)`, `sim.energia()`, `sim.circuitos()`, `sim.inspecao()`, `sim.orcamento()`, `sim.item(id, slot)`, `sim.posAcionavel(id)`, `sim.hudVisivel()`. e2e: `node testes/e2e/livre.e2e.mjs pc|toque [url] [pasta|-]`.
 
 **Tela limpa** (Livre e Obra guiada): por padrão só a mira, a barra e o ☰ (som, ajuda/teclas, inspeção ou instruções, pedido, planta, editar planta, sair); a dica perto da mira some sozinha. Na Obra guiada a etapa é uma linha ("3/9 · Caixinhas") com **?** (instruções, tecla H) e **Concluir ✓**; o resumo do pedido abre pelo P/menu; a barra de teclas do rodapé só aparece nos primeiros segundos da primeira partida; FPS só com `?dev=1`.
 
