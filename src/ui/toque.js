@@ -68,13 +68,13 @@ function aoTocar(alvo, fn) {
  * acoes: { usar, segurarInicio, segurarFim, remover, desfazer, cancelar, ajustarAltura, painelDaEtapa,
  *          alternarPlanta, alternarPedido }. contexto(): { iniciado, vista, pedidoAberto, painel }.
  */
-export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false }) {
+export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, rotuloPedido = 'Pedido' }) {
   const dedos = criarDedos();
   let naObra = false; // atualizado no render: jogando em primeira pessoa, sem painel nem pedido
 
   // ---------- topo: Planta e Pedido ----------
   const botaoPlanta = el('button', 'toque-botao', 'Planta');
-  const botaoPedido = el('button', 'toque-botao', 'Pedido');
+  const botaoPedido = el('button', 'toque-botao', rotuloPedido);
   for (const b of [botaoPlanta, botaoPedido]) b.type = 'button';
   aoTocar(botaoPlanta, () => acoes.alternarPlanta());
   aoTocar(botaoPedido, () => acoes.alternarPedido());

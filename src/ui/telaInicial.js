@@ -22,7 +22,7 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
         </section>
         ${aoCasa ? `<section class="inicial-modo">
           <h2>Construir casa</h2>
-          <p class="sub">Desenhe a planta baixa (paredes, portas, janelas e cômodos) e entre na casa em 3D.</p>
+          <p class="sub">Desenhe a planta baixa (paredes, portas, janelas e cômodos), o jogo sobe as paredes e você faz a elétrica do jeito que quiser (modo livre, a norma avaliada no teste).</p>
           <div class="inicial-botoes"><button class="botao secundario" type="button" id="botao-casa">Construir casa</button></div>
         </section>` : ''}
       </div>

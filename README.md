@@ -6,7 +6,8 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 - **Fase A** (`fase-a`): ambiente 3D do banheiro em primeira pessoa, planta baixa, pedido do cliente e estado do jogo.
 - **Fase P** (`fase-p`): etapas 2, 3 e 4 jogáveis (marcar pontos, chumbar caixinhas, passar eletrodutos).
 - **Fase D** (`fase-d`): etapas 5, 6 e 9 (prancheta, bancada de carretéis e puxar fios, ligar e testar; a 9 era a 7 antes da montagem), pontuação, custo e autosave. A fase do banheiro é jogável do início ao fim.
-- **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa). A elétrica da casa fica para a próxima rodada.
+- **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa).
+- **Modo livre, rodada 3** (`rodada3-casa`): a casa desenhada ganha a elétrica inteira (as mesmas 9 etapas do banheiro, sem pedido do cliente). Ver "Modo livre (casa)".
 - **Montagem, rodada 1** (`rodada1-modelo`): de 7 para 9 etapas — **7 Ligar módulos** e **8 Montar quadro** entre "Passar fios" e "Testar" (contrato em `docs/MONTAGEM.md`). Modelo puro em `src/jogo/montagem.js`; o teste usa o que está **instalado** no quadro. As etapas 7 e 8 se jogam em close (rodada 2, `rodada2-close`): `src/montagemClose.js`, `src/cena/montagem3d.js`, `src/ui/closeUi.js`, `src/ui/closeLogica.js`; a montagem automática ficou só no modo dev (`?dev=1`: tecla 0 / botão no painel, `sim.montagem.automatica()`).
 
 ## Modos (tela inicial)
@@ -37,7 +38,7 @@ Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas co
 - ⚙: pé-direito (250–300, padrão 270) e **Mobiliar automaticamente**. Desfazer/refazer (↶ ↷, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z), Delete apaga a seleção, Esc cancela.
 - Zoom e vista: roda do mouse (no ponto), arrasto com botão do meio ou com espaço apertado, arrasto no vazio (Mover); no celular pinça e dois dedos. ⤢ enquadra a planta.
 - Salvamento automático em `localStorage` (`simulador-eletricista:projetos`, tudo em try/catch; sem armazenamento a tela avisa para exportar). ⇩ exporta `.json` (download), ⇧ importa (`input file`; o projeto entra como novo).
-- **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista) e o aviso "Elétrica da casa: na próxima atualização". No celular: joystick e arrastar para olhar, como no treino.
+- **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista; a elétrica fica salva) e as 9 etapas da elétrica em **modo livre** (abaixo). No celular: joystick e arrastar para olhar, como no treino.
 
 ### Geometria (pura, `src/jogo/planta/`)
 
@@ -60,7 +61,7 @@ Fase(casa) = {
   comodos: [{ id: 'sala' | 'quarto-1' | …, nome, tipo, areaMolhada, larguraCm, profundidadeCm,   // bbox interno
               areaM2, perimetroCm, retangulos: [{ x, z, larguraCm, profundidadeCm }] }],        // interior real
   box: [{ comodo, x, z, larguraCm, profundidadeCm, alturaRevestimentoCm: 210 }],
-  pedido: [],                                    // a próxima rodada preenche (por cômodo)
+  pedido: [],                                    // sem pedido: modo livre (src/jogo/normaComodos.js)
   porta: [{ id, comodo, paredeId, xInicio, xFim | zInicio, zFim, alturaCm, dobradica, lado }],   // compatível com o banheiro
   entrada: { x, z, yawGraus, portaId },          // nasce fora, de frente para a porta
   geometria: {
@@ -77,11 +78,28 @@ Fase(casa) = {
 }
 ```
 - `paredes` são retângulos sólidos (como no banheiro); `blocosDaFase` corta cada um pelos vãos de `geometria.aberturas` (vários por parede): trechos cheios `-a`, `-b`…, `-peitoril` (sob a janela, barra o jogador) e `-verga` (acima do vão). O banheiro continua usando `fase.porta`.
-- `areas` tem um retângulo por pedaço do interior; num cômodo em L há mais de um com o mesmo `comodo` (`bordas: 'emenda'` no lado comum). O AO falso de canto só escurece os lados `parede`. **Próxima rodada:** `src/jogo/obra.js` (superfícies por área) ainda trata cada retângulo como um cômodo inteiro — precisa olhar `bordas` para não ver parede na emenda de um cômodo em L.
+- `areas` tem um retângulo por pedaço do interior; num cômodo em L há mais de um com o mesmo `comodo` (`bordas: 'emenda'` no lado comum). O AO falso de canto só escurece os lados `parede`. `src/jogo/obra.js` (`superficieEm`) confere cada lado **no ponto**: do outro lado da face há outro retângulo do mesmo cômodo (emenda) ou nenhum sólido (linha virtual)? Então não é parede. Um cômodo em L é uma área lógica só (mesmo `comodo`).
 
 ### 3D da casa (`construirObra` com `fase.tipo === 'casa'`)
 
 Paredes fundidas por acabamento (reboco dentro, `fachada` = bloco cerâmico aparente com "luz do dia" falsa por emissivo da própria textura, para o lado de fora ficar claro sem sol entrando pela parede), vãos sem CSG (pedaços ao lado/abaixo/acima), contrapiso e laje únicos pela pegada da casa (cômodos + paredes: casa em L sem beiral sobrando), terreno de terra em volta com cerca invisível, azulejo/porcelanato/soleira no box, portas de madeira abertas 90° para o lado escolhido (a folha colide), janelas com o granito do peitoril para fora, móveis e louças da biblioteca e sombras de contato — tudo fundido numa malha por material (`fundirPorMaterial`). Uma lâmpada de obra por cômodo (malhas fundidas), mas só 4 luzes de verdade no PC (2 no celular), as do cômodo atual e as mais perto, trocadas a cada 0,2 s sem mudar o número de luzes (sem recompilar shader); a sombra (qualidade alta) acompanha a luz do cômodo atual. Planta baixa: câmera ortográfica sem laje e sem terreno.
+
+## Modo livre (casa)
+
+Depois de **Construir**, a casa é jogada nas mesmas 9 etapas do banheiro (`src/partida.js` é a mesma partida para os dois):
+
+| Etapa | Na casa |
+|---|---|
+| 1 · **Modo livre** | no lugar do "Pedido do cliente": janela que explica o modo e mostra, por cômodo, os mínimos da NBR 5410 (luz e TUG). Fica no canto (P / botão **Livre** no toque) com o cômodo atual, o resumo ao vivo e **Editar planta** |
+| 2 · Marcar pontos | tomada, interruptor, ponto de luz (laje) e chuveiro (parede do box do banheiro) em **qualquer cômodo e parede** (cômodo em L incluído), pela mira, como no banheiro. Só pede **pelo menos um ponto** (nada de pedido) |
+| 3 e 4 | caixinhas e eletrodutos iguais (parede e laje; a laje passa por cima das paredes internas) |
+| 5 · Dimensionar | quantos circuitos quiser (+ Iluminação/TUG/TUE na prancheta). Se os circuitos não cabem no trilho de 12 módulos do quadro, vira pendência com o motivo |
+| 6 · Passar fios | igual (bancada, segurar E no quadro) |
+| 7 e 8 | close das caixas e do quadro da casa (`fase.geometria.quadro`, posto no editor com a ferramenta Quadro em qualquer parede). Interruptor paralelo pode ser usado como simples |
+| 9 · Testar | motor + montagem (desarme, aquecimento, choque, fora da norma) e, como **aviso**, os mínimos por cômodo (`minimo_luz_comodo`, `minimo_luz_potencia`, `minimo_tug_comodo`, `regras.json` → `minimosPorComodo`). Regras do pedido não se aplicam. Nota final = segurança (sem obra de referência nem prazo) |
+
+Voltar (Backspace) e **Corrigir** no resultado voltam a qualquer etapa sem apagar nada. **Salvamento**: um save por casa (`simulador-eletricista:obra:casa-<projetoId>`, versão 3, com a assinatura da planta); o banheiro continua na chave de sempre. Se a planta for editada depois, ao construir de novo `conferirPlanta` tira os pontos que ficaram fora de parede/laje (com caixa e eletrodutos) e os eletrodutos que saíam do quadro antigo, e volta para "Marcar pontos" com um aviso.
+Dev: depois de construir, `window.sim` passa a falar com a partida da casa (`sim.jogo`, `sim.montagem`, `sim.resultado()`, `sim.montagemClose`…) e `sim.casa` continua com `editor`, `construir()`, `editarPlanta()`, `partida()`. e2e: `node testes/e2e/casa.e2e.mjs [url] [pasta|-] [pc|toque|ambos]`.
 
 ## Como rodar
 
@@ -158,7 +176,10 @@ etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dime
 | `src/jogo/montagem.js` | Etapas 7 e 8: pontas de fio (`fiosDaObra`), bornes (`bornesDaCaixa`, `bornesDoQuadro`, `posicaoBorne`), módulos, decape, ligar/apertar, trilho DIN (`encaixarComponente`), etiquetas e tampa, `pendenciasModulos`/`pendenciasQuadro`, `instalacaoMontada` (o instalado para o motor) e `verificarMontagem` (regras `montagem_*`). |
 | `src/jogo/teste.js` | Etapa 9: geral/disjuntores/interruptores, `prepararInstalacao` e `resultadoDoTeste` (motor com o instalado + falhas da montagem), `efeitosDoTeste` (o que a cena mostra). |
 | `src/jogo/pontuacao.js` | Notas de segurança, custo e tempo, lista de material e custo (módulos, suportes, espelhos e componentes **instalados**; sem trilho, o dimensionado), custo da referência (banheiro montado), `avaliarObra`. |
-| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). Versão 2; save da versão 1 (7 etapas) é migrado. |
+| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). Versão 3 (assinatura da planta, um save por casa); saves das versões 1 (7 etapas) e 2 são migrados. |
+| `src/jogo/normaComodos.js` | Modo livre: `ehModoLivre` (fase sem pedido), mínimos da NBR 5410 por cômodo (`minimoTug`, `minimoLuzVA`, `resumoComodos`) e os avisos do teste. |
+| `src/jogo/conferirPlanta.js` | Casa editada depois da elétrica: tira o que ficou fora da planta nova. |
+| `src/partida.js` | Uma partida (estado, cena, HUD, painéis, interação, close, som, toque, autosave e `sim`) para qualquer fase: banheiro e casa. |
 | `src/jogo/exemplo.js` | Instalação correta do banheiro (e uma com erros) montada pelas mesmas funções da interface (testes, `sim.exemplo`, QA e custo de referência); `modulosExemplo`/`quadroExemplo` (montagem certa de qualquer circuito puxado), `montarExemploMontado`, `montarExemploMontagemComErros`. |
 | `src/interacao.js` | Mouse/teclado → ações das etapas; entrega ao HUD o que mostrar. Sem three.js. |
 | `src/cena/eletrica.js` | Desenha pontos, caixas e eletrodutos a partir do estado; mira (raycast), fita 3D e prévia do traçado; símbolos na planta; eletroduto aquecendo. |
@@ -170,8 +191,8 @@ etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dime
 | `src/ui/` | HUD em HTML/CSS, tela inicial (Treino: banheiro / Construir casa), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
 | `src/jogo/planta/` | Planta baixa pura (geometria, análise, mobília, projeto, fase, modelos, armazenamento). Ver "Editor de planta". |
 | `src/editor/` | Editor de planta: `editor.js` (DOM, ponteiro, teclado), `desenho.js` (canvas 2D), `vista.js` (zoom/pan, puro), `listaProjetos.js`. |
-| `src/casa/modoCasa.js` | Lista → editor → casa 3D (HUD da casa, toque) e de volta. |
-| `src/main.js` | Liga estado, cena e HUD. |
+| `src/casa/modoCasa.js` | Lista → editor → casa 3D (uma partida em modo livre) e de volta. |
+| `src/main.js` | Tela inicial, banheiro (uma partida) e Construir casa. |
 | `VALIDACAO.md` | Valores que ainda precisam ser validados pelo Kauan. |
 
 ## Visual e biblioteca de móveis
@@ -216,7 +237,8 @@ Instalacao = {
 // O interruptor guarda `comandaId` (id da luz que ele comanda).
 // DR: sem DR (temDR false), DR próprio (temDR true) ou DR geral do quadro (temDR true + drGeral true; o motor só lê temDR, o custo conta o DR geral uma vez).
 // estado.teste (etapa 9): { geral, disjuntores: { C1: 'ligado'|'desligado'|'desarmado' }, testados, interruptores, tentativas }; zera ao sair da etapa 9.
-// Save (localStorage 'simulador-eletricista:obra'): { versao: 2, faseId, salvoEm, tempoS, finalizado, estado }.
+// Save (localStorage 'simulador-eletricista:obra'; casa: '…:obra:casa-<projetoId>'): { versao: 3, faseId, salvoEm, tempoS, finalizado, assinaturaFase, estado }.
+// Versao 2: igual sem assinaturaFase (migra com assinatura null).
 // Versao 1 (7 etapas): etapas 1-6 iguais; quem estava no teste vai para "Ligar módulos"; montagem vazia.
 
 estado.montagem = {                       // etapas 7 e 8 (src/jogo/montagem.js); fora da instalacao

@@ -1,5 +1,6 @@
 // HUD em HTML/CSS sobre o canvas. So le o estado do jogo e chama callbacks; nao conhece three.js.
-import { ETAPAS, etapaAtual } from '../jogo/estado.js';
+import { ETAPAS, nomeEtapa, ehModoLivre } from '../jogo/estado.js';
+import { resumoComodos } from '../jogo/normaComodos.js';
 
 const h = (tag, attrs = {}, ...filhos) => {
   const el = document.createElement(tag);
@@ -36,7 +37,24 @@ function listaPedido(fase) {
   );
 }
 
-export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {}, aoMontagemAuto = () => {} }) {
+/** Modo livre: uma linha por comodo com o que tem e o minimo da NBR 5410 (luz e TUG). */
+function linhasMinimos(instalacao, fase, regras) {
+  return resumoComodos(instalacao, fase, regras).map((s) => {
+    const ok = s.luz.tem >= s.luz.min && s.tug.tem >= s.tug.min;
+    return h('li', { class: ok ? 'ok' : '' },
+      h('span', {}, s.nome),
+      h('span', { class: 'pot' }, `luz ${s.luz.tem}/${s.luz.min} · TUG ${s.tug.tem}/${s.tug.min}`),
+    );
+  });
+}
+
+/**
+ * regras: regras.json (modo livre: minimos por comodo). casa: null ou { aoEditar } (botao Editar planta).
+ * Modo livre (fase sem pedido): o "Pedido do cliente" vira o quadro do Modo livre (comodo atual, minimos da
+ * norma por comodo ao vivo e Editar planta); a etapa 1 se chama "Modo livre".
+ */
+export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {}, aoMontagemAuto = () => {} }) {
+  const livre = ehModoLivre(fase) && !!regras;
   let toque = false; // modo toque: mira sempre no centro, ferramentas tocaveis, paineis recolhiveis
   const etapaRotulo = h('div', { class: 'rotulo' });
   const etapaNome = h('div', { class: 'nome' });
@@ -44,9 +62,14 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   const trilha = h('div', { class: 'trilha', 'aria-hidden': 'true' }, ETAPAS.map(() => h('span')));
   const caixaEtapa = h('div', { class: 'hud-etapa', role: 'status' }, tempo, etapaRotulo, etapaNome, trilha);
 
-  const pedido = h('aside', { class: 'hud-pedido', 'aria-label': 'Pedido do cliente' },
-    h('h2', { onclick: () => toque && pedido.classList.toggle('aberto') }, h('span', {}, 'Pedido do cliente'), h('span', {}, h('kbd', {}, 'P'))),
-    listaPedido(fase),
+  const tituloPedido = h('span', {}, livre ? 'Modo livre' : 'Pedido do cliente');
+  const listaLivre = h('ul', { class: 'lista-pedido lista-livre' });
+  const botaoEditar = casa ? h('button', { class: 'botao secundario pequeno', type: 'button', 'data-acao': 'editar-planta', onclick: () => casa.aoEditar() }, 'Editar planta') : null;
+  const pedido = h('aside', { class: `hud-pedido${livre ? ' livre' : ''}`, 'aria-label': livre ? 'Modo livre' : 'Pedido do cliente' },
+    h('h2', { onclick: () => toque && pedido.classList.toggle('aberto') }, tituloPedido, h('span', {}, h('kbd', {}, 'P'))),
+    livre ? listaLivre : listaPedido(fase),
+    livre ? h('p', { class: 'nota-livre' }, 'Mínimos da NBR 5410 por cômodo (aviso, não trava).') : null,
+    botaoEditar,
   );
 
   const controles = h('div', { class: 'hud-controles' },
@@ -96,14 +119,17 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
 
   const botaoComecar = h('button', { class: 'botao', type: 'button', onclick: () => aoComecarMarcar() }, 'Começar a marcar pontos');
   const botaoOlhar = h('button', { class: 'botao secundario', type: 'button', onclick: () => aoFecharPedido() }, 'Olhar a obra primeiro');
+  const listaLivreModal = h('ul', { class: 'lista-pedido lista-livre' });
   const modalPedido = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'titulo-pedido', hidden: true },
     h('div', { class: 'modal-caixa' },
       h('div', { class: 'modal-topo' },
         h('div', { class: 'rotulo' }, `${fase.nome} · ${fase.tensaoV} V`),
-        h('h2', { id: 'titulo-pedido' }, 'Pedido do cliente'),
-        h('p', {}, 'A obra está no reboco, sem nenhum ponto elétrico. O cliente quer:'),
+        h('h2', { id: 'titulo-pedido' }, livre ? 'Modo livre' : 'Pedido do cliente'),
+        livre
+          ? h('p', {}, 'Sem pedido de cliente: marque tomadas, interruptores, pontos de luz e chuveiro onde quiser, em qualquer cômodo e parede, crie quantos circuitos quiser, passe os fios, ligue os módulos e monte o quadro. Dá para voltar a qualquer etapa e mudar. A norma (NBR 5410) é avaliada no teste; os mínimos por cômodo abaixo aparecem como aviso.')
+          : h('p', {}, 'A obra está no reboco, sem nenhum ponto elétrico. O cliente quer:'),
       ),
-      h('div', { class: 'modal-corpo' }, listaPedido(fase)),
+      h('div', { class: 'modal-corpo' }, livre ? listaLivreModal : listaPedido(fase)),
       h('div', { class: 'modal-rodape' }, botaoOlhar, botaoComecar),
     ),
   );
@@ -115,12 +141,17 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
   let pedidoAberto = false;
   let painel = false; // prancheta, bancada ou resultado aberto (tela cheia)
   let ultimo = null;
+  let chaveLivre = null;
 
   function render(estado = ultimo) {
     ultimo = estado;
-    const etapa = etapaAtual(estado);
     etapaRotulo.textContent = `Etapa ${estado.etapa + 1}/${ETAPAS.length}`;
-    etapaNome.textContent = etapa.nome;
+    etapaNome.textContent = nomeEtapa(estado, fase);
+    if (livre && chaveLivre !== estado.instalacao) {
+      chaveLivre = estado.instalacao;
+      listaLivre.replaceChildren(...linhasMinimos(estado.instalacao, fase, regras));
+      listaLivreModal.replaceChildren(...linhasMinimos(estado.instalacao, fase, regras));
+    }
     [...trilha.children].forEach((s, i) => {
       s.className = i < estado.etapa ? 'feita' : i === estado.etapa ? 'atual' : '';
     });
@@ -226,6 +257,13 @@ export function criarHud(raiz, fase, { aoComecarMarcar, aoFecharPedido, aoConclu
     },
     get painelAberto() {
       return painel;
+    },
+    /** Casa: comodo onde o jogador esta (id ou null = do lado de fora), no titulo do quadro do Modo livre. */
+    definirComodo(id) {
+      if (!livre) return;
+      const c = fase.comodos.find((k) => k.id === id);
+      const t = `Modo livre · ${c ? c.nome : 'lado de fora'}`;
+      if (tituloPedido.textContent !== t) tituloPedido.textContent = t;
     },
     definirTempo(s) {
       const t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

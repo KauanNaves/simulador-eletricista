@@ -160,6 +160,15 @@ export function bornesDaCaixa(estado, cx) {
   return MODULOS[mod.tipo].bornes.map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));
 }
 
+/**
+ * Menor numero de modulos DIN que os circuitos da prancheta ocupam no trilho: 1 por disjuntor (2 no circuito
+ * com DR proprio, que vira DDR 1P+N) e 2 do DR geral, se algum circuito usa. O trilho tem QUADRO_PADRAO.modulosDin.
+ */
+export function modulosMinimosNoTrilho(instalacao) {
+  const cs = instalacao.circuitos || [];
+  return cs.reduce((s, c) => s + (c.temDR === true && !c.drGeral ? 2 : 1), 0) + (cs.some((c) => c.temDR === true && c.drGeral) ? 2 : 0);
+}
+
 const ordenarTrilho = (trilho) => [...trilho].sort((a, b) => a.posicao - b.posicao);
 const larguraDe = (c) => TIPOS_COMPONENTE[c.tipo].largura(c);
 

@@ -608,8 +608,9 @@ describe('salvamento com montagem (versao 2) e migracao da versao 1', () => {
     s.setItem(CHAVE_SAVE, JSON.stringify({ ...v1(fios6()), versao: 99 }));
     expect(carregar(s, fase.id)).toBeNull();
     expect(migrarSave(null)).toBeNull();
-    const ja = { versao: 2, estado: {} };
+    const ja = { versao: VERSAO_SAVE, estado: {} };
     expect(migrarSave(ja)).toBe(ja);
+    expect(migrarSave({ versao: 2, estado: { etapa: 3 } })).toEqual({ versao: VERSAO_SAVE, assinaturaFase: null, estado: { etapa: 3 } });
   });
 
   it('save v2 sem montagem ganha uma vazia; montagem estragada vira null', () => {
