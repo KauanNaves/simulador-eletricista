@@ -7,8 +7,9 @@ import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro } from './livre.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
+import { curvasDoEletroduto, TRACADO } from './tracado.js';
 
-const GRAVIDADE = { choque: 0, desarme: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5 };
+const GRAVIDADE = { choque: 0, desarme: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
 /**
@@ -32,7 +33,11 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const f of verificarMontagem(estado, fase, regras)) {
     const p = f.pontoId && porId.get(f.pontoId);
     if (p && (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id)))) continue; // passagem ou caixa ainda sem fio
-    if (f.regra === 'montagem_acabamento') continue; // espelho/etiqueta/tampa: acabamento, fica de fora da lista curta
+    if (f.regra === 'montagem_acabamento') {
+      // NBR 5410 pede os circuitos identificados no quadro: disjuntor sem etiqueta entra como acabamento (nao trava).
+      if (/sem etiqueta/.test(f.mensagem)) add('acabamento', `${f.mensagem} Identifique o circuito (ferramenta Etiqueta).`);
+      continue; // espelho/tampa e a etiqueta "que nao bate" (no Livre a etiqueta e texto livre): fora da lista curta
+    }
     add(f.tipo === 'boa_pratica' ? 'aviso' : f.tipo, f.mensagem.replace(/ de Circuito (F\d+)/g, ' (fio $1)'), { pontoId: f.pontoId });
   }
 
@@ -92,6 +97,12 @@ export function inspecionarLivre(estado, fase, regras) {
     if (!doPadrao.length) add('incompleto', 'Falta o cabo de entrada: passe um conduíte do padrão de entrada até o quadro e os fios (fase, neutro e terra).');
     else if (!doPadrao.some((f) => funcaoDaCor(f.cor) === 'terra')) add('fora_da_norma', 'Sem terra: leve um fio verde-amarelo da haste (padrão de entrada) até o barramento de terra do quadro.');
     if (m.quadro.trilho.length && !geralDoQuadro(estado)) add('aviso', 'Sem disjuntor geral: ponha um disjuntor 2P no trilho e ligue o cabo de entrada nele (o pente sai da saída dele).');
+  }
+
+  // ---------- conduites: curvas entre caixas (NBR 5410: no maximo 3 de 90 graus ou equivalente) ----------
+  for (const el of estado.instalacao.eletrodutos) {
+    const c = curvasDoEletroduto(el);
+    if (c.excede) add('fora_da_norma', `Conduíte ${el.id}: ${c.curvas} curvas (${c.graus}°) entre caixas — a NBR 5410 pede no máximo ${TRACADO.curvasMaxEntreCaixas} de 90°. Ponha uma caixa de passagem no meio.`);
   }
 
   // ---------- energia ao vivo (o que esta acontecendo agora) ----------

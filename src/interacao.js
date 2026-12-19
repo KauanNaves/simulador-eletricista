@@ -9,7 +9,7 @@ import {
   pontoProximo, chumbarCaixa, removerCaixa, idCaixa, rotuloPonto, superficieEm,
 } from './jogo/obra.js';
 import {
-  DIAMETROS, QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, removerEletroduto,
+  DIAMETROS, QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, removerEletroduto, resumoTracado, textoResumo, curvasDoEletroduto,
   noProximo, comprimentoCm, comprimentoM,
 } from './jogo/tracado.js';
 import { NOME_TIPO_CIRCUITO } from './jogo/circuitos.js';
@@ -206,7 +206,10 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         return;
       }
       if (no && no !== ui.tracado.de) {
+        const antes = estado();
         jogo.aplicar(concluirTracado, fase, ui.tracado, no);
+        const novoEl = estado() !== antes ? estado().instalacao.eletrodutos.at(-1) : null;
+        if (novoEl && curvasDoEletroduto(novoEl).excede) avisar(`Eletroduto ${novoEl.id}: ${textoResumo(resumoTracado({ caminho: novoEl.caminho }))}.`, 3600);
         ui.tracado = null;
         ui.historico = [];
         redesenhar();
@@ -241,6 +244,18 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         avisar(`Eletroduto ${alvo.id} removido.`, 1400);
       }
     }
+  }
+
+  // Previa do proximo trecho ate a mira (cache por tracado + no/ponto mirado: roda a cada quadro).
+  let cachePrevia = null;
+  function previaAgora() {
+    if (!ui.tracado || !alvo) return null;
+    const no = noMirado();
+    const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
+    if (!opc) return null;
+    const chave = opc.noId ?? `${Math.round(opc.pos.x)},${Math.round(opc.pos.y)},${Math.round(opc.pos.z)}`;
+    if (cachePrevia?.t !== ui.tracado || cachePrevia.chave !== chave || cachePrevia.e !== estado()) cachePrevia = { t: ui.tracado, chave, e: estado(), v: previaTracado(ui.tracado, estado(), fase, opc) };
+    return cachePrevia.v;
   }
 
   /** Etapa 4: desfaz o ultimo ponto de passagem (sem passagem, desiste do tracado). */
@@ -445,11 +460,13 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.contador = `Caixas ligadas ao quadro: ${prog.feitos}/${prog.total}`;
       const no = noMirado();
       if (ui.tracado) {
-        const m = (comprimentoCm(ui.tracado.caminho) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-        vm.alvo = `Traçando desde ${ui.tracado.de === QUADRO_ID ? 'o quadro' : rotuloPonto(ponto(ui.tracado.de.slice(3)))} · ${m} m`;
+        // Previa ao vivo: o eletroduto inteiro ate a mira (comprimento e curvas).
+        const r = resumoTracado(ui.tracado, previaAgora());
+        vm.alvo = `Traçando desde ${ui.tracado.de === QUADRO_ID ? 'o quadro' : rotuloPonto(ponto(ui.tracado.de.slice(3)))} · ${textoResumo(r)}`;
+        if (r.excede) vm.mira = 'erro';
       } else if (no) vm.alvo = `Mirando: ${no === QUADRO_ID ? 'quadro (QD)' : rotuloPonto(ponto(no.slice(3)))}`;
       else if (alvo?.tipo === 'eletroduto') vm.alvo = `Mirando: eletroduto ${alvo.id}`;
-      vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
+      if (vm.mira !== 'erro') vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
     } else if (id === 'dimensionar') {
       vm.titulo = 'Prancheta: dimensionar circuitos';
       vm.instrucoes = [[tx('Q', 'Prancheta'), 'abre a prancheta'], [tx('M', 'Planta'), 'planta baixa para conferir os trajetos']];
@@ -528,11 +545,8 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       cena.definirFita(p ? p.posicao : alvo.pos, sup?.normal);
     } else cena.definirFita(null);
     // Previa do proximo trecho do eletroduto.
-    if (id === 'eletrodutos' && ui.tracado && alvo) {
-      const no = noMirado();
-      const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
-      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), fase, opc) : null);
-    } else cena.definirPrevia(null);
+    if (id === 'eletrodutos' && ui.tracado && alvo) cena.definirPrevia(previaAgora());
+    else cena.definirPrevia(null);
     // Segurar E para chumbar.
     if (ui.segurar && id === 'caixinhas') {
       const pid = pontoMirado();

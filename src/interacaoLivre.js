@@ -13,7 +13,7 @@ import {
 } from './jogo/livre.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
-import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo } from './jogo/tracado.js';
+import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
 import { montagemDe, QUADRO } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
 
@@ -228,7 +228,12 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return;
     }
     if (no && no !== ui.tracado.de) {
-      if (obra(concluirTracado, faseAgora(), ui.tracado, no)) avisar('Conduíte passado.', 1200);
+      const antes = estado();
+      if (obra(concluirTracado, faseAgora(), ui.tracado, no) && estado() !== antes) {
+        const el = estado().instalacao.eletrodutos.at(-1);
+        const r = resumoTracado({ caminho: el.caminho });
+        avisar(r.excede ? `Conduíte ${el.id}: ${textoResumo(r)}.` : `Conduíte passado: ${textoResumo(r)}.`, r.excede ? 3600 : 1600);
+      }
       ui.tracado = null;
       ui.historicoTracado = [];
       return;
@@ -409,6 +414,18 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   document.addEventListener('keydown', aoTecla);
   cena.controles.pointer.addEventListener('unlock', () => cancelar());
 
+  // Previa do proximo trecho do conduite ate a mira (cache: roda a cada quadro).
+  let cachePrevia = null;
+  function previaAgora() {
+    if (!ui.tracado || !alvo) return null;
+    const no = noMirado();
+    const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
+    if (!opc) return null;
+    const chave = opc.noId ?? `${Math.round(opc.pos.x)},${Math.round(opc.pos.y)},${Math.round(opc.pos.z)}`;
+    if (cachePrevia?.t !== ui.tracado || cachePrevia.chave !== chave || cachePrevia.e !== estado()) cachePrevia = { t: ui.tracado, chave, e: estado(), v: previaTracado(ui.tracado, estado(), faseAgora(), opc) };
+    return cachePrevia.v;
+  }
+
   // ---------- a cada quadro ----------
   const validarQuadroTexto = (it) => validarQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos) ?? '';
   function dicaContextual(it, en) {
@@ -435,7 +452,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (it.tipo === 'eletroduto') {
       const no = noMirado();
       if (!ui.tracado) return no ? { texto: `${clique}: começa o conduíte no ${nomeLugar(no)}` } : { texto: 'Conduíte: mire no quadro ou numa caixa para começar' };
-      if (no && no !== ui.tracado.de) return { texto: `${clique}: termina no ${nomeLugar(no)}` };
+      const r = resumoTracado(ui.tracado, previaAgora());
+      if (no && no !== ui.tracado.de) return { texto: `${clique}: termina no ${nomeLugar(no)} · ${textoResumo(r)}`, erro: r.excede };
+      if (naSuperficie()) return { texto: `${clique}: passa aqui · ${textoResumo(r)}`, erro: r.excede };
       return { texto: tx('Clique na parede/laje/piso: passa · noutra caixa: termina · Esc cancela', 'Usar na parede/laje/piso: passa · noutra caixa: termina') };
     }
     if (it.tipo === 'fio') {
@@ -489,11 +508,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       livre3d.definirFantasma(sup ? { tipoCaixa: PONTOS_LIVRES[it.dados.chave].caixa, pos: encaixar(fase, alvo.pos, sup), normal: sup.normal, valido: !validarColocacao(estado(), fase, it.dados.chave, alvo.pos) } : null);
     } else livre3d.definirFantasma(null);
     livre3d.definirFantasmaQuadro(it?.tipo === 'quadro' && alvo?.pos && !estado().livre?.quadro ? previaQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos) : null);
-    if (ui.tracado && alvo) {
-      const no = noMirado();
-      const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
-      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), faseAgora(), opc) : null);
-    } else if (ui.fioOrigem && alvo?.pos) {
+    if (ui.tracado && alvo) cena.definirPrevia(previaAgora());
+    else if (ui.fioOrigem && alvo?.pos) {
       const de = posicaoNo(estado(), faseAgora(), ui.fioOrigem === QUADRO ? QUADRO_ID : ui.fioOrigem === LUGAR_PADRAO ? PADRAO_ID : ui.fioOrigem);
       cena.definirPrevia(de ? [de, { ...alvo.pos, normal: alvo.normal }] : null);
     } else cena.definirPrevia(null);

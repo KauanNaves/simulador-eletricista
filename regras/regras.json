@@ -210,6 +210,18 @@
       "folgaTopoCm": 12,
       "tampo": { "espessuraCm": 3, "beiralCm": 3, "material": "granito escuro" }
     },
-    "eletrodutoPiso": { "profundidadeCm": 3, "nota": "eixo do eletroduto abaixo da face do contrapiso, na canaleta aberta (ainda sem argamassa)" }
+    "eletrodutoPiso": { "profundidadeCm": 3, "nota": "eixo do eletroduto abaixo da face do contrapiso, na canaleta aberta (ainda sem argamassa)" },
+    "tracado": {
+      "descricao": "Rodada 11 (pedido do Kauan): rota do conduite como na obra. Da caixa sobe (ou desce) vertical, anda reto na laje (diagonal) ou no contrapiso e desce vertical na outra caixa. Na parede: so vertical; horizontal so curto, entre caixas vizinhas na mesma altura. A validar pelo Kauan (VALIDACAO.md, itens 96-103).",
+      "curvasMaxEntreCaixas": 3,
+      "grausMaxEntreCaixas": 270,
+      "horizontalMaxParedeCm": 100,
+      "toleranciaMesmaAlturaCm": 5,
+      "diagonalNaLaje": true,
+      "amostraDiagonalCm": 10,
+      "raioCurvaDiametros": 6,
+      "abracadeiraLajeCm": 60,
+      "nota": "NBR 5410 6.2.11.1.6: entre duas caixas, no maximo 3 curvas de 90 graus ou equivalente (270 graus). Raio de curvatura do visual: 6x o diametro externo."
+    }
   }
 }

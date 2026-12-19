@@ -205,3 +205,15 @@ Pedido do Kauan: separar cômodos sem parede, como o balcão entre cozinha e sal
 94. **Conduíte no piso (3D)**: corrugado **laranja** (reforçado, como na laje) numa **canaleta aberta, ainda sem argamassa** (fundo escuro e rebarba clara dos lados). As regras de ocupação valem iguais (são do eletroduto, não da superfície). A regra de curvas não existe no jogo (nem na parede, nem na laje).
 95. **Save da planta**: o formato sobe para a **versão 2** (balcão com altura). Projeto antigo (v1) abre igual: a linha virtual vira Divisão, e parede v1 de espessura 0 sem marca também vira Divisão.
 
+
+## Rota do conduíte como na obra (rodada 11) — a validar pelo Kauan
+
+Pedido do Kauan: "melhore a condução dos conduítes pelas paredes" (caminho estranho e visual pobre). Valores em `regras.json` → `obraCivil.tracado`. Testes em `testes/tracado.test.js` (bloco "rota de obra") e `testes/balcao.test.js`; e2e em `testes/e2e/livre.e2e.mjs`. O item 94 deixa de valer na parte "a regra de curvas não existe no jogo".
+
+96. **Rota padrão**: da caixa na parede o eletroduto sai **vertical**, sobe até a laje, anda **reto na laje** até em cima do destino e **desce vertical** até a outra caixa (ou o quadro). Do quadro, sai por cima. Para ponto de laje (luz), sobe e vai reto até a octogonal.
+97. **Diagonal na laje**: na laje (e no contrapiso) vale o trecho reto em diagonal, desde que fique dentro da casa (cômodos + espessura das paredes, conferido a cada **10 cm**). Se não couber (casa em L), usa **um "L"** (x primeiro ou z primeiro).
+98. **Horizontal na parede só curto**: entre duas caixas na **mesma parede**, com diferença de altura de até **5 cm** e até **100 cm** de distância, o eletroduto vai **horizontal direto**. Fora disso, vai pela laje. Nunca há diagonal na parede.
+99. **Balcão e piso**: balcão (ou destino no piso) continua indo **pelo contrapiso**: desce vertical, anda reto no contrapiso (diagonal, como na laje) e sobe vertical. Do balcão para a laje continua sem rota.
+100. **Clique na parede durante o traçado**: perto da caixa e na mesma altura (regra do item 98), vale ali mesmo (horizontal curto). Senão, o clique só escolhe **por onde passa**: vira um ponto **no alto daquela parede, na laje** (ou **no pé dela, no contrapiso**, quando o caminho é pelo piso). Cliques na laje e no piso valem como estão.
+101. **Rota mínima e curvas**: entre as rotas possíveis fica a que **não passa do máximo de curvas**, depois a **mais curta** e, empatando, a **de menos curvas**. Curva conta pelo ângulo: 90° = 1 curva; diagonal na laje conta o ângulo real (45° = 0,5). Máximo: **3 curvas de 90° (270°) entre caixas** (NBR 5410). Acima disso o jogo **avisa** (dica vermelha na prévia, mensagem ao terminar e item "Fora da norma" na Inspeção do Livre): **ponha uma caixa de passagem**. Não trava.
+102. **Prévia ao vivo**: enquanto traça, a linha tracejada mostra o próximo trecho até a mira e a dica mostra o **comprimento total e o número de curvas** do eletroduto (ex.: "3,4 m · 2 curvas").
