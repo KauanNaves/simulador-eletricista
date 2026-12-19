@@ -68,7 +68,8 @@ export function prepararFaseLivre(fase, regras) {
   if (fase.livreDoZero) return fase;
   const g = fase.geometria;
   const base = { ...fase, geometria: { ...g, quadroSugerido: g.quadro ?? null } };
-  return { ...base, livreDoZero: true, geometria: { ...base.geometria, quadro: null, padrao: padraoDaFase(base, regras.livre.padrao) } };
+  // Obra na fase da eletrica: sem loucas no banheiro pronto (a casa do editor ja vem sem moveis: construir.js).
+  return { ...base, livreDoZero: true, geometria: { ...base.geometria, quadro: null, bancada: null, vaso: null, padrao: padraoDaFase(base, regras.livre.padrao) } };
 }
 
 /** Quadro instalado pelo jogador no formato de fase.geometria.quadro (o 3D e o tracado leem esse formato). */

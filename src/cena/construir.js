@@ -6,7 +6,7 @@ import { criarMateriais, configurarAOCantos, definirAberturas } from './materiai
 import { texturaCanvas } from './texturas.js';
 import { blocosDaFase, limitesDaFase, facesDoBox, soleirasDoBox } from './planta.js';
 import * as BIBLIOTECA from './moveis.js';
-import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, colocar, obstaculosNoMundo, sombrasDeContato, janelaBasculante, janelaCorrer } from './moveis.js';
+import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, escadaAbrir, colocar, obstaculosNoMundo, sombrasDeContato, janelaBasculante, janelaCorrer } from './moveis.js';
 import { JANELAS } from '../jogo/planta/catalogo.js';
 
 export const CM = 0.01;
@@ -314,7 +314,25 @@ function caixasFundidas(rets, y1, y2, material, nome) {
 
 const GIRO_NORMAL = (eixo, lado) => (eixo === 'x' ? (lado > 0 ? 0 : 180) : lado > 0 ? 90 : -90);
 
-/** Portas, janelas, loucas e moveis automaticos da casa, fundidos por material. */
+/** Itens de obra encostados nos cantos dos maiores comodos: escada, sacos de cimento e balde (no maximo 3). */
+export function objetosDeObra(fase) {
+  const maior = new Map();
+  for (const a of fase.geometria.areas) {
+    const m = maior.get(a.comodo);
+    if (!m || a.larguraCm * a.profundidadeCm > m.larguraCm * m.profundidadeCm) maior.set(a.comodo, a);
+  }
+  const salas = [...maior.values()].filter((a) => a.larguraCm >= 150 && a.profundidadeCm >= 150).sort((p, q) => q.larguraCm * q.profundidadeCm - p.larguraCm * p.profundidadeCm);
+  const r = [];
+  const [a, b, c] = salas;
+  if (a) r.push({ tipo: 'escadaAbrir', peca: escadaAbrir(), onde: { x: a.x + 40, z: a.z + 32, girarGraus: 35 } });
+  const s = b ?? a;
+  if (s) r.push({ tipo: 'sacosCimento', peca: sacosCimento({ quantidade: 3 }), onde: { x: s.x + s.larguraCm - 30, z: s.z + 42, girarGraus: 90 } });
+  const d = c ?? a;
+  if (d) r.push({ tipo: 'balde', peca: balde(), onde: { x: d.x + 24, z: d.z + d.profundidadeCm - 24 } });
+  return r;
+}
+
+/** Portas, janelas, ralo e itens de obra da casa (moveis so com fase.mobiliada), fundidos por material. */
 function moveisDaCasa(fase) {
   const g = new THREE.Group();
   g.name = 'moveis';
@@ -340,11 +358,16 @@ function moveisDaCasa(fase) {
       por(a.modelo === 'basculante' ? janelaBasculante(params) : janelaCorrer(params), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, fora) }, false);
     }
   }
-  for (const m of geo.moveis || []) {
-    const criar = BIBLIOTECA[m.tipo];
-    if (typeof criar !== 'function') continue;
-    por(criar(m.params ?? {}), { x: m.x, z: m.z, girarGraus: m.girarGraus }, m.colide !== false);
-  }
+  // Rodada 7 (pedido do Kauan): a casa esta na fase da eletrica, entao nada de moveis, loucas nem ducha (a planta do
+  // editor continua mostrando a mobilia). Fica o ralo do box (marca hidraulica) e poucos itens de obra nos cantos,
+  // sem colisao (nao trancam porta) e fora da mira (o raycast ignora o grupo `moveis`).
+  if (fase.mobiliada) {
+    for (const m of geo.moveis || []) {
+      const criar = BIBLIOTECA[m.tipo];
+      if (typeof criar !== 'function') continue;
+      por(criar(m.params ?? {}), { x: m.x, z: m.z, girarGraus: m.girarGraus }, m.colide !== false);
+    }
+  } else for (const o of objetosDeObra(fase)) por(o.peca, o.onde, false);
   for (const box of [].concat(fase.box || [])) por(ralo(), { x: box.x + box.larguraCm / 2, z: box.z + box.profundidadeCm / 2 }, false);
   g.add(sombrasDeContato(objetos));
   return { grupo: fundirPorMaterial(g, 'moveis'), obstaculos, objetos };

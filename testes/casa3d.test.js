@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { construirObra } from '../src/cena/construir.js';
+import { construirObra, objetosDeObra } from '../src/cena/construir.js';
 import { obstaculosDaFase, posicaoInicial, blocosDaFase } from '../src/cena/planta.js';
 import { colideComAlgum, moverComColisao } from '../src/cena/colisao.js';
 import { projetoParaFase } from '../src/jogo/planta/fase.js';
@@ -18,6 +18,19 @@ describe('casa 3D gerada pela planta', () => {
     expect(malhas).toBeLessThan(60);
     const paredes = obra.children.find((o) => o.name === 'paredes');
     expect(paredes.children.length).toBeLessThanOrEqual(3); // reboco, fachada, corte
+  });
+
+  it('obra na fase da eletrica: sem moveis nem loucas; so escada, sacos de cimento e balde, sem colisao', () => {
+    expect(fase.geometria.moveis.length).toBeGreaterThan(3); // a planta continua mobiliada (editor)
+    expect(objetosDeObra(fase).map((o) => o.tipo)).toEqual(['escadaAbrir', 'sacosCimento', 'balde']);
+    const comMoveis = construirObra({ ...fase, mobiliada: true });
+    const contar = (o) => {
+      let n = 0;
+      o.getObjectByName('moveis').traverse((k) => k.isMesh && n++);
+      return n;
+    };
+    expect(contar(obra)).toBeLessThan(contar(comMoveis.obra));
+    expect(obstaculos.length).toBeLessThan(comMoveis.obstaculos.length);
   });
 
   it('janela vira peitoril + verga; porta so verga', () => {

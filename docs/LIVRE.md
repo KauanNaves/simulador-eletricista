@@ -47,6 +47,14 @@ Pedido do Kauan: "Porque os cômodos tem uma lâmpada própria? Quero as coisas 
   `{ reiniciado: true }`, o save é apagado e o jogo avisa "A casa foi reiniciada do zero". Migrar exigiria inventar
   onde ficam o quadro, o geral e um cabo de entrada que o jogador não fez.
 - **Inspeção** (F) também avisa: falta o quadro, falta o cabo de entrada, sem terra da haste, sem geral 2P.
+- **Obra na fase da elétrica** (pedido do Kauan: "tira os móveis dos cômodos, deixe só o que uma obra teria
+  mesmo"): a casa do editor (Livre **e** Obra guiada) não monta mais móveis, louças nem ducha no 3D (`construir.js`,
+  `objetosDeObra`; a planta do editor continua mobiliada, e `fase.mobiliada = true` volta a montar). Ficam o ralo do
+  box (marca hidráulica) e no máximo 3 itens de obra nos cantos dos maiores cômodos — escada de abrir, sacos de
+  cimento e balde —, sem colisão (não trancam porta) e fora da mira (o raycast ignora o grupo `moveis`). No banheiro
+  pronto do Livre saem o lavatório e o vaso (`prepararFaseLivre` zera `bancada`/`vaso`: nem 3D nem colisão); ficam
+  porta, ralo, sacos e balde. A Obra guiada do banheiro mantém as louças (o fluxo e os testes dela usam a bancada e o
+  vaso).
 
 ## Casa
 - **Banheiro pronto** (casa rápida: `fases/banheiro.json`) ou **uma casa do editor** ("Construir casa" → Construir).

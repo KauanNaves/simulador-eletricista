@@ -251,6 +251,7 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
     expect(e.instalacao.pontos).toEqual([]);
     expect(e.montagem.quadro.trilho).toEqual([]);
     expect(fase.geometria.quadro).toBeNull();
+    expect([fase.geometria.bancada, fase.geometria.vaso]).toEqual([null, null]); // sem loucas: obra na fase da eletrica
     // A sugestao da planta (o antigo quadro) vira a entrada do padrao: face interna da parede do fundo do corredor.
     expect(fase.geometria.padrao).toMatchObject({ x: 50, z: 365, y: regras.livre.padrao.alturaEntradaCm, normal: { x: 0, y: 0, z: -1 }, origem: 'quadro-da-planta', comodo: 'corredor' });
     expect(fase.geometria.padrao.fora).toMatchObject({ x: 50, z: 380, normal: { x: 0, y: 0, z: 1 } });
