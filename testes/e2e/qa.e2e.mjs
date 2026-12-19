@@ -876,6 +876,22 @@ async function cenarioToque(g) {
   await g.irEUsar(q.pos, q.normal, 70);
   ok((await g.estadoClose()).onde === 'quadro', `${tag}: Usar entra no close do quadro`);
   const tr = await g.estadoClose();
+  // pontas soltas espalhadas: >= 44 px CSS entre elas, dentro da tela e acima da barra, rotulos sem se encostar
+  const pq = await sim(() => {
+    const pts = window.sim.montagemClose.estado().alvos.filter((a) => a.tipo === 'ponta');
+    let min = Infinity;
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) min = Math.min(min, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    const base = document.querySelector('.close-ui .cl-barra').getBoundingClientRect().top;
+    const rot = [...document.querySelectorAll('.cl-marca:not([hidden]) > span')].filter((e) => e.textContent && getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect());
+    const sob = [];
+    for (let i = 0; i < rot.length; i++) for (let j = i + 1; j < rot.length; j++) {
+      const a = rot[i], b = rot[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) sob.push(`${i}x${j}`);
+    }
+    return { n: pts.length, min: Math.round(min), fora: pts.filter((p) => p.x < 22 || p.x > innerWidth - 22 || p.y < 22 || p.y > base - 22).length, rotulos: rot.length, rotBase: Math.round(Math.max(...rot.map((r) => r.bottom))), base: Math.round(base), sob };
+  });
+  ok(pq.n === 9 && pq.min >= 44 && !pq.fora, `${tag}: as 9 pontas soltas do quadro a ≥ 44 px umas das outras, na tela (${pq.n} pontas, mín ${pq.min} px, ${pq.fora} fora)`);
+  ok(!pq.sob.length && pq.rotBase <= pq.base, `${tag}: rótulos das pontas sem sobreposição e acima da barra (${pq.rotulos} rótulos, ${pq.sob.length} pares sobrepostos, fundo ${pq.rotBase}/${pq.base})`);
   const trFora = tr.trilho.filter((p) => p.x < 0 || p.x > W || p.y < 0 || p.y > H);
   ok(tr.trilho.length === 12 && !trFora.length, `${tag}: as 12 posições do trilho na tela (${trFora.length} fora)`);
   await g.botao('.close-ui [data-categoria="disjuntor"]');

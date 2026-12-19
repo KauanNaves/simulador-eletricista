@@ -31,6 +31,8 @@ const DUR_PECA = 0.42;
 const suave = (t) => 1 - Math.pow(1 - t, 3);
 const LEVANTA_CAIXA = v(0, 0.9, 1.6); // ponta pega (selecionada) sobe na direcao da camera
 const LEVANTA_QUADRO = v(0, 1.1, 1.8);
+const PASSO_PONTA_QD = 4.6; // cm entre pontas soltas vizinhas no quadro (ao longo da largura)
+const FILEIRA_PONTA_QD = 6.4; // cm entre as duas fileiras de pontas soltas
 
 function orientar(obj, n) {
   if (n.y === -1) obj.rotation.set(Math.PI / 2, 0, 0);
@@ -410,9 +412,12 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         ate = b.pos.clone();
         dirAte = b.dir.clone();
       } else {
+        // Pontas soltas puxadas para fora do quadro, em leque na frente da abertura (z alem da profundidade, na
+        // frente da porta aberta): duas fileiras desencontradas, a vizinha na diagonal. Passos pensados para o
+        // celular deitado (844x390, ~6 px/cm): >= 44 px CSS entre pontas e rotulos sem se encostar.
         const k = soltos.indexOf(f), m = soltos.length;
-        const passo = Math.min(2.7, (L - 6) / Math.max(1, m));
-        descanso = v(-L / 2 + 3 + (k + 0.5) * passo + (L - 6 - m * passo) / 2, -H / 2 + 8.8 - (k % 2) * 2.5, 5.2);
+        const P = fase.geometria.quadro.profundidadeCm ?? 10;
+        descanso = v(-3 + (k - (m - 1) / 2) * PASSO_PONTA_QD, -H / 2 + 5.8 + (k % 2 ? 0 : FILEIRA_PONTA_QD), P + 3);
         dirAte = new THREE.Vector3(0.1, -1, 0.15).normalize();
         ate = est.selecionado === f.id ? descanso.clone().add(LEVANTA_QUADRO) : descanso.clone();
       }
