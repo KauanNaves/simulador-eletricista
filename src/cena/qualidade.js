@@ -7,19 +7,22 @@
 // Campos: sombras/tamSombra (so a lampada principal), exposicao, antialias (MSAA; 'movel' = so em GPU de celular,
 // onde o MSAA e quase de graca), texturas (fator de resolucao das texturas grandes), anisotropia, mipmap
 // ('trilinear' | 'bilinear'), mapasSimples (sem ORM/normal onde quase nao muda: ver materiais.js), pixelRatioMax,
-// alvoFps (o escalonamento tenta manter), luzesCasa (luzes de verdade na casa; o numero nao muda durante o jogo).
+// alvoFps (o escalonamento tenta manter), luzesCasa (luzes de verdade na casa; o numero nao muda durante o jogo),
+// escalaIntervaloS (minimo de segundos entre duas mudancas de resolucao: cada mudanca realoca o canvas).
 export const QUALIDADES = {
   alta: {
     nome: 'alta', sombras: true, tamSombra: 512, exposicao: 1.0, antialias: true, texturas: 1, anisotropia: 4, mipmap: 'trilinear',
-    mapasSimples: false, pixelRatioMax: 1.5, alvoFps: 60, luzesCasa: 4,
+    mapasSimples: false, pixelRatioMax: 1.5, alvoFps: 60, luzesCasa: 4, escalaIntervaloS: 10,
   },
   media: {
     nome: 'media', sombras: true, tamSombra: 256, exposicao: 1.0, antialias: true, texturas: 0.67, anisotropia: 2, mipmap: 'trilinear',
-    mapasSimples: false, pixelRatioMax: 1, alvoFps: 45, luzesCasa: 3,
+    mapasSimples: false, pixelRatioMax: 1, alvoFps: 45, luzesCasa: 3, escalaIntervaloS: 12,
   },
   baixa: {
     nome: 'baixa', sombras: false, tamSombra: 0, exposicao: 1.05, antialias: 'movel', texturas: 0.67, anisotropia: 1, mipmap: 'bilinear',
     mapasSimples: true, pixelRatioMax: 1, alvoFps: 30, luzesCasa: 2,
+    // PC fraco: a escala calibra no comeco e depois quase nao muda (resolucao estavel em vez de oscilando).
+    escalaIntervaloS: 20,
   },
 };
 

@@ -55,6 +55,50 @@ describe('escalonamento de resolucao', () => {
     expect(vistas.length).toBeLessThan(8); // tentou subir, voltou, e ficou
     expect(e.escala).toBeLessThanOrEqual(0.85);
   });
+  it('FPS oscilando em torno do alvo: no maximo 3 mudancas por minuto (histerese forte)', () => {
+    for (const intervaloS of [10, 20]) {
+      const e = criarEscalonador({ min: 0.6, max: 1, alvoFps: 30, intervaloS });
+      let t = 0;
+      let mudou = 0;
+      // custo ~ escala^2 e uma carga que oscila (25 a 55 ms a escala 1) a cada 0,7 s: o pior caso do HD 2500
+      while (t < 60) {
+        const base = Math.floor(t / 0.7) % 2 ? 55 : 25;
+        const ms = base * e.escala * e.escala;
+        if (e.amostra(ms) != null) mudou++;
+        t += ms / 1000;
+      }
+      expect(mudou).toBeLessThanOrEqual(3);
+      expect(e.mudancas).toBe(mudou);
+    }
+  });
+  it('mudancas por minuto nunca passam de 60/intervalo, mesmo com o quadro pulando entre muito bom e muito ruim', () => {
+    const e = criarEscalonador({ min: 0.6, max: 1, alvoFps: 30, intervaloS: 10 });
+    let t = 0;
+    let mudou = 0;
+    while (t < 120) {
+      const ms = Math.floor(t / 4) % 2 ? 90 : 10; // 4 s ruim, 4 s com folga
+      if (e.amostra(ms) != null) mudou++;
+      t += ms / 1000;
+    }
+    expect(mudou / 2).toBeLessThanOrEqual(60 / 10);
+    expect(mudou / 2).toBeLessThanOrEqual(4);
+  });
+  it('ocupado (andando/olhando): a mudanca fica pendente e so entra com o jogador parado', () => {
+    const e = criarEscalonador({ min: 0.6, max: 1, alvoFps: 30 });
+    const vistas = [];
+    for (let i = 0; i < 200; i++) {
+      const r = e.amostra(80, true);
+      if (r != null) vistas.push(r);
+    }
+    expect(vistas).toEqual([]);
+    expect(e.escala).toBe(1);
+    expect(e.pendente).toBeLessThan(1);
+    expect(e.tomar(true)).toBe(null);
+    const nova = e.tomar(false);
+    expect(nova).toBeLessThan(1);
+    expect(e.escala).toBe(nova);
+    expect(e.tomar(false)).toBe(null);
+  });
   it('ignora pausas longas', () => {
     const e = criarEscalonador({ min: 0.6, max: 1, alvoFps: 60 });
     expect(e.amostra(5000)).toBe(null);
