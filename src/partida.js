@@ -136,6 +136,10 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     if (novo.etapa !== anterior.etapa) salvarAgora();
   });
   const intervalo = setInterval(salvarAgora, 30000);
+  // Recarregar, fechar a aba ou mandar o app para o fundo (celular) nao perde o que foi feito desde o ultimo autosave.
+  const salvarAoEsconder = () => document.visibilityState === 'hidden' && salvarAgora();
+  window.addEventListener('pagehide', salvarAgora);
+  document.addEventListener('visibilitychange', salvarAoEsconder);
   let tComodo = 0;
   cena.aoQuadro((dt) => {
     if (iniciado && !finalizado && jogo.estado.etapa >= 1) tempoS += dt;
@@ -219,10 +223,12 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
         if (save.assinaturaFase && save.assinaturaFase !== assinatura) {
           const c = conferirPlanta(estado, fase);
           if (c.mudou) {
+            // conta tambem os eletrodutos que sairam junto com os pontos (c.eletrodutosRemovidos so tem os do quadro)
+            const nEl = estado.instalacao.eletrodutos.length - c.estado.instalacao.eletrodutos.length;
             const marcar = irParaEtapa(c.estado, 'marcar-pontos');
             estado = { ...c.estado, etapa: Math.min(c.estado.etapa, marcar.etapa), teste: null };
             save = { ...save, finalizado: false };
-            aviso = `A planta mudou: ${c.pontosRemovidos.length} ponto(s) e ${c.eletrodutosRemovidos.length} eletroduto(s) saíram. Confira a instalação.`;
+            aviso = `A planta mudou: ${c.pontosRemovidos.length} ponto(s) e ${nEl} eletroduto(s) saíram. Confira a instalação.`;
           }
         }
         jogo.aplicar(() => estado);
@@ -256,6 +262,8 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     vivo = false;
     iniciado = false;
     clearInterval(intervalo);
+    window.removeEventListener('pagehide', salvarAgora);
+    document.removeEventListener('visibilitychange', salvarAoEsconder);
     document.removeEventListener('keydown', teclas);
     window.removeEventListener('touchstart', ativarToque, { capture: true });
     toque?.zerar();
