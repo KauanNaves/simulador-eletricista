@@ -325,7 +325,7 @@ async function jogar(modo) {
   ok(res.luzes.includes('luz-1'), `${tag}: lâmpada da sala acesa`);
   ok(res.avisos.includes('minimo_tug_comodo') && res.avisos.includes('minimo_luz_comodo'), `${tag}: mínimos da norma por cômodo como aviso (${[...new Set(res.avisos)].join(', ')})`);
   if (PASTA && !toque) {
-    await sim(() => window.sim.posicionar(120, 250, 135, 25));
+    await sim(() => window.sim.posicionar(120, 250, -39, 38));
     await espera(700);
     await page.screenshot({ path: `${PASTA}/casa-lampada-acesa-1366.png` });
   }
