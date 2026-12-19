@@ -190,3 +190,4 @@ Decisão do Engenheiro: no Livre a casa vem só com obra civil; a única coisa e
 85. **Iluminação no Livre**: sem lâmpada de obra; luz ambiente uniforme para trabalhar em qualquer cômodo; a lâmpada instalada e acesa ilumina mais forte e quente (perfil baixa: as **2** acesas mais perto da câmera têm luz de verdade); lanterna (tecla L / ☰) opcional. O orçamento conta o quadro; o padrão (da concessionária) não entra.
 86. **Save antigo do Livre** (rodada 6, com quadro e geral automáticos): é **descartado** e o jogo avisa "A casa foi reiniciada do zero".
 
+87. **Obra na fase da elétrica** (não é norma): a casa do editor vem sem móveis, louças e ducha; só o ralo do box e escada, sacos de cimento e balde nos cantos. O banheiro pronto do Livre vem sem lavatório e vaso (a Obra guiada do banheiro mantém).
