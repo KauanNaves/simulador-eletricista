@@ -153,6 +153,7 @@ function pontasLivres(estado) {
   const r = [];
   for (const f of estado.livre?.fios ?? []) {
     for (const onde of [f.de, f.ate]) {
+      if (onde === 'padrao') continue; // a ponta no padrao de entrada liga sozinha pela cor (docs/LIVRE.md)
       r.push({ id: `${f.id}@${onde}`, fioId: f.id, circuitoId: f.id, funcao: funcaoDaCor(f.cor), indice: 0, cor: f.cor, secaoMm2: f.secaoMm2, onde, pontoId: onde === QUADRO ? null : String(onde).slice(3) });
     }
   }
@@ -355,9 +356,31 @@ export function encaixarComponente(estado, componente, posicao) {
   if (!c || !Number.isInteger(p) || p < 0) return estado;
   const ate = p + larguraDe(c);
   const q = montagemDe(estado).quadro;
-  if (ate > QUADRO_PADRAO.modulosDin || ocupacao(q.trilho).some((o) => p < o.ate && o.de < ate)) return estado;
+  if (ate > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho).some((o) => p < o.ate && o.de < ate)) return estado;
   const novo = { ...c, id: proximoId(q.trilho.map((t) => t.componente), 'Q') };
   return comQuadro(estado, (k) => ({ ...k, trilho: [...k.trilho, { posicao: p, componente: novo }] }));
+}
+
+/**
+ * Modo Livre (docs/LIVRE.md): o geral e o disjuntor 2P mais a esquerda do trilho (o jogador poe e liga; nao ha
+ * geral automatico). O pente sai da saida dele e encaixa nas entradas dos componentes ENCOSTADOS a direita (um
+ * modulo vago interrompe o pente). Devolve { geral: { posicao, componente } | null, alimentados: [{ posicao, componente }] }
+ * (na ordem do trilho).
+ */
+export function penteDoTrilho(trilho) {
+  const ordem = [...trilho].sort((a, b) => a.posicao - b.posicao);
+  const geral = ordem.find((t) => t.componente.tipo === 'disjuntor' && t.componente.polos === 2) ?? null;
+  const alimentados = [];
+  if (geral) {
+    let fim = geral.posicao + larguraDe(geral.componente);
+    for (const t of ordem) {
+      if (t.posicao < fim || t === geral) continue;
+      if (t.posicao !== fim) break;
+      alimentados.push(t);
+      fim = t.posicao + larguraDe(t.componente);
+    }
+  }
+  return { geral, alimentados };
 }
 
 /** Tira o componente (com as ligacoes e a etiqueta dele). */

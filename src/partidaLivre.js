@@ -4,7 +4,7 @@
 import { criarJogo, alternarVista } from './jogo/estado.js';
 import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
-  GERAL_LIVRE, catalogoLivre } from './jogo/livre.js';
+  PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre } from './jogo/livre.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import * as montagem from './jogo/montagem.js';
 import { criarCena } from './cena/index.js';
@@ -27,13 +27,16 @@ const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
  * aoSair() (volta para a tela inicial), casa: null ou { aoEditarPlanta() }.
  * Devolve { jogo, cena, interacao, iniciar(save|null), destruir(), salvarAgora(), sim }.
  */
-export function criarPartidaLivre({ fase, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null }) {
+export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null }) {
   let vivo = true;
   let iniciado = false;
+  // Casa do zero (rodada 7): a fase do Livre nao tem quadro (o jogador instala) e tem o padrao de entrada.
+  const fase = prepararFaseLivre(faseDaPlanta, regras);
   const jogo = criarJogo(fase, { depois: (novo) => energizar(sincronizarTipos(novo), fase, regras) });
   jogo.aplicar(() => criarEstadoLivre(fase));
-  const cena = criarCena({ container, camadaRotulos: rotulos, fase });
-  const livre3d = criarLivre3d({ cena, fase });
+  const faseAgora = () => faseDoLivre(fase, jogo.estado);
+  const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre' });
+  const livre3d = criarLivre3d({ cena, fase, faseAgora });
   raizHud.replaceChildren();
   raizHud.classList.add('livre');
 
@@ -57,6 +60,7 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     ['Tab', 'menu de equipamentos (ou I)'],
     ['Clique', 'usa o item: coloca, traça conduíte, passa fio, liga disjuntor/interruptor'],
     ['E', 'monta de perto (close) a caixa ou o quadro mirado'],
+    ['L', 'lanterna'],
     [['Clique dir.'], 'tira o que está na mira (no conduíte: desfaz o último ponto)'],
     [['Ctrl', 'Z'], 'desfaz'],
     ['F', 'inspeção (NBR 5410)'],
@@ -69,6 +73,7 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     aoAbrir: (v) => aoPainel(v),
     itens: [
       { id: 'material', texto: 'Material', tecla: 'Tab', acao: () => hudLivre.abrirMaterial(true) },
+      { id: 'lanterna', texto: 'Lanterna (liga/desliga)', tecla: 'L', acao: () => alternarLanterna() },
       { id: 'inspecao', texto: 'Inspeção (NBR 5410)', tecla: 'F', acao: () => abrirInspecao() },
       { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
@@ -102,11 +107,16 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
 
   let montagemClose = null;
   interacao = criarInteracaoLivre({
-    jogo, cena, hud: hudLivre, livre3d, fase, regras, som, dev,
+    jogo, cena, hud: hudLivre, livre3d, fase, faseAgora, regras, som, dev,
     pronto: () => iniciado && vivo,
     painelAberto,
     montagem: () => montagemClose,
   });
+  function alternarLanterna(v = !livre3d.lanterna) {
+    livre3d.definirLanterna(v);
+    interacao.avisar(v ? 'Lanterna ligada.' : 'Lanterna desligada.', 1000);
+    return livre3d.lanterna;
+  }
   montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
@@ -156,6 +166,7 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     if (painelAberto()) return;
     if (e.code === 'KeyF') abrirInspecao();
     else if (e.code === 'KeyM') alternarPlanta();
+    else if (e.code === 'KeyL') alternarLanterna();
   };
   document.addEventListener('keydown', aoTecla);
 
@@ -180,7 +191,7 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
       canvas: cena.renderer.domElement,
       controles: cena.controles,
       semTopo: true,
-      acoes: { ...interacao, material: () => hudLivre.abrirMaterial(true), alternarPlanta, alternarPedido: () => {} },
+      acoes: { ...interacao, material: () => hudLivre.abrirMaterial(true), lanterna: () => alternarLanterna(), alternarPlanta, alternarPedido: () => {} },
       contexto: () => ({ iniciado: iniciado && vivo, vista: jogo.estado.vista, pedidoAberto: false, painel: painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
     });
     interacao.aoVm((vm) => vivo && toque.render(vm));
@@ -212,6 +223,12 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     if (toque) telaCheiaPaisagem();
     iniciado = true;
     raizHud.hidden = false;
+    let aviso = null;
+    if (save?.reiniciado) {
+      // Save da rodada 6 (quadro e geral automaticos): descartado, a casa recomeca do zero.
+      apagarLivre(storage, fase.id);
+      aviso = 'A casa foi reiniciada do zero: agora só vem o padrão de entrada. Instale o quadro, o geral e o cabo de entrada.';
+    }
     if (save?.estado) {
       try {
         jogo.aplicar(() => save.estado);
@@ -223,7 +240,8 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
       }
     }
     interacao.redesenhar();
-    interacao.avisar(toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.', 4200);
+    interacao.avisar(aviso ?? (jogo.estado.livre?.quadro ? (toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.')
+      : 'Casa do zero: a energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).'), aviso ? 6000 : 4800);
     if (primeiraVez && !toque) {
       rodape.hidden = false;
       setTimeout(() => (rodape.hidden = true), 9000);
@@ -267,6 +285,14 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     menu,
     livre3d,
     estado: () => jogo.estado,
+    faseAgora,
+    quadro: (modulos, x, y, z) => {
+      let r = null;
+      jogo.aplicar((e) => (r = colocarQuadro(e, fase, regras, modulos, { x, y, z })).estado);
+      return r.erro ?? 'ok';
+    },
+    removerQuadro: () => jogo.aplicar(removerQuadroLivre),
+    lanterna: (v) => alternarLanterna(v ?? !livre3d.lanterna),
     posicionar: (x, z, yaw = 0, pitch = 0) => cena.posicionar(x, z, yaw, pitch),
     forcarMira: (v = true) => (interacao.ui.forcarMira = v),
     alvo: () => interacao.alvo,
@@ -299,7 +325,7 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     acionar: (id) => jogo.aplicar(alternarComponente, id),
     interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),
     aparelho: (pontoId) => jogo.aplicar(alternarAparelho, pontoId),
-    geral: () => jogo.aplicar(alternarComponente, GERAL_LIVRE),
+    padrao: () => jogo.aplicar(alternarComponente, PADRAO_LIVRE),
     energia: () => energiaLivre(jogo.estado, fase, regras),
     circuitos: () => circuitosLivres(jogo.estado, fase, regras),
     inspecao: () => inspecionarLivre(jogo.estado, fase, regras),
@@ -309,10 +335,11 @@ export function criarPartidaLivre({ fase, regras, storage, raizHud, container, r
     montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info() },
     info: () => ({ ...cena.infoDebug(), comodo: cena.comodoAtual(), livre3d: livre3d.info() }),
     close: Object.assign(Object.create(cena.close), { estado: () => cena.close.estado(), sair: (o) => cena.close.sair(o) }),
-    /** Posicao (cm, mundo) da alavanca de um componente do quadro ('GERAL' | 'Q1'...), para mirar nele. */
+    /** Posicao (cm, mundo) da alavanca de um componente do quadro ('Q1'...) ou da caixa do padrao ('PADRAO'). */
     posAcionavel: (id) => {
+      if (id === PADRAO_LIVRE) return livre3d.info().padrao?.pos ?? null;
       const q = cena.montagem3d?.estacao('quadro');
-      const peca = id === GERAL_LIVRE ? q?.geral : q?.componentes.get(id)?.peca;
+      const peca = q?.componentes.get(id)?.peca;
       if (!peca) return null;
       peca.updateMatrixWorld(true);
       const alavanca = peca.userData.partes?.alavanca ?? peca;

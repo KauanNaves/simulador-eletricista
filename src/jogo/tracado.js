@@ -4,6 +4,8 @@
 import { superficieEm, encaixar, proximoId, idCaixa } from './obra.js';
 
 export const QUADRO_ID = 'QD';
+/** Modo Livre: entrada do cabo do padrao (face interna da parede externa; fase.geometria.padrao). */
+export const PADRAO_ID = 'PD';
 
 export const DIAMETROS = Object.freeze([
   { tecla: '1', diametroMm: 20 },
@@ -20,6 +22,7 @@ const LAJE = { x: 0, y: -1, z: 0 };
 /** Ponto de saida do quadro: em cima da caixa do QD, na face da parede. */
 export function noDoQuadro(fase) {
   const q = fase.geometria.quadro;
+  if (!q) return null; // Livre: o quadro so existe depois que o jogador instala
   const normal = q.voltadoPara === '-z' ? { x: 0, y: 0, z: -1 } : q.voltadoPara === '+z' ? { x: 0, y: 0, z: 1 }
     : q.voltadoPara === '-x' ? { x: -1, y: 0, z: 0 } : { x: 1, y: 0, z: 0 };
   return { x: q.x, y: q.yCentroCm + q.alturaCm / 2, z: q.z, normal };
@@ -28,6 +31,10 @@ export function noDoQuadro(fase) {
 /** Posicao do no (quadro ou caixa) com a normal da superficie, ou null. */
 export function posicaoNo(estado, fase, noId) {
   if (noId === QUADRO_ID) return noDoQuadro(fase);
+  if (noId === PADRAO_ID) {
+    const pd = fase.geometria.padrao;
+    return pd ? { x: pd.x, y: pd.y, z: pd.z, normal: { ...pd.normal } } : null;
+  }
   const caixa = (estado.instalacao.caixas || []).find((c) => c.id === noId);
   const ponto = caixa && estado.instalacao.pontos.find((p) => p.id === caixa.pontoId);
   if (!ponto) return null;
@@ -36,7 +43,7 @@ export function posicaoNo(estado, fase, noId) {
 }
 
 export function nosDoGrafo(estado, fase) {
-  return [QUADRO_ID, ...(estado.instalacao.caixas || []).map((c) => c.id)]
+  return [QUADRO_ID, ...(fase.geometria.padrao ? [PADRAO_ID] : []), ...(estado.instalacao.caixas || []).map((c) => c.id)]
     .map((id) => ({ id, ...posicaoNo(estado, fase, id) }))
     .filter((n) => n.normal);
 }

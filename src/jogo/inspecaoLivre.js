@@ -2,9 +2,9 @@
 // Puro (sem three.js, sem DOM). Reaproveita verificarMontagem (bornes, decape, aperto, polaridade, terra, neutro no
 // interruptor), normaComodos (minimos por comodo) e as regras do motor (secao minima, capacidade, DR em area
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
-import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa } from './montagem.js';
+import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
-import { circuitosLivres, energiaLivre } from './livre.js';
+import { circuitosLivres, energiaLivre, geralDoQuadro } from './livre.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 
@@ -82,6 +82,16 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const p of pontos) {
     if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;
     if (!comProtecao.has(p.id) && p.tipo !== 'interruptor') add('incompleto', `${NOME_PONTO[p.tipo] ?? 'Ponto'} ${p.id}: não chega fio de nenhum disjuntor.`, { pontoId: p.id });
+  }
+
+  // ---------- casa do zero: quadro, cabo de entrada, terra da haste e geral ----------
+  const fiosL = estado.livre?.fios ?? [];
+  const doPadrao = fiosL.filter((f) => f.de === 'padrao' || f.ate === 'padrao');
+  if (!estado.livre?.quadro) add('incompleto', 'Falta o quadro de distribuição: Material → Quadro e proteção, e embuta numa parede.');
+  else {
+    if (!doPadrao.length) add('incompleto', 'Falta o cabo de entrada: passe um conduíte do padrão de entrada até o quadro e os fios (fase, neutro e terra).');
+    else if (!doPadrao.some((f) => funcaoDaCor(f.cor) === 'terra')) add('fora_da_norma', 'Sem terra: leve um fio verde-amarelo da haste (padrão de entrada) até o barramento de terra do quadro.');
+    if (m.quadro.trilho.length && !geralDoQuadro(estado)) add('aviso', 'Sem disjuntor geral: ponha um disjuntor 2P no trilho e ligue o cabo de entrada nele (o pente sai da saída dele).');
   }
 
   // ---------- energia ao vivo (o que esta acontecendo agora) ----------

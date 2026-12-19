@@ -111,6 +111,8 @@ export function criarTeste3d(fase) {
   const alvos = [];
   const descartaveis = [];
   const q = fase.geometria.quadro;
+  // Livre do zero: sem quadro na planta (o jogador instala; a energia ao vivo fica em livre3d.js).
+  if (!q) return { grupo, alvos, desenhar() {}, animar() {}, redesenhar() {} };
   const sinalQ = q.voltadoPara === '-z' ? -1 : 1;
   const zFrenteQ = q.z + sinalQ * (q.profundidadeCm + 1);
 

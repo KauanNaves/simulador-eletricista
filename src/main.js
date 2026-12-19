@@ -83,7 +83,7 @@ const save = carregar(storage, fase.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => partida.iniciar(continuar ? save : null), save, () => abrirCasa(), {
   aoBanheiro: () => abrirLivre(),
   aoCasas: () => abrirCasa({ livre: true }),
-  temSave: !!carregarLivre(storage, fase.id),
+  temSave: !!carregarLivre(storage, fase.id)?.estado,
 });
 
 if (DEV) {

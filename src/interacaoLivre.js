@@ -1,18 +1,19 @@
 // Modo Livre: mouse/teclado (e toque) -> acoes do sandbox. Le a mira da cena, chama as funcoes puras de
 // src/jogo/livre.js e entrega ao HUD (src/ui/hudLivre.js) um resumo a cada quadro. Sem three.js aqui.
 // Barra de 9 posicoes (teclas 1-9 e roda); o item da posicao atual diz o que o clique faz:
-//   ponto -> coloca (caixa chumbada + modulo) | componente -> encaixa no quadro | eletroduto -> traca (QD/caixa ->
+//   quadro -> embute o QDC na parede | ponto -> coloca (caixa chumbada + modulo) | componente -> encaixa no quadro |
+//   eletroduto -> traca (QD/padrao/caixa ->
 //   parede/laje -> caixa) | fio -> origem e destino | mao -> aciona (disjuntor, interruptor, tomada) ou monta de
 //   perto (close) | desencapador/chave/etiqueta -> close com a ferramenta | marreta -> abre a parede (caixa 4x2) |
 //   remover -> tira o que esta na mira. E = montar de perto. Ctrl+Z desfaz. Tab/I material, F inspecao.
 import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
-  BARRA_PADRAO, GERAL_LIVRE, estadoComponente, lugar,
+  BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
 } from './jogo/livre.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
-import { QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo } from './jogo/tracado.js';
+import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo } from './jogo/tracado.js';
 import { montagemDe, QUADRO } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
 
@@ -20,7 +21,7 @@ const LIMITE_DESFAZER = 60;
 const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta' };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -100,23 +101,24 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
   /** No do grafo (QD ou caixa) mirado. */
   function noMirado() {
     if (!alvo) return null;
+    if (alvo.tipo === 'padrao' || alvo.acionar === PADRAO_LIVRE) return PADRAO_ID;
     if (alvo.tipo === 'quadro' || alvo.acionar) return QUADRO_ID;
     if (alvo.tipo === 'caixa') return alvo.id;
     if (alvo.tipo === 'ponto') {
       const id = idCaixa(alvo.id);
       return (estado().instalacao.caixas || []).some((c) => c.id === id) ? id : null;
     }
-    return alvo.pos ? noProximo(estado(), fase, alvo.pos, 12) : null;
+    return alvo.pos ? noProximo(estado(), faseAgora(), alvo.pos, 12) : null;
   }
   const pontoDaCaixa = (cx) => estado().instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
   const moduloDe = (cx) => montagemDe(estado()).caixas[cx]?.modulo ?? null;
   const naSuperficie = () => alvo && (alvo.tipo === 'superficie' || alvo.tipo === 'eletroduto') && alvo.pos && superficieEm(fase, alvo.pos);
-  const nomeLugar = (onde) => (onde === QUADRO || onde === QUADRO_ID ? 'quadro' : (NOME_PONTO[pontoDaCaixa(onde)?.tipo] ?? 'caixa').toLowerCase());
+  const nomeLugar = (onde) => (onde === QUADRO || onde === QUADRO_ID ? 'quadro' : onde === LUGAR_PADRAO || onde === PADRAO_ID ? 'padrão de entrada' : (NOME_PONTO[pontoDaCaixa(onde)?.tipo] ?? 'caixa').toLowerCase());
 
   function nomeAcionavel(id) {
-    if (id === GERAL_LIVRE) return 'Disjuntor geral';
+    if (id === PADRAO_LIVRE) return 'Disjuntor do padrão';
     const t = montagemDe(estado()).quadro.trilho.find((k) => k.componente.id === id);
-    return t ? `${id} · ${nomeComponente(t.componente)}` : id;
+    return t ? `${id} · ${nomeComponente(t.componente)}${geralDoQuadro(estado()) === id ? ' (geral)' : ''}` : id;
   }
 
   // ---------- acoes ----------
@@ -163,12 +165,14 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
       return;
     }
     if (no === QUADRO_ID) return void entrarClose(QUADRO);
+    if (no === PADRAO_ID) return avisar('Padrão de entrada: passe o conduíte daqui até o quadro e os fios do cabo de entrada (a ponta aqui liga sozinha pela cor).', 3200);
     avisar(tx('Mire num disjuntor, interruptor, tomada ou caixa e clique.', 'Mire num disjuntor, interruptor, tomada ou caixa e toque em Usar.'), 1800);
   }
 
   function removerMirado() {
     if (!alvo) return avisar('Mire no que quer tirar.', 1400);
-    if (alvo.acionar && alvo.acionar !== GERAL_LIVRE) {
+    if (alvo.acionar === PADRAO_LIVRE || alvo.tipo === 'padrao') return avisar('O padrão de entrada é da concessionária: não sai.', 1600);
+    if (alvo.acionar) {
       if (obra(removerComponenteLivre, alvo.acionar)) {
         som?.tocar('encaixe');
         avisar(`${alvo.acionar} tirado do quadro.`, 1400);
@@ -181,7 +185,14 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
       return;
     }
     const no = noMirado();
-    if (no && no !== QUADRO_ID) {
+    if (no === QUADRO_ID && estado().livre?.quadro) {
+      if (obra(removerQuadroLivre)) {
+        som?.tocar('encaixe');
+        avisar('Quadro removido (com os disjuntores, os conduítes que chegam nele e os fios). Ctrl+Z desfaz.', 2400);
+      }
+      return;
+    }
+    if (no && no !== QUADRO_ID && no !== PADRAO_ID) {
       const p = pontoDaCaixa(no);
       if (p && obra(removerPontoLivre, p.id)) {
         som?.tocar('encaixe');
@@ -211,20 +222,20 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
   function usarEletroduto(it) {
     const no = noMirado();
     if (!ui.tracado) {
-      if (!no) return avisar('Comece o conduíte no quadro ou numa caixa.', 1800);
-      ui.tracado = iniciarTracado(estado(), fase, no, it.dados.diametroMm);
+      if (!no) return avisar('Comece o conduíte no quadro, numa caixa ou na entrada do padrão.', 1800);
+      ui.tracado = iniciarTracado(estado(), faseAgora(), no, it.dados.diametroMm);
       ui.historicoTracado = [];
       return;
     }
     if (no && no !== ui.tracado.de) {
-      if (obra(concluirTracado, fase, ui.tracado, no)) avisar('Conduíte passado.', 1200);
+      if (obra(concluirTracado, faseAgora(), ui.tracado, no)) avisar('Conduíte passado.', 1200);
       ui.tracado = null;
       ui.historicoTracado = [];
       return;
     }
     if (no === ui.tracado.de) return avisar('Termine em outra caixa ou no quadro.', 1500);
     if (!naSuperficie()) return avisar('O conduíte passa pela parede ou pela laje.', 1500);
-    const novo = adicionarPassagem(ui.tracado, fase, alvo.pos);
+    const novo = adicionarPassagem(ui.tracado, faseAgora(), alvo.pos);
     if (novo !== ui.tracado) {
       ui.historicoTracado.push(ui.tracado);
       ui.tracado = novo;
@@ -233,8 +244,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
 
   function usarFio(it) {
     const no = noMirado();
-    if (!no) return avisar(ui.fioOrigem ? 'Mire na caixa (ou no quadro) do fim do fio.' : 'Mire no quadro ou numa caixa: é a origem do fio.', 1800);
-    const onde = lugar(no === QUADRO_ID ? QUADRO : no);
+    if (!no) return avisar(ui.fioOrigem ? 'Mire na caixa (ou no quadro) do fim do fio.' : 'Mire no quadro, numa caixa ou no padrão: é a origem do fio.', 1800);
+    const onde = lugar(no);
     if (!ui.fioOrigem) {
       ui.fioOrigem = onde;
       som?.tocar('encaixe', { volume: 0.4 });
@@ -266,12 +277,21 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
         return;
       }
       const no = noMirado();
-      if (!no) return avisar('Mire numa caixa ou no quadro.', 1500);
+      if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1500);
       entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
       return;
     }
     if (it.tipo === 'ponto') return colocarItemPonto(it);
+    if (it.tipo === 'quadro') {
+      if (!alvo?.pos) return avisar('Mire numa parede para embutir o quadro.', 1500);
+      if (obra(colocarQuadro, fase, regras, it.dados.modulos, alvo.pos)) {
+        som?.tocar('rasgar');
+        avisar(`${it.nome} embutido. Agora o geral (disjuntor 2P) e o cabo de entrada do padrão.`, 2600);
+      }
+      return;
+    }
     if (it.tipo === 'componente') {
+      if (!estado().livre?.quadro) return avisar('Ainda não tem quadro: escolha um QDC no Material e embuta numa parede.', 2200);
       if (noMirado() !== QUADRO_ID) return avisar(`Mire no quadro para encaixar ${it.nome}.`, 1800);
       const r = obra(colocarComponente, it.dados);
       if (r) {
@@ -288,7 +308,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
   function abrir() {
     if (!ativo()) return;
     const no = noMirado();
-    if (!no) return avisar('Mire numa caixa ou no quadro.', 1400);
+    if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1400);
     entrarClose(no === QUADRO_ID ? QUADRO : no);
   }
 
@@ -340,7 +360,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
   function redesenhar() {
     const en = energia();
     cena.desenharEletrica(estado(), { tracado: ui.tracado, aquecidos: new Set(en.eletrodutosQuentes) });
-    cena.desenharMontagem(estado(), { ativo: true, foco: montagem()?.onde ?? null });
+    cena.desenharMontagem(estado(), { ativo: true, foco: montagem()?.onde ?? null, fase: faseAgora() });
     livre3d.aplicar(estado(), en);
   }
   let eventosVistos = estado().livre?.energia?.eventos ?? 0;
@@ -390,6 +410,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
   cena.controles.pointer.addEventListener('unlock', () => cancelar());
 
   // ---------- a cada quadro ----------
+  const validarQuadroTexto = (it) => validarQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos) ?? '';
   function dicaContextual(it, en) {
     if (!it) return { texto: tx('Posição vazia · Tab abre o Material', 'Posição vazia · toque em Material') };
     const clique = tx('Clique', 'Usar');
@@ -400,7 +421,17 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
       const erro = validarColocacao(estado(), fase, it.dados.chave, alvo.pos);
       return erro ? { texto: erro, erro: true } : { texto: `${clique} para colocar: ${it.nome.toLowerCase()}` };
     }
-    if (it.tipo === 'componente') return noMirado() === QUADRO_ID ? { texto: `${clique} para encaixar ${it.nome} no trilho` } : { texto: `${it.nome}: mire no quadro` };
+    if (it.tipo === 'quadro') {
+      if (estado().livre?.quadro) return { texto: 'Já tem um quadro: Remover tira o atual', erro: true };
+      if (!alvo?.pos) return { texto: `${it.nome}: mire numa parede` };
+      const pq = previaQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos);
+      if (!pq) return { texto: `${it.nome}: vai embutido numa parede`, erro: true };
+      return pq.valido ? { texto: `${clique} para embutir o ${it.nome}` } : { texto: validarQuadroTexto(it), erro: true };
+    }
+    if (it.tipo === 'componente') {
+      if (!estado().livre?.quadro) return { texto: 'Sem quadro ainda: escolha um QDC no Material', erro: true };
+      return noMirado() === QUADRO_ID ? { texto: `${clique} para encaixar ${it.nome} no trilho` } : { texto: `${it.nome}: mire no quadro` };
+    }
     if (it.tipo === 'eletroduto') {
       const no = noMirado();
       if (!ui.tracado) return no ? { texto: `${clique}: começa o conduíte no ${nomeLugar(no)}` } : { texto: 'Conduíte: mire no quadro ou numa caixa para começar' };
@@ -415,6 +446,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
     }
     const f = it.dados.ferramenta;
     if (f === 'mao') {
+      if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: 'Entrada do padrão: daqui sai o conduíte do cabo de entrada até o quadro' };
       if (alvo?.acionar) {
         const s = en.componentes[alvo.acionar] ?? 'desligado';
         return { texto: `${nomeAcionavel(alvo.acionar)} · ${s} — ${clique.toLowerCase()} ${s === 'ligado' ? 'desliga' : s === 'desarmado' ? 'rearma' : 'liga'}` };
@@ -435,7 +467,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
       return { texto: '' };
     }
     if (f === 'remover') {
-      if (alvo?.acionar && alvo.acionar !== GERAL_LIVRE) return { texto: `${clique}: tira ${alvo.acionar} do quadro`, erro: true };
+      if (alvo?.acionar === PADRAO_LIVRE || alvo?.tipo === 'padrao') return { texto: 'O padrão de entrada é da concessionária' };
+      if (alvo?.acionar) return { texto: `${clique}: tira ${alvo.acionar} do quadro`, erro: true };
+      if (noMirado() === QUADRO_ID && estado().livre?.quadro) return { texto: `${clique}: tira o quadro (e o que está nele)`, erro: true };
       if (alvo?.tipo === 'eletroduto') return { texto: `${clique}: tira o eletroduto ${alvo.id}`, erro: true };
       const no = noMirado();
       if (no && no !== QUADRO_ID) return { texto: `${clique}: tira a caixa (e o que liga nela)`, erro: true };
@@ -454,12 +488,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, so
       const sup = superficieEm(fase, alvo.pos);
       livre3d.definirFantasma(sup ? { tipoCaixa: PONTOS_LIVRES[it.dados.chave].caixa, pos: encaixar(fase, alvo.pos, sup), normal: sup.normal, valido: !validarColocacao(estado(), fase, it.dados.chave, alvo.pos) } : null);
     } else livre3d.definirFantasma(null);
+    livre3d.definirFantasmaQuadro(it?.tipo === 'quadro' && alvo?.pos && !estado().livre?.quadro ? previaQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos) : null);
     if (ui.tracado && alvo) {
       const no = noMirado();
       const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
-      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), fase, opc) : null);
+      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), faseAgora(), opc) : null);
     } else if (ui.fioOrigem && alvo?.pos) {
-      const de = posicaoNo(estado(), fase, ui.fioOrigem === QUADRO ? QUADRO_ID : ui.fioOrigem);
+      const de = posicaoNo(estado(), faseAgora(), ui.fioOrigem === QUADRO ? QUADRO_ID : ui.fioOrigem === LUGAR_PADRAO ? PADRAO_ID : ui.fioOrigem);
       cena.definirPrevia(de ? [de, { ...alvo.pos, normal: alvo.normal }] : null);
     } else cena.definirPrevia(null);
     const d = ativo() ? dicaContextual(it, en) : { texto: '' };

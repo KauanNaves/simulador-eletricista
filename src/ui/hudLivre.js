@@ -10,7 +10,7 @@ const COR = (cor) => {
   if (!c) return '#888';
   return c.listra ? `repeating-linear-gradient(135deg, ${c.hex} 0 4px, ${c.listra} 4px 8px)` : c.hex;
 };
-const ICONE_TIPO = { ponto: '◫', componente: '▮', eletroduto: '〰', fio: '━', ferramenta: '✋' };
+const ICONE_TIPO = { quadro: '▦', ponto: '◫', componente: '▮', eletroduto: '〰', fio: '━', ferramenta: '✋' };
 const ICONE_FERR = { mao: '✋', desencapador: '✂', chave: '🪛', etiqueta: '🏷', marreta: '🔨', remover: '✖' };
 const TEMPO_DICA_MS = 2600;
 
@@ -18,6 +18,7 @@ const TEMPO_DICA_MS = 2600;
 export function rotuloCurto(item) {
   if (!item) return '';
   const d = item.dados;
+  if (item.tipo === 'quadro') return `QDC ${d.modulos}`;
   if (item.tipo === 'fio') return `${String(d.secaoMm2).replace('.', ',')}`;
   if (item.tipo === 'eletroduto') return item.nome.match(/([\d/]+")/)?.[1] ?? `Ø${d.diametroMm}`;
   if (item.tipo === 'componente') return item.nome.replace('DR ', 'DR').replace(' A', 'A');

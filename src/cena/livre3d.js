@@ -1,7 +1,10 @@
 // Modo Livre no 3D: energia ao vivo por cima da montagem (src/cena/montagem3d.js, sempre ativa no Livre):
-// alavanca do geral e de cada componente do trilho, lampada acesa (bocal + luz de verdade), tecla do interruptor,
-// chuveiro (agua quando liga, brasa quando o fio esquenta), faisca e clarao no desarme, LED da tomada mirada e a
-// previa fantasma do ponto na mira (encaixada na parede/laje). So desenha o que recebe (estado e energiaLivre).
+// padrao de entrada da concessionaria (caixa de medicao na fachada, haste de terra e a entrada do cabo na parede),
+// alavanca de cada componente do trilho, lampada acesa (bocal + luz de verdade, quente), tecla do interruptor,
+// chuveiro (agua quando liga, brasa quando o fio esquenta), faisca e clarao no desarme, LED da tomada mirada, a
+// previa fantasma do ponto e do quadro na mira e a lanterna do eletricista (SpotLight que segue a camera).
+// Luzes de verdade: qualidade.luzesCasa para as lampadas acesas (as mais perto) + a lanterna (sem sombra) + o clarao.
+// A contagem nao muda durante o jogo (nao recompila shader). So desenha o que recebe (estado e energiaLivre).
 import * as THREE from 'three';
 import { ligarDisjuntor, acenderLampada, ligarInterruptor } from './pecas.js';
 import { idCaixa } from '../jogo/obra.js';
@@ -27,12 +30,40 @@ function texturaBrilho(interno, externo) {
   return t;
 }
 
-/** cena: o que criarCena devolve (cena3d, montagem3d, camera). fase: a fase (quadro). */
-export function criarLivre3d({ cena, fase }) {
+/**
+ * cena: o que criarCena devolve (cena3d, montagem3d, camera). fase: a fase do Livre (geometria.padrao);
+ * faseAgora(): a fase com o quadro do jogador (faseDoLivre).
+ */
+export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   const grupo = new THREE.Group();
   grupo.name = 'livre';
   cena.cena3d.add(grupo);
   const m3d = cena.montagem3d;
+
+  // ---------- padrao de entrada (concessionaria) ----------
+  const padrao = criarPadrao(fase);
+  if (padrao) {
+    grupo.add(padrao.g);
+    cena.adicionarAlvos?.(padrao.alvos);
+  }
+
+  // ---------- previa fantasma do quadro ----------
+  const fantQ = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.4, depthWrite: false }));
+  fantQ.visible = false;
+  fantQ.renderOrder = 4;
+  grupo.add(fantQ);
+  /** { posicao (cm, centro na face), normal, larguraCm, alturaCm, profundidadeCm, valido } ou null. */
+  function definirFantasmaQuadro(f) {
+    if (!f) {
+      fantQ.visible = false;
+      return;
+    }
+    fantQ.scale.set(f.larguraCm * CM, f.alturaCm * CM, (f.profundidadeCm + 1) * CM);
+    fantQ.position.copy(v3(f.posicao, f.normal, f.profundidadeCm / 2));
+    orientar(fantQ, f.normal);
+    fantQ.material.color.set(f.valido ? 0xffd34d : 0xff5a4e);
+    fantQ.visible = true;
+  }
 
   // ---------- previa fantasma ----------
   const matOk = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthWrite: false });
@@ -61,9 +92,16 @@ export function criarLivre3d({ cena, fase }) {
   }
 
   // ---------- luzes (contagem fixa: nao recompila shader) ----------
-  const luzes = [new THREE.PointLight(0xffe2b0, 0, 0, 2), new THREE.PointLight(0xffe2b0, 0, 0, 2)];
+  // Lampadas acesas: qualidade.luzesCasa luzes de verdade (baixa: 2), quentes, nas acesas mais perto da camera.
+  const nLuzes = Math.max(1, cena.desempenho?.qualidade?.luzesCasa ?? 2);
+  const luzes = Array.from({ length: nLuzes }, () => new THREE.PointLight(COR_LAMPADA, 0, 7, 2));
   const clarao = new THREE.PointLight(0xbfe0ff, 0, 3, 1.6);
   grupo.add(...luzes, clarao);
+  // Lanterna do eletricista: SpotLight sem sombra que acompanha a camera (L no PC, botao no toque/menu).
+  const lanterna = new THREE.SpotLight(0xf4f7ff, 0, 9, 0.42, 0.55, 1.6);
+  grupo.add(lanterna, lanterna.target);
+  let lanternaLigada = false;
+  const definirLanterna = (v) => (lanternaLigada = !!v);
 
   // ---------- LED da tomada mirada ----------
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0x3fe06a }));
@@ -120,10 +158,7 @@ export function criarLivre3d({ cena, fase }) {
     if (!m3d) return;
     const comp = energia.componentes;
     const q = m3d.estacao('quadro');
-    if (q?.geral) {
-      q.geral.userData.acionar = 'GERAL';
-      ligarDisjuntor(q.geral, comp.GERAL === 'ligado');
-    }
+    padrao?.definir(comp.PADRAO ?? 'ligado');
     for (const [id, reg] of q?.componentes ?? []) {
       reg.peca.userData.acionar = id;
       if (reg.peca.userData.partes?.alavanca) ligarDisjuntor(reg.peca, comp[id] === 'ligado');
@@ -154,8 +189,10 @@ export function criarLivre3d({ cena, fase }) {
   const texFaisca = texturaBrilho('rgba(255,255,255,1)', 'rgba(140,200,255,0.85)');
   let faiscas = []; // { s, t, pos }
   function posDoLugar(estado, onde) {
+    if (onde === 'padrao') return padrao ? padrao.pos.clone() : null;
     if (onde === 'quadro') {
-      const fq = fase.geometria.quadro;
+      const fq = faseAgora().geometria.quadro;
+      if (!fq) return null;
       const n = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] }[fq.voltadoPara] ?? [0, 1];
       return new THREE.Vector3((fq.x + n[0] * 12) * CM, fq.yCentroCm * CM, (fq.z + n[1] * 12) * CM);
     }
@@ -178,6 +215,7 @@ export function criarLivre3d({ cena, fase }) {
 
   let tempo = 0;
   const cam = new THREE.Vector3();
+  const dirCam = new THREE.Vector3();
   function animar(dt) {
     tempo += dt;
     // Luz de verdade nas lampadas acesas mais perto da camera.
@@ -188,9 +226,18 @@ export function criarLivre3d({ cena, fase }) {
         .sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam));
       luzes.forEach((l, i) => {
         const a = acesas[i];
-        l.intensity = a ? 5 : 0;
+        l.intensity = a ? INTENSIDADE_LAMPADA : 0;
         if (a) l.position.copy(a.pos);
       });
+    }
+    // Lanterna: na camera, apontando para onde ela olha.
+    lanterna.intensity = lanternaLigada ? 14 : 0;
+    if (lanternaLigada) {
+      cena.camera.getWorldPosition(lanterna.position);
+      cena.camera.getWorldDirection(dirCam);
+      lanterna.position.y -= 0.12;
+      lanterna.target.position.copy(lanterna.position).addScaledVector(dirCam, 3);
+      lanterna.target.updateMatrixWorld();
     }
     let brilho = 0;
     for (const f of faiscas) {
@@ -216,5 +263,92 @@ export function criarLivre3d({ cena, fase }) {
   }
   cena.aoQuadro(animar);
 
-  return { grupo, definirFantasma, definirLed, aplicar, faisca, info: () => ({ luzes: luzes.map((l) => l.intensity), faiscas: faiscas.length, chuveiros: chuveiros.size, fantasma: fant.visible }) };
+  return {
+    grupo, definirFantasma, definirFantasmaQuadro, definirLed, aplicar, faisca, definirLanterna,
+    get lanterna() {
+      return lanternaLigada;
+    },
+    info: () => ({
+      luzes: luzes.map((l) => l.intensity), nLuzes, lanterna: lanternaLigada, luzesReais: nLuzes + 2, faiscas: faiscas.length, chuveiros: chuveiros.size,
+      fantasma: fant.visible, fantasmaQuadro: fantQ.visible, padrao: padrao ? { estado: padrao.estado(), pos: { x: padrao.pos.x / CM, y: padrao.pos.y / CM, z: padrao.pos.z / CM } } : null,
+    }),
+  };
+}
+
+// Lampada instalada: luz quente e mais forte que o ambiente (o comodo fica visivelmente mais claro e amarelado).
+const COR_LAMPADA = 0xffc27a;
+const INTENSIDADE_LAMPADA = 10;
+
+/**
+ * Padrao de entrada na fachada (fase.geometria.padrao): caixa de medicao com visor e medidor, disjuntor do padrao
+ * (indicador verde/vermelho), eletroduto que sobe ate a entrada e atravessa a parede, haste de terra no chao e a
+ * boca do eletroduto do lado de dentro. Alvos da mira: { tipo: 'padrao', id: 'PD' } (a caixa tambem aciona o disjuntor).
+ */
+function criarPadrao(fase) {
+  const pd = fase.geometria.padrao;
+  if (!pd) return null;
+  const g = new THREE.Group();
+  g.name = 'padrao';
+  const esp = fase.geometria.espessuraParedeCm ?? 15;
+  const fora = pd.fora;
+  const nf = fora.normal;
+  const mat = {
+    caixa: new THREE.MeshStandardMaterial({ color: 0xc9c6bd, roughness: 0.7 }),
+    visor: new THREE.MeshStandardMaterial({ color: 0x2a3640, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }),
+    medidor: new THREE.MeshStandardMaterial({ color: 0xf1f0ea, roughness: 0.5 }),
+    tubo: new THREE.MeshStandardMaterial({ color: 0x8d9196, roughness: 0.5, metalness: 0.3 }),
+    haste: new THREE.MeshStandardMaterial({ color: 0xb8733e, roughness: 0.4, metalness: 0.6 }),
+    ligado: new THREE.MeshBasicMaterial({ color: 0x3fe06a }),
+    desligado: new THREE.MeshBasicMaterial({ color: 0xd9302c }),
+  };
+  // Referencial: origem na face externa, +z para fora da parede (cm).
+  const ref = new THREE.Group();
+  ref.position.set(fora.x * CM, 0, fora.z * CM);
+  ref.rotation.y = Math.atan2(nf.x, nf.z);
+  ref.scale.setScalar(CM);
+  g.add(ref);
+  const caixa = (l, a, p, x, y, z, m) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(l, a, p), m);
+    o.position.set(x, y, z);
+    ref.add(o);
+    return o;
+  };
+  const yC = 150;
+  const corpo = caixa(34, 48, 18, 0, yC, 9, mat.caixa);
+  const visor = caixa(18, 14, 0.6, 0, yC + 8, 18.3, mat.visor);
+  const med = caixa(14, 10, 0.4, 0, yC + 8, 17.6, mat.medidor);
+  const ind = caixa(3, 4, 0.8, 9, yC - 12, 18.4, mat.ligado);
+  // Eletroduto: do alto da caixa ate a altura da entrada, e atravessa a parede.
+  const subir = pd.y - (yC + 24);
+  const tuboV = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, Math.max(4, subir), 12), mat.tubo);
+  tuboV.position.set(0, yC + 24 + subir / 2, 6);
+  const tuboH = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, esp + 8, 12).rotateX(Math.PI / 2), mat.tubo);
+  tuboH.position.set(0, pd.y, 6 - (esp + 8) / 2 + 2);
+  // Pontalete (ramal da concessionaria) acima da laje.
+  const mastro = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 12), mat.tubo);
+  mastro.position.set(14, fase.peDireitoCm + 25, 4);
+  // Haste de terra (cobreada) saindo do chao com a caixa de inspecao.
+  const haste = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 8), mat.haste);
+  haste.position.set(-26, 9, 22);
+  const inspecao = caixa(20, 2, 20, -26, 1, 22, mat.caixa);
+  ref.add(tuboV, tuboH, mastro, haste);
+  // Boca do eletroduto do lado de dentro (onde o jogador comeca o conduite do cabo de entrada).
+  const boca = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3, 14).rotateX(Math.PI / 2), mat.tubo);
+  boca.position.set(0, pd.y, -esp - 1.5);
+  ref.add(boca);
+  const alvos = [corpo, visor, med, ind, tuboV, tuboH, haste, inspecao, boca];
+  for (const o of alvos) o.userData.alvo = { tipo: 'padrao', id: 'PD' };
+  for (const o of [corpo, visor, med, ind]) o.userData.acionar = 'PADRAO';
+  g.updateMatrixWorld(true);
+  let atual = 'ligado';
+  return {
+    g,
+    alvos,
+    pos: corpo.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(nf.x * 0.12, 0, nf.z * 0.12)),
+    definir(s) {
+      atual = s;
+      ind.material = s === 'ligado' ? mat.ligado : mat.desligado;
+    },
+    estado: () => atual,
+  };
 }
