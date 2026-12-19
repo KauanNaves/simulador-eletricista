@@ -1,4 +1,5 @@
-// Catalogo da planta: tipos de comodo, portas, janelas, quadro e box (cm). Puro.
+// Catalogo da planta: tipos de comodo, portas, janelas, quadro, box e balcao (cm). Puro.
+import regras from '../../../regras/regras.json';
 
 export const TIPOS_COMODO = {
   sala: { nome: 'Sala', molhada: false, cor: '#efe2c6' },
@@ -54,3 +55,19 @@ export function medidasAbertura(ab) {
 
 export const nomeAbertura = (ab) =>
   ab.tipo === 'porta' ? PORTAS[ab.modelo]?.nome ?? 'Porta' : ab.tipo === 'janela' ? `Janela ${JANELAS[ab.modelo]?.nome ?? ''}`.trim() : 'Quadro de distribuição';
+
+/** Balcao / meia-parede (regras.json -> obraCivil.balcao): bloco ceramico baixo com tampo de granito. */
+export const BALCAO = Object.freeze({ ...regras.obraCivil.balcao, tampo: Object.freeze({ ...regras.obraCivil.balcao.tampo }) });
+/** Eletroduto no contrapiso (regras.json -> obraCivil.eletrodutoPiso): eixo abaixo da face do contrapiso. */
+export const PISO_ELETRODUTO = Object.freeze({ ...regras.obraCivil.eletrodutoPiso });
+export const alturaBalcao = (cm) => Math.max(BALCAO.alturaMinCm, Math.min(BALCAO.alturaMaxCm, Math.round((Number(cm) || BALCAO.alturaPadraoCm) / PASSO_CM) * PASSO_CM));
+
+/** Tipos de parede do editor: Externa, Interna, Divisao (sem parede, espessura 0) e Balcao (meia-parede). */
+export const TIPOS_PAREDE = Object.freeze({
+  externa: { nome: 'Externa 15', campos: { espessuraCm: 15 } },
+  interna: { nome: 'Interna 12', campos: { espessuraCm: 12 } },
+  divisao: { nome: 'Divisão (sem parede)', campos: { virtual: true } },
+  balcao: { nome: 'Balcão', campos: { balcao: true } },
+});
+/** Tipo da parede salva: 'externa' | 'interna' | 'divisao' | 'balcao'. */
+export const tipoParede = (p) => (p.virtual ? 'divisao' : p.balcao ? 'balcao' : p.espessuraCm === 12 ? 'interna' : 'externa');

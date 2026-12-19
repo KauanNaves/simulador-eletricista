@@ -2,7 +2,7 @@
 // O construtor 3D (src/cena/construir.js), a colisao e a planta baixa do jogo leem so a fase.
 import { analisarProjeto } from './analise.js';
 import { uniaoMenos, areaRet } from './geometria.js';
-import { QUADRO } from './catalogo.js';
+import { QUADRO, BALCAO } from './catalogo.js';
 
 export const VERSAO_FASE_CASA = 2;
 const arred = (v) => Math.round(v * 10) / 10;
@@ -56,8 +56,26 @@ export function projetoParaFase(projeto, analise = analisarProjeto(projeto)) {
   const paredes = solidosParede.map((s) => ({
     id: s.id, x1: s.x1, z1: s.z1, x2: s.x2, z2: s.z2,
     ...(s.tipo === 'parede' ? { paredeId: s.paredeId, eixo: s.eixo, espessuraCm: s.espessura } : { canto: true }),
+    ...(s.balcao ? { balcao: true, alturaCm: s.alturaCm } : {}),
     acabamentos: acabamentos(s, analise),
   }));
+
+  // Tampo de granito em cima de cada trecho de balcao: beiral nas duas faces (e na ponta solta).
+  const T = BALCAO.tampo;
+  const temSolido = (x, z) => analise.solidos.some((o) => x > o.x1 - 0.01 && x < o.x2 + 0.01 && z > o.z1 - 0.01 && z < o.z2 + 0.01);
+  const tampos = analise.solidos.filter((s) => s.balcao).map((s) => {
+    const mx = (s.x1 + s.x2) / 2, mz = (s.z1 + s.z2) / 2;
+    // faces compridas: sempre beiral; pontas: so se ficam soltas (encostada em parede ou canto, nao)
+    const beiral = (ponta, livre) => (s.tipo === 'canto' || !ponta || livre ? T.beiralCm : 0);
+    const bx1 = beiral(s.eixo === 'x', !temSolido(s.x1 - 1, mz)), bx2 = beiral(s.eixo === 'x', !temSolido(s.x2 + 1, mz));
+    const bz1 = beiral(s.eixo === 'z', !temSolido(mx, s.z1 - 1)), bz2 = beiral(s.eixo === 'z', !temSolido(mx, s.z2 + 1));
+    return {
+      id: `tampo-${s.id}`, x1: arred(s.x1 - bx1), z1: arred(s.z1 - bz1), x2: arred(s.x2 + bx2), z2: arred(s.z2 + bz2),
+      y1: s.alturaCm, y2: s.alturaCm + T.espessuraCm,
+    };
+  });
+  // Divisoes sem parede (linha virtual): marcadas no contrapiso por uma junta.
+  const divisoes = analise.segmentos.filter((s) => s.virtual).map((s) => ({ eixo: s.eixo, x1: s.x1, z1: s.z1, x2: s.x2, z2: s.z2 }));
 
   const nomeComodo = (rid) => analise.comodos.find((c) => c.regiaoId === rid)?.id ?? 'exterior';
   const aberturas = analise.aberturas.filter((a) => a.valida && a.tipo !== 'quadro').map((a) => ({
@@ -133,6 +151,8 @@ export function projetoParaFase(projeto, analise = analisarProjeto(projeto)) {
       pisos,
       lajes,
       lampadas,
+      tampos,
+      divisoes,
       moveis: analise.moveis.map(({ id, tipo, comodo, x, z, girarGraus, params, pegada: pg, alturaCm, colide }) => ({ id, tipo, comodo, x, z, girarGraus, params, pegada: pg, alturaCm, colide })),
       cotas: analise.cotas.map(({ de, ate, texto, comodo }) => ({ de, ate, texto, comodo })),
     },

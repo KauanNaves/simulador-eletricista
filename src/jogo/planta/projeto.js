@@ -2,17 +2,37 @@
 // selecao por proximidade e historico (desfazer/refazer). Unidades em cm.
 //
 // Projeto = {
-//   versao: 1, id, nome, peDireitoCm, mobiliar,
-//   paredes:   [{ id, x1, z1, x2, z2, espessuraCm: 15 | 12, virtual? }]   // eixo; so horizontal ou vertical
+//   versao: 2, id, nome, peDireitoCm, mobiliar,
+//   paredes:   [{ id, x1, z1, x2, z2, espessuraCm: 15 | 12, virtual?, balcao?, alturaCm? }]   // eixo; so horizontal ou vertical
+//              // virtual: Divisao (sem parede, espessura 0). balcao: meia-parede de 15 cm com alturaCm (90 a 120)
 //   aberturas: [{ id, tipo: 'porta' | 'janela' | 'quadro', modelo, paredeId, centro, dobradica?, lado? }]
 //              // centro: coordenada ABSOLUTA ao longo da parede (x se horizontal, z se vertical)
 //              // lado: +1/-1 = para que lado da parede a folha abre (porta) ou a face do quadro
 //   comodos:   [{ id, x, z, tipo, box?: { x, z, larguraCm, profundidadeCm } }]   // etiqueta dentro da regiao
 // }
 import { eixoDe, ordenar, ESPESSURA } from './geometria.js';
-import { PASSO_CM, PE_DIREITO, medidasAbertura } from './catalogo.js';
+import { PASSO_CM, PE_DIREITO, BALCAO, alturaBalcao, medidasAbertura } from './catalogo.js';
 
-export const VERSAO_PROJETO = 1;
+/** v2 (rodada 9): balcao (balcao: true, alturaCm). A v1 abre igual (a linha virtual vira a Divisao). */
+export const VERSAO_PROJETO = 2;
+
+/** Campos de cada tipo de parede salva (o resto sai). */
+function camposDoTipo(n, campos) {
+  if (n.virtual) {
+    delete n.balcao;
+    delete n.alturaCm;
+    n.espessuraCm = 0;
+  } else if (n.balcao) {
+    n.espessuraCm = BALCAO.espessuraCm;
+    n.alturaCm = alturaBalcao(campos.alturaCm ?? n.alturaCm);
+  } else {
+    delete n.virtual;
+    delete n.balcao;
+    delete n.alturaCm;
+    if (!n.espessuraCm) n.espessuraCm = 15;
+  }
+  return n;
+}
 export const passo = (v, p = PASSO_CM) => Math.round(v / p) * p;
 
 export function criarProjeto({ id = `casa-${Date.now().toString(36)}`, nome = 'Minha casa', peDireitoCm = PE_DIREITO.padrao } = {}) {
@@ -40,7 +60,7 @@ export function ortogonal(a, b) {
  * Adiciona parede de a ate b (ortogonalizada). Trechos que repetem parede colinear existente sao descartados.
  * Devolve { projeto, ids } (ids das paredes criadas; vazio se nada mudou).
  */
-export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa, virtual = false } = {}) {
+export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa, virtual = false, balcao = false, alturaCm } = {}) {
   const fim = ortogonal(a, b);
   const nova = ordenar({ x1: a.x, z1: a.z, x2: fim.x, z2: fim.z });
   const eixo = eixoDe(nova);
@@ -70,7 +90,7 @@ export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa
   for (const [l1, l2] of livres) {
     const id = proximoId(paredes, 'p');
     const p = eixo === 'x' ? { id, x1: l1, z1: linha, x2: l2, z2: linha } : { id, x1: linha, z1: l1, x2: linha, z2: l2 };
-    paredes.push(virtual ? { ...p, espessuraCm: 0, virtual: true } : { ...p, espessuraCm });
+    paredes.push(virtual ? { ...p, espessuraCm: 0, virtual: true } : balcao ? camposDoTipo({ ...p, balcao: true }, { alturaCm }) : { ...p, espessuraCm });
     ids.push(id);
   }
   return { projeto: tocar(projeto, { paredes }), ids };
@@ -84,15 +104,19 @@ export function alterarParede(projeto, id, campos) {
   return tocar(projeto, {
     paredes: projeto.paredes.map((p) => {
       if (p.id !== id) return p;
-      const n = { ...p, ...campos };
-      if (n.virtual) n.espessuraCm = 0;
-      else {
-        delete n.virtual;
-        if (!n.espessuraCm) n.espessuraCm = ESPESSURA.interna;
+      // Trocar de tipo limpa os campos do tipo antigo (Externa/Interna -> Balcao perde a espessura e vice-versa).
+      const base = { ...p };
+      if ('virtual' in campos || 'balcao' in campos || 'espessuraCm' in campos) {
+        delete base.virtual;
+        delete base.balcao;
+        if (!campos.balcao) delete base.alturaCm;
       }
-      return n;
+      const n = { ...base, ...campos };
+      if (!n.virtual && !n.balcao && !n.espessuraCm) n.espessuraCm = ESPESSURA.interna;
+      return camposDoTipo(n, campos);
     }),
-    aberturas: campos.virtual ? projeto.aberturas.filter((a) => a.paredeId !== id) : projeto.aberturas,
+    // Divisao e balcao nao levam porta, janela nem quadro.
+    aberturas: campos.virtual || campos.balcao ? projeto.aberturas.filter((a) => a.paredeId !== id) : projeto.aberturas,
   });
 }
 

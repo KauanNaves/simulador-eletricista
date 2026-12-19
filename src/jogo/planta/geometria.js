@@ -27,11 +27,13 @@ export function ordenar(p) {
 }
 
 export const espessuraDe = (p) => (p.virtual ? 0 : (p.espessuraCm ?? ESPESSURA.externa));
+/** Balcao (meia-parede): altura em cm; parede inteira: null. */
+export const alturaDe = (p) => (p.balcao ? p.alturaCm ?? 110 : null);
 
 /**
  * Corta as paredes em segmentos entre encontros. Segmento:
- * { id, paredeId, eixo, linha, a, b, espessura, virtual, x1, z1, x2, z2 } (a < b ao longo do eixo).
- * Trechos colineares repetidos ficam uma vez so (vale a parede de verdade e a mais grossa).
+ * { id, paredeId, eixo, linha, a, b, espessura, virtual, balcao, alturaCm, x1, z1, x2, z2 } (a < b ao longo do eixo).
+ * Trechos colineares repetidos ficam uma vez so (vale a parede de verdade, inteira e a mais grossa).
  */
 export function segmentar(paredes) {
   const ps = paredes.map(ordenar).filter((p) => eixoDe(p));
@@ -68,11 +70,13 @@ export function segmentar(paredes) {
       const a = pts[k], b = pts[k + 1];
       const seg = {
         id: `${p.id}:${k}`, paredeId: p.id, eixo, linha, a, b, espessura: espessuraDe(p), virtual: !!p.virtual,
+        balcao: !p.virtual && !!p.balcao, alturaCm: p.virtual ? null : alturaDe(p),
         ...(eixo === 'x' ? { x1: a, z1: linha, x2: b, z2: linha } : { x1: linha, z1: a, x2: linha, z2: b }),
       };
       const chave = `${eixo}|${linha}|${a}|${b}`;
       const ja = porChave.get(chave);
-      const melhor = !ja || (ja.virtual && !seg.virtual) || (ja.virtual === seg.virtual && seg.espessura > ja.espessura);
+      const nivel = (q) => (q.virtual ? 0 : q.balcao ? 1 : 2); // divisao < balcao < parede inteira
+      const melhor = !ja || nivel(seg) > nivel(ja) || (nivel(seg) === nivel(ja) && seg.espessura > ja.espessura);
       if (melhor) porChave.set(chave, seg);
     }
   });
@@ -101,6 +105,8 @@ export function nosDosSegmentos(segs) {
       n.hv = hv;
       n.hh = hh;
       n.quadrado = { x1: n.x - hv, z1: n.z - hh, x2: n.x + hv, z2: n.z + hh };
+      // So balcoes no encontro: o canto e baixo como eles (com parede inteira, o canto vai ate a laje).
+      if (reais.every((o) => o.seg.balcao)) n.quadrado.alturaCm = Math.max(...reais.map((o) => o.seg.alturaCm));
     }
   }
   return nos;
@@ -121,7 +127,7 @@ export function solidosDaPlanta(segs, nos) {
     const recuo = (n) => (s.eixo === 'x' ? n.hv : n.hh);
     const de = s.a + recuo(nA), ate = s.b - recuo(nB);
     if (ate - de <= 0.001) continue;
-    trechos.push({ paredeId: s.paredeId, eixo: s.eixo, linha: s.linha, espessura: s.espessura, de, ate });
+    trechos.push({ paredeId: s.paredeId, eixo: s.eixo, linha: s.linha, espessura: s.espessura, de, ate, ...(s.balcao ? { balcao: true, alturaCm: s.alturaCm } : {}) });
   }
   trechos.sort((p, q) => (p.paredeId < q.paredeId ? -1 : p.paredeId > q.paredeId ? 1 : p.de - q.de));
   const juntos = [];
@@ -138,7 +144,7 @@ export function solidosDaPlanta(segs, nos) {
     const ret = t.eixo === 'x' ? { x1: t.de, z1: t.linha - e, x2: t.ate, z2: t.linha + e } : { x1: t.linha - e, z1: t.de, x2: t.linha + e, z2: t.ate };
     return { id: n === 1 ? t.paredeId : `${t.paredeId}.${n}`, tipo: 'parede', ...t, ...ret };
   });
-  for (const n of nos.values()) if (n.quadrado) solidos.push({ id: `no:${n.x},${n.z}`, tipo: 'canto', ...n.quadrado });
+  for (const n of nos.values()) if (n.quadrado) solidos.push({ id: `no:${n.x},${n.z}`, tipo: 'canto', ...n.quadrado, ...(n.quadrado.alturaCm ? { balcao: true } : {}) });
   return solidos;
 }
 

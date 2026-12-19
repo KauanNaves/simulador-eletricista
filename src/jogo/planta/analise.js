@@ -115,7 +115,11 @@ export function analisarProjeto(projeto) {
     const lados = { 1: regiaoUtil(ponto(1, 1).x, ponto(1, 1).z), [-1]: regiaoUtil(ponto(-1, 1).x, ponto(-1, 1).z) };
     const info = { ...base, eixo, linha, inicio, fim, normal: n, espessura: p.virtual ? 0 : p.espessuraCm ?? 15, lados };
     if (p.virtual) {
-      aberturas.push({ ...info, erro: 'linha virtual não tem parede' });
+      aberturas.push({ ...info, erro: 'a divisão não tem parede' });
+      continue;
+    }
+    if (p.balcao) {
+      aberturas.push({ ...info, erro: 'balcão não leva porta, janela nem quadro' });
       continue;
     }
     const trecho = solidos.find((s) => s.tipo === 'parede' && s.paredeId === p.id && inicio >= s.de - 0.01 && fim <= s.ate + 0.01);
@@ -135,13 +139,14 @@ export function analisarProjeto(projeto) {
   }
 
   // ---------- fora, acesso e portas para fora ----------
+  // Divisao (linha virtual) e balcao (aberto por cima) ligam os dois lados: nao pedem porta.
   const ligacoes = []; // [a, b, tipo]
   for (const s of segmentos) {
-    if (!s.virtual) continue;
+    if (!s.virtual && !s.balcao) continue;
     const m = (s.a + s.b) / 2;
     const p1 = s.eixo === 'x' ? [m, s.linha - 1] : [s.linha - 1, m];
     const p2 = s.eixo === 'x' ? [m, s.linha + 1] : [s.linha + 1, m];
-    ligacoes.push([regiaoUtil(...p1), regiaoUtil(...p2), 'virtual']);
+    ligacoes.push([regiaoUtil(...p1), regiaoUtil(...p2), s.virtual ? 'virtual' : 'balcao']);
   }
   const portas = aberturas.filter((a) => a.valida && a.tipo === 'porta');
   for (const p of portas) ligacoes.push([p.lados[1], p.lados[-1], 'porta']);
@@ -158,8 +163,8 @@ export function analisarProjeto(projeto) {
     }
     return vis;
   };
-  const fora = alcance(['exterior'], ['virtual']);
-  const acessivel = alcance([...fora], ['virtual', 'porta']);
+  const fora = alcance(['exterior'], ['virtual', 'balcao']);
+  const acessivel = alcance([...fora], ['virtual', 'balcao', 'porta']);
   for (const p of portas) {
     const fa = fora.has(p.lados[1]), fb = fora.has(p.lados[-1]);
     p.externa = fa !== fb;
@@ -174,7 +179,7 @@ export function analisarProjeto(projeto) {
   }
   for (const c of comodos) {
     if (fora.has(c.regiaoId) && c.tipo && c.tipo !== 'varanda') {
-      pend(`aberto-${c.regiaoId}`, `${c.nome} está aberto para fora pela linha virtual (só varanda pode).`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
+      pend(`aberto-${c.regiaoId}`, `${c.nome} está aberto para fora pela divisão ou pelo balcão (só varanda pode).`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
     } else if (!acessivel.has(c.regiaoId)) {
       pend(`sem-acesso-${c.regiaoId}`, `${c.nome}: sem porta, não dá para entrar.`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
     }

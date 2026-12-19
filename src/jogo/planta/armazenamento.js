@@ -1,7 +1,7 @@
 // Projetos de planta salvos (storage injetado: o do navegador ou um objeto de teste). Tudo em try/catch:
 // sem storage (aba anonima, bloqueado) o editor funciona e so nao guarda. Exportar/importar em JSON.
 import { VERSAO_PROJETO } from './projeto.js';
-import { PE_DIREITO } from './catalogo.js';
+import { PE_DIREITO, alturaBalcao } from './catalogo.js';
 
 export const CHAVE_PROJETOS = 'simulador-eletricista:projetos';
 
@@ -48,12 +48,30 @@ export function duplicarProjeto(storage, id) {
 const structuredCloneSeguro = (o) => JSON.parse(JSON.stringify(o));
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
-/** Confere e limpa um projeto vindo de arquivo ou do storage. Devolve o projeto ou null. */
-export function validarProjeto(p) {
-  if (!p || typeof p !== 'object' || !Array.isArray(p.paredes)) return null;
+/**
+ * Migracao do formato: v1 (ate a rodada 8) -> v2 (rodada 9, balcao). A v1 nao tinha balcao; a "linha virtual"
+ * dela continua `virtual: true` e o editor mostra como "Divisao (sem parede)". Parede v1 de espessura 0 sem a
+ * marca vira divisao.
+ */
+export function migrarProjeto(p) {
+  const v = num(p.versao) ? p.versao : 1;
+  if (v >= VERSAO_PROJETO) return p;
+  return { ...p, versao: VERSAO_PROJETO, paredes: p.paredes.map((w) => (w && !w.virtual && w.espessuraCm === 0 ? { ...w, virtual: true } : w)) };
+}
+
+function tipoSalvo(w) {
+  if (w.virtual) return { espessuraCm: 0, virtual: true };
+  if (w.balcao) return { espessuraCm: 15, balcao: true, alturaCm: alturaBalcao(w.alturaCm) };
+  return { espessuraCm: w.espessuraCm === 12 ? 12 : 15 };
+}
+
+/** Confere e limpa um projeto vindo de arquivo ou do storage (migrando versao antiga). Devolve o projeto ou null. */
+export function validarProjeto(p0) {
+  if (!p0 || typeof p0 !== 'object' || !Array.isArray(p0.paredes)) return null;
+  const p = migrarProjeto(p0);
   const paredes = p.paredes
     .filter((w) => w && typeof w.id === 'string' && [w.x1, w.z1, w.x2, w.z2].every(num))
-    .map((w) => ({ id: w.id, x1: w.x1, z1: w.z1, x2: w.x2, z2: w.z2, ...(w.virtual ? { espessuraCm: 0, virtual: true } : { espessuraCm: w.espessuraCm === 12 ? 12 : 15 }) }));
+    .map((w) => ({ id: w.id, x1: w.x1, z1: w.z1, x2: w.x2, z2: w.z2, ...tipoSalvo(w) }));
   const aberturas = (Array.isArray(p.aberturas) ? p.aberturas : [])
     .filter((a) => a && typeof a.id === 'string' && ['porta', 'janela', 'quadro'].includes(a.tipo) && typeof a.paredeId === 'string' && num(a.centro))
     .map((a) => ({ id: a.id, tipo: a.tipo, modelo: String(a.modelo ?? ''), paredeId: a.paredeId, centro: a.centro, ...(a.dobradica ? { dobradica: a.dobradica === 'direita' ? 'direita' : 'esquerda' } : {}), ...(a.lado === 1 || a.lado === -1 ? { lado: a.lado } : {}) }));
