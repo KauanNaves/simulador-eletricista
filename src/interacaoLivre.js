@@ -234,7 +234,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return;
     }
     if (no === ui.tracado.de) return avisar('Termine em outra caixa ou no quadro.', 1500);
-    if (!naSuperficie()) return avisar('O conduíte passa pela parede ou pela laje.', 1500);
+    if (!naSuperficie()) return avisar('O conduíte passa pela parede, pela laje ou pelo piso.', 1500);
     const novo = adicionarPassagem(ui.tracado, faseAgora(), alvo.pos);
     if (novo !== ui.tracado) {
       ui.historicoTracado.push(ui.tracado);
@@ -436,7 +436,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const no = noMirado();
       if (!ui.tracado) return no ? { texto: `${clique}: começa o conduíte no ${nomeLugar(no)}` } : { texto: 'Conduíte: mire no quadro ou numa caixa para começar' };
       if (no && no !== ui.tracado.de) return { texto: `${clique}: termina no ${nomeLugar(no)}` };
-      return { texto: tx('Clique na parede/laje: passa · noutra caixa: termina · Esc cancela', 'Usar na parede/laje: passa · noutra caixa: termina') };
+      return { texto: tx('Clique na parede/laje/piso: passa · noutra caixa: termina · Esc cancela', 'Usar na parede/laje/piso: passa · noutra caixa: termina') };
     }
     if (it.tipo === 'fio') {
       const no = noMirado();

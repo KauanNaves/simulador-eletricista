@@ -213,7 +213,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         return;
       }
       if (no === ui.tracado.de) return avisar('Termine em outra caixa ou no quadro.');
-      if (!naSuperficie()) return avisar('Ponto de passagem vai na parede ou na laje.');
+      if (!naSuperficie()) return avisar('Ponto de passagem vai na parede, na laje ou no piso.');
       const novo = adicionarPassagem(ui.tracado, fase, alvo.pos);
       if (novo !== ui.tracado) {
         ui.historico.push(ui.tracado);
@@ -440,7 +440,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.titulo = `Eletroduto corrugado Ø ${ui.diametro} mm`;
       const usar = tx('Clique', 'Usar');
       vm.instrucoes = ui.tracado
-        ? [[usar, 'na parede/laje: ponto de passagem'], [usar, 'noutra caixa ou no QD: termina'], [tx('Clique dir.', 'Desfazer'), 'desfaz o último ponto'], [tx('Esc', 'Cancelar'), 'cancela o traçado']]
+        ? [[usar, 'na parede/laje/piso: ponto de passagem'], [usar, 'noutra caixa ou no QD: termina'], [tx('Clique dir.', 'Desfazer'), 'desfaz o último ponto'], [tx('Esc', 'Cancelar'), 'cancela o traçado']]
         : [[usar, 'no quadro (QD) ou numa caixa: começa'], [tx('Delete', 'Remover'), 'remove o eletroduto mirado']];
       vm.contador = `Caixas ligadas ao quadro: ${prog.feitos}/${prog.total}`;
       const no = noMirado();
