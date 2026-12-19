@@ -9,6 +9,8 @@ import { distanciasAoQuadro } from '../jogo/tracado.js';
 import { fiosPuxados } from '../jogo/fios.js';
 import { idCaixa } from '../jogo/obra.js';
 import { bocalLampada, moduloTomada, moduloInterruptor, espelho as espelhoPeca, suporte, ligarInterruptor } from './pecas.js';
+import { protecaoDosCircuitos, montagemDe } from '../jogo/montagem.js';
+import { textoEtiqueta, larguraComponente } from '../jogo/montagemVista.js';
 
 const GERAL = 'geral';
 const W_MOD = 1.8; // largura de um modulo DIN (cm)
@@ -228,6 +230,38 @@ export function criarTeste3d(fase) {
   };
 
   // ---------- quadro ----------
+  /**
+   * Etapa 9: o que esta INSTALADO no trilho (estado.montagem.quadro), na ordem do trilho. Disjuntor/DDR com a fase de
+   * um circuito vira o alvo daquele circuito; DR que protege varios circuitos acompanha o geral; DPS e componente
+   * sem circuito so aparecem. Circuito sem disjuntor instalado fica no fim ("sem DJ") para o teste poder terminar
+   * (a falha sai em montagem_disjuntor). Sem nada no trilho: os dimensionados (saves antigos).
+   */
+  function modulosInstalados(estado, circuitos) {
+    const trilho = [...(montagemDe(estado).quadro?.trilho ?? [])].sort((a, b) => a.posicao - b.posicao);
+    if (!trilho.length) return null;
+    const etq = montagemDe(estado).quadro.etiquetas ?? {};
+    const prot = protecaoDosCircuitos(estado, fase);
+    const deComp = (id) => circuitos.filter((c) => prot.get(c.id)?.protecao?.id === id).map((c) => c.id);
+    const doDr = (id) => circuitos.filter((c) => prot.get(c.id)?.dr?.id === id).map((c) => c.id);
+    const lista = [{ id: GERAL, largura: 2, rotulo: ['GERAL'], dr: false }];
+    const comDj = new Set();
+    for (const t of trilho) {
+      const c = t.componente;
+      const largura = larguraComponente(c);
+      const texto = etq[c.id] ? textoEtiqueta(estado, etq[c.id]) : '';
+      if (c.tipo === 'disjuntor' || c.tipo === 'idr') {
+        const cids = deComp(c.id);
+        cids.forEach((k) => comDj.add(k));
+        lista.push({ id: cids[0] ?? null, largura, rotulo: [texto || cids[0] || c.id, `${c.curva}${c.correnteA}`], dr: c.tipo === 'idr' });
+      } else if (c.tipo === 'dr') {
+        const cids = doDr(c.id);
+        lista.push({ id: cids.length > 1 ? GERAL : cids[0] ?? null, largura, rotulo: [texto || 'DR', `${c.correnteA}A`], dr: true, parte: 'dr' });
+      } else lista.push({ id: null, largura, rotulo: ['DPS'], dr: false });
+    }
+    for (const c of circuitos) if (!comDj.has(c.id)) lista.push({ id: c.id, largura: 1, rotulo: [c.id, 'sem DJ'], dr: false });
+    return lista;
+  }
+
   function modulos(circuitos) {
     const lista = [{ id: GERAL, largura: 2, rotulo: ['GERAL'], dr: false }];
     // DR geral (um so, logo depois do geral, acompanha o geral); DR proprio fica junto do disjuntor do circuito.
@@ -239,13 +273,13 @@ export function criarTeste3d(fase) {
     return lista;
   }
 
-  function desenharQuadro(circuitos, efeitos, selecionado, puxados) {
+  function desenharQuadro(circuitos, efeitos, selecionado, puxados, instalados = null) {
     const painel = new THREE.Group();
     painel.position.set(q.x * CM, q.yCentroCm * CM, zFrenteQ * CM);
     if (sinalQ < 0) painel.rotation.y = Math.PI;
     painel.scale.setScalar(CM);
     grupo.add(painel);
-    const lista = modulos(circuitos);
+    const lista = instalados ?? modulos(circuitos);
     const gap = 0.25;
     const total = lista.reduce((s, m) => s + m.largura * W_MOD + gap, -gap);
     const escala = Math.min(1, 24 / total);
@@ -263,7 +297,7 @@ export function criarTeste3d(fase) {
       const w = m.largura * W_MOD;
       const cx = x + w / 2;
       x += w + gap;
-      const alvo = m.parte === 'dr' ? { tipo: 'disjuntor', id: m.id, dr: true } : { tipo: 'disjuntor', id: m.id };
+      const alvo = m.id == null ? null : m.parte === 'dr' ? { tipo: 'disjuntor', id: m.id, dr: true } : { tipo: 'disjuntor', id: m.id };
       const g = new THREE.Group();
       g.position.set(cx, 3, PROF_MOD / 2 + 0.3);
       conteudo.add(g);
@@ -272,7 +306,7 @@ export function criarTeste3d(fase) {
       fr.position.z = PROF_MOD / 2;
       g.add(fr);
       // Alavanca: em cima = ligado. O DR acompanha o disjuntor do circuito.
-      const chave = m.parte === 'dr' ? `${m.id}:dr` : m.id;
+      const chave = m.id == null ? `decor:${cx}` : m.parte === 'dr' ? `${m.id}:dr` : m.id;
       const s = estados[m.id] ?? 'desligado';
       const alvoY = s === 'ligado' ? 0.9 : -0.9;
       const anim = alavancas.get(chave) ?? { y: alvoY };
@@ -480,7 +514,7 @@ export function criarTeste3d(fase) {
     const inst = estado.instalacao;
     const dist = distanciasAoQuadro(estado, fase);
     const puxados = new Set(inst.circuitos.filter((c) => fiosPuxados(estado, fase, c.id, dist)).map((c) => c.id));
-    desenharQuadro(inst.circuitos, etapaId === 'testar' ? efeitos : null, etapaId === 'fios' ? circuitoSelecionado : null, puxados);
+    desenharQuadro(inst.circuitos, etapaId === 'testar' ? efeitos : null, etapaId === 'fios' ? circuitoSelecionado : null, puxados, etapaId === 'testar' ? modulosInstalados(estado, inst.circuitos) : null);
 
     // Condutores que chegam a cada caixa (todos os circuitos puxados que passam por ela).
     const naCaixa = new Map();

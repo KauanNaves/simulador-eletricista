@@ -1,0 +1,508 @@
+// Controlador do close da montagem (etapas 7 e 8). Liga os eventos do close (src/cena/close.js), as funcoes puras
+// de src/jogo/montagem.js (fonte da verdade: estado.montagem), a cena derivada (src/cena/montagem3d.js) e a UI
+// (src/ui/closeUi.js). Sem three.js aqui: o 3D devolve os alvos ja projetados na tela e a escolha/acao saem de
+// src/ui/closeLogica.js (testada no Vitest).
+//
+// Gestos (mouse e toque iguais): toque curto = acao da ferramenta (selecionar ponta, ligar no borne, desligar fio,
+// etiquetar); segurar com o Desencapador na ponta = decapa (mm ao vivo, soltar fixa); segurar com a Chave no
+// parafuso = aperta (catraca, 0,6 s); arrastar a ponta com a Mao ate o borne = liga; arrastar um item do inventario
+// (ou um componente encaixado) ate o trilho = encaixa (fora do trilho = tira). Arrastar no vazio orbita; pinca da zoom.
+import {
+  colocarModulo, removerModulo, fixarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
+  removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO,
+} from './jogo/montagem.js';
+import {
+  FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
+  descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
+  ocupacaoTrilho, dicaCaixa, dicaQuadro, empilhar, areaLivre, tituloDoLugar, botoesDoLugar, motivoNaoFixar, opcoesEtiqueta,
+  nomeComponente, nomeFuncao,
+} from './ui/closeLogica.js';
+import { criarCloseUi } from './ui/closeUi.js';
+
+const GIZMO = { mao: 'mao', desencapador: 'desencapador', chave: 'chave', etiqueta: 'mao' };
+const LETRA_FUNCAO = { fase: 'F', neutro: 'N', retorno: 'R', terra: '⏚' };
+const LIMIAR_ARRASTO_PX = 8;
+
+/** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {} }) {
+  const close = cena.close;
+  const m3d = cena.montagem3d;
+  const ui = {
+    onde: null,
+    ferramenta: 'mao',
+    selecionado: null,
+    gesto: null, // { tipo, alvo, x0, y0, t0, tPerf, movido, ... }
+    arrastoInv: null, // { item, pointerId, x0, y0, movido, posicao }
+    armado: null, // item do inventario tocado (sem arrastar): o proximo toque no trilho encaixa
+    historico: [],
+    categoria: 'disjuntor',
+    polos: 1,
+    curva: 'C',
+    etiquetando: null,
+    mensagem: null,
+    mensagemAte: 0,
+    toque: false,
+  };
+  const estado = () => jogo.estado;
+  const raioPx = () => (ui.toque ? RAIO_DEDO_PX : RAIO_MOUSE_PX);
+  const desc = () => (ui.onde === QUADRO ? descreverQuadro(estado(), fase) : descreverCaixa(estado(), fase, ui.onde));
+
+  function avisar(texto, ms = 2200) {
+    ui.mensagem = texto;
+    ui.mensagemAte = performance.now() + ms;
+  }
+
+  /** Aplica uma funcao pura da montagem guardando o estado anterior para desfazer. Devolve se mudou. */
+  function aplicar(fn, ...args) {
+    const antes = estado().montagem;
+    const e0 = estado();
+    jogo.aplicar(fn, ...args);
+    if (estado() === e0) return false;
+    ui.historico = empilhar(ui.historico, antes);
+    return true;
+  }
+  function desfazer() {
+    const m = ui.historico[ui.historico.length - 1];
+    if (!m) return avisar('Nada para desfazer.', 1200);
+    ui.historico = ui.historico.slice(0, -1);
+    jogo.aplicar((e) => ({ ...e, montagem: m }));
+    selecionar(null);
+    som.tocar('encaixe');
+  }
+
+  function ferramenta(id) {
+    if (!FERRAMENTAS.some((f) => f.id === id)) return;
+    ui.ferramenta = id;
+    if (close.ativo) close.ferramenta(GIZMO[id]);
+  }
+  function selecionar(fio) {
+    ui.selecionado = fio;
+    m3d.selecionar(fio);
+  }
+
+  // ---------- entrar / sair ----------
+  const tela = criarCloseUi(raiz, {
+    aoFerramenta: ferramenta,
+    aoItemPressionar: itemPressionado,
+    aoBotao: botao,
+    aoVoltar: () => sair(),
+    aoDesfazer: desfazer,
+    aoCategoria: (c) => (ui.categoria = c),
+    aoPolos: (n) => (ui.polos = n),
+    aoCurva: (c) => (ui.curva = c),
+    aoEtiqueta: (id) => {
+      if (ui.etiquetando) {
+        aplicar(etiquetar, ui.etiquetando, id);
+        som.tocar('encaixe');
+      }
+      ui.etiquetando = null;
+      tela.fecharEtiquetas();
+    },
+    aoFecharEtiqueta: () => {
+      ui.etiquetando = null;
+      tela.fecharEtiquetas();
+    },
+  });
+
+  /** Entra no close de uma caixa ('cx-<pontoId>') ou do quadro ('quadro'). */
+  function entrar(onde) {
+    if (close.ativo || close.emTransicao) return false;
+    ui.onde = onde;
+    ui.selecionado = null;
+    ui.gesto = null;
+    ui.armado = null;
+    ui.historico = [];
+    aoMudar();
+    const enq = m3d.enquadramento(onde);
+    if (!enq) {
+      ui.onde = null;
+      return false;
+    }
+    tela.mostrar(true);
+    renderUi(true);
+    const { topo, base } = tela.alturas();
+    const area = areaLivre(innerHeight, topo, base);
+    close.entrar({ centro: enq.centro, normal: enq.normal }, { raioCm: enq.raioCm, alturaUtilFrac: area.alturaFrac, subirFrac: area.subirFrac, ferramenta: GIZMO[ui.ferramenta] });
+    close.definirAlvos([m3d.grupo, cena.cena3d.getObjectByName('obra')].filter(Boolean));
+    return true;
+  }
+  function sair() {
+    if (close.ativo) close.sair();
+  }
+  close.ao('saiu', () => {
+    if (!ui.onde) return;
+    cancelarGesto();
+    ui.onde = null;
+    ui.selecionado = null;
+    m3d.selecionar(null);
+    tela.mostrar(false);
+    aoMudar();
+  });
+
+  // ---------- acoes ----------
+  function executar(acao) {
+    if (!acao) return;
+    if (acao.tipo === 'selecionar') {
+      selecionar(acao.fio);
+      som.tocar('encaixe');
+      if (acao.aviso) avisar(acao.aviso, 1600);
+    } else if (acao.tipo === 'deselecionar') selecionar(null);
+    else if (acao.tipo === 'ligar') {
+      const d = desc();
+      const b = d.bornes.find((k) => k.id === acao.borne);
+      if (b?.cheio && !b.fios.includes(acao.fio)) return avisar('Esse borne já tem 2 fios.');
+      if (aplicar(ligar, fase, acao.fio, acao.borne)) {
+        som.tocar('encaixe');
+        selecionar(null);
+        ferramenta('chave'); // proximo passo natural: apertar
+      }
+    } else if (acao.tipo === 'desligar') {
+      if (aplicar(desligar, acao.fio)) {
+        som.tocar('encaixe');
+        selecionar(acao.fio);
+      }
+    } else if (acao.tipo === 'etiquetar') {
+      ui.etiquetando = acao.componenteId;
+      tela.abrirEtiquetas(opcoesEtiqueta(estado()), montagemDe(estado()).quadro.etiquetas[acao.componenteId] ?? null);
+    } else if (acao.tipo === 'aviso') avisar(acao.texto);
+  }
+
+  function botao(id) {
+    const d = desc();
+    if (id === 'fixar') {
+      const motivo = motivoNaoFixar(d);
+      if (motivo) return avisar(motivo, 2600);
+      if (aplicar(fixarModulo, ui.onde)) {
+        selecionar(null);
+        som.tocar('catraca', { cliques: 8 });
+      }
+    } else if (id === 'espelho') {
+      if (aplicar(encaixarEspelho, ui.onde)) setTimeout(() => som.tocar('estalo'), 220);
+    } else if (id === 'remover-modulo') {
+      if (aplicar(removerModulo, ui.onde)) som.tocar('encaixe');
+    } else if (id === 'fechar-tampa') {
+      if (aplicar(fecharTampa)) {
+        selecionar(null);
+        setTimeout(() => som.tocar('estalo'), 260);
+      }
+    } else if (id === 'abrir-tampa') {
+      if (aplicar(abrirTampa)) som.tocar('encaixe');
+    }
+  }
+
+  function itensDoInventario() {
+    if (ui.onde === QUADRO) return inventarioQuadro(regras, { categoria: ui.categoria, polos: ui.polos, curva: ui.curva });
+    return inventarioModulos(regras);
+  }
+
+  // Inventario: na caixa, toque encaixa o modulo; no quadro, arrastar ate o trilho (ou tocar e depois tocar no trilho).
+  function itemPressionado(item, e) {
+    if (!ui.onde) return;
+    if (ui.onde !== QUADRO) {
+      if (aplicar(colocarModulo, ui.onde, item.modulo)) {
+        som.tocar('encaixe');
+        selecionar(null);
+        ferramenta('mao');
+      }
+      return;
+    }
+    if (desc().tampa) return avisar('Abra a tampa para mexer no trilho.');
+    if (!e) {
+      ui.armado = ui.armado?.chave === item.chave ? null : item;
+      return;
+    }
+    ui.arrastoInv = { item, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, movido: false, posicao: null };
+  }
+
+  function encaixarItem(item, posicao) {
+    if (aplicar(encaixarComponente, item.componente, posicao)) {
+      som.tocar('disjuntorLiga');
+      ui.armado = null;
+      return true;
+    }
+    avisar('Não cabe aí: escolha um espaço livre do trilho.');
+    return false;
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    const a = ui.arrastoInv;
+    if (a && e.pointerId === a.pointerId) {
+      if (!a.movido && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) > LIMIAR_ARRASTO_PX) a.movido = true;
+      if (!a.movido) return;
+      const q = montagemDe(estado()).quadro;
+      const pos = encaixeNoTrilho(m3d.centrosTrilho(), e.clientX, e.clientY, a.item.largura, ocupacaoTrilho(q.trilho), raioPx() * 2.2);
+      if (pos !== a.posicao && pos != null) som.tocar('encaixe');
+      a.posicao = pos;
+      m3d.fantasma(a.item.componente, pos);
+      tela.chipArrasto({ texto: `${a.item.nome} · ${a.item.precoTexto}`, x: e.clientX, y: e.clientY, encaixa: pos != null });
+      return;
+    }
+    const g = ui.gesto;
+    if (!g || !ui.onde) return;
+    if (!close.arrastar.ativo) return cancelarGesto();
+    if (!g.movido && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > LIMIAR_ARRASTO_PX) g.movido = true;
+    if (!g.movido) return;
+    if (g.tipo === 'arrastarFio') {
+      const borne = escolherAlvo(m3d.naTela(ui.onde).filter((c) => c.tipo === 'borne'), e.clientX, e.clientY, { ferramenta: 'mao', selecionado: g.fio, raioPx: raioPx() });
+      if ((borne?.id ?? null) !== g.snap && borne) som.tocar('encaixe');
+      g.snap = borne?.id ?? null;
+      m3d.arrastarPonta(g.fio, e.clientX, e.clientY, g.snap);
+    } else if (g.tipo === 'arrastarComponente') {
+      const q = montagemDe(estado()).quadro;
+      const t = q.trilho.find((k) => k.componente.id === g.componenteId);
+      if (!t) return;
+      const larg = desc().trilho.find((k) => k.componente.id === g.componenteId)?.largura ?? 1;
+      const pos = encaixeNoTrilho(m3d.centrosTrilho(), e.clientX, e.clientY, larg, ocupacaoTrilho(q.trilho, g.componenteId), raioPx() * 2.2);
+      if (pos !== g.posicao && pos != null) som.tocar('encaixe');
+      g.posicao = pos;
+      m3d.moverComponente(g.componenteId, e.clientX, e.clientY, pos);
+    }
+  }, { passive: true });
+
+  const fimInv = (e) => {
+    const a = ui.arrastoInv;
+    if (!a || e.pointerId !== a.pointerId) return;
+    ui.arrastoInv = null;
+    m3d.fantasma(null);
+    tela.chipArrasto(null);
+    if (e.type === 'pointercancel') return;
+    if (!a.movido) {
+      ui.armado = ui.armado?.chave === a.item.chave ? null : a.item; // tocou: o proximo toque no trilho encaixa
+      if (ui.armado) avisar(`Toque num espaço livre do trilho para encaixar o ${a.item.nome}.`, 2400);
+      return;
+    }
+    if (a.posicao != null) encaixarItem(a.item, a.posicao);
+  };
+  window.addEventListener('pointerup', fimInv);
+  window.addEventListener('pointercancel', fimInv);
+
+  // ---------- eventos do close ----------
+  close.ao('pressionar', ({ x, y, t, evento }) => {
+    if (!ui.onde || tela.etiquetasAbertas) return;
+    ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
+    const d = desc();
+    const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
+    const alvo = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
+    const g = gestoDoPressionar(alvo, ctx);
+    if (!g) return;
+    close.arrastar.iniciar(m3d.alca, { som: false });
+    ui.gesto = { ...g, alvo, x0: x, y0: y, t0: t ?? performance.now(), tPerf: performance.now(), movido: false, cliques: 0, snap: null, posicao: null };
+    if (g.tipo === 'decape') selecionar(g.fio);
+  });
+
+  function cancelarGesto() {
+    const g = ui.gesto;
+    if (!g) return;
+    ui.gesto = null;
+    if (g.tipo === 'decape') m3d.decapeAoVivo(g.fio, null);
+    if (g.tipo === 'aperto') m3d.apertoAoVivo(g.borne, null);
+    if (g.tipo === 'arrastarFio' && g.movido) m3d.soltarPonta(g.fio);
+    if (g.tipo === 'arrastarComponente' && g.movido) m3d.soltarComponente(g.componenteId);
+    tela.medidor(null);
+    tela.anelAperto(null);
+  }
+  close.ao('cancelar', cancelarGesto);
+
+  close.ao('soltar', ({ x, y, t }) => {
+    const g = ui.gesto;
+    if (!g) return;
+    ui.gesto = null;
+    tela.medidor(null);
+    tela.anelAperto(null);
+    const dur = Math.max(0, ((t ?? performance.now()) - g.t0) / 1000);
+    const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && desc().tampa };
+    if (g.tipo === 'decape') {
+      if (dur < TOQUE_MAX_S) {
+        m3d.decapeAoVivo(g.fio, null);
+        return executar(acaoDoToque(g.alvo, ctx));
+      }
+      // Tempo entre os eventos (timeStamp do pressionar e do soltar), nao entre quadros.
+      const mm = mmDoDecape(dur);
+      const mudou = aplicar(decapar, fase, g.fio, mm);
+      if (!mudou) m3d.decapeAoVivo(g.fio, null);
+      close.animarFerramenta('decapar');
+      som.tocar('decapar');
+      const faixa = avaliarDecape(mm, regras);
+      avisar(`${mm.toLocaleString('pt-BR')} mm descascados${faixa === 'ideal' ? ' ✓' : faixa === 'curto' ? ' — pouco cobre' : faixa === 'longo' ? ' — cobre demais' : ''}`, 1800);
+      if (faixa === 'ideal' || faixa === 'aceitavel') ferramenta('mao');
+      return;
+    }
+    if (g.tipo === 'aperto') {
+      if (dur >= TEMPO_APERTO_S) {
+        m3d.apertoAoVivo(g.borne, 1);
+        if (aplicar(apertar, g.borne)) {
+          som.tocar('tranco');
+          ferramenta('mao');
+        } else avisar('Esse parafuso já está apertado.', 1400);
+      } else {
+        m3d.apertoAoVivo(g.borne, null);
+        avisar('Segure a chave no parafuso até a catraca travar.', 1600);
+      }
+      return;
+    }
+    if (g.tipo === 'arrastarFio' && g.movido) {
+      if (g.snap && aplicar(ligar, fase, g.fio, g.snap)) {
+        som.tocar('encaixe');
+        selecionar(null);
+        ferramenta('chave');
+      } else {
+        m3d.soltarPonta(g.fio);
+        if (g.snap) avisar('Esse borne já tem 2 fios.');
+      }
+      return;
+    }
+    if (g.tipo === 'arrastarComponente' && g.movido) {
+      const q = montagemDe(estado()).quadro;
+      const t0 = q.trilho.find((k) => k.componente.id === g.componenteId);
+      if (!t0) return;
+      if (g.posicao == null) {
+        if (aplicar(removerComponente, g.componenteId)) {
+          som.tocar('encaixe');
+          avisar(`${nomeComponente(t0.componente)} tirado do trilho.`, 1800);
+        }
+      } else if (g.posicao !== t0.posicao) {
+        // Mudar de lugar = tirar e encaixar de novo (um passo so no desfazer); os fios dele ficam soltos.
+        const antes = estado().montagem;
+        jogo.aplicar((e) => encaixarComponente(removerComponente(e, g.componenteId), t0.componente, g.posicao));
+        if (estado().montagem !== antes) {
+          ui.historico = empilhar(ui.historico, antes);
+          som.tocar('disjuntorLiga');
+        }
+      } else m3d.soltarComponente(g.componenteId);
+      return;
+    }
+    // Toque curto (ou arrastou pouco): a acao da ferramenta no alvo.
+    if (g.tipo === 'arrastarComponente') m3d.soltarComponente(g.componenteId);
+    if (!g.movido) executar(acaoDoToque(g.alvo, ctx));
+    void x;
+    void y;
+  });
+
+  close.ao('toque', ({ x, y, evento }) => {
+    if (!ui.onde || tela.etiquetasAbertas) return;
+    ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
+    if (ui.onde === QUADRO && ui.armado) {
+      const q = montagemDe(estado()).quadro;
+      const pos = encaixeNoTrilho(m3d.centrosTrilho(), x, y, ui.armado.largura, ocupacaoTrilho(q.trilho), raioPx() * 2.2);
+      if (pos != null) return void encaixarItem(ui.armado, pos);
+    }
+    const d = desc();
+    const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
+    executar(acaoDoToque(escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() }), ctx));
+  });
+
+  close.ao('tecla', (e) => {
+    if (e.type !== 'keydown' || e.repeat || !ui.onde) return;
+    const n = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
+    if (n) return ferramenta(FERRAMENTAS[Number(n[1]) - 1].id);
+    if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      return desfazer();
+    }
+    if (e.code === 'Backspace' || e.code === 'Delete') return desfazer();
+  });
+
+  // ---------- a cada quadro ----------
+  let chaveUi = '';
+  function renderUi(forcar = false) {
+    const d = desc();
+    const itens = itensDoInventario().map((i) => ({ ...i, ativo: ui.onde !== QUADRO && d.modulo && i.modulo.tipo === d.modulo.tipo && (i.modulo.correnteA ?? null) === (d.modulo.correnteA ?? null), armado: ui.armado?.chave === i.chave }));
+    const vm = {
+      titulo: tituloDoLugar(d),
+      dica: (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui),
+      pendencias: d.pendencias.map((p) => p.texto),
+      ferramenta: ui.ferramenta,
+      // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
+      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : d.modulo ? 'nenhum' : 'modulos', itens: ui.onde !== QUADRO && d.modulo ? [] : itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
+      botoes: botoesDoLugar(d),
+      podeDesfazer: ui.historico.length > 0,
+      mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
+    };
+    const k = JSON.stringify(vm);
+    if (!forcar && k === chaveUi) return d;
+    chaveUi = k;
+    tela.render(vm);
+    return d;
+  }
+
+  function marcadores(d) {
+    const lista = [];
+    const cands = m3d.naTela(ui.onde);
+    const sel = ui.selecionado;
+    const f = ui.ferramenta;
+    const fechada = ui.onde === QUADRO && d.tampa;
+    for (const c of cands) {
+      if (fechada && c.tipo !== 'componente') continue;
+      if (c.tipo === 'ponta') {
+        const classe = `ponta${c.id === sel ? ' sel' : ''}${c.decapeMm > 0 ? ' decapada' : ''}${f === 'mao' || f === 'desencapador' ? ' alvo' : ''}`;
+        lista.push({ x: c.x, y: c.y, classe, texto: ui.onde === QUADRO ? `${c.circuitoId} ${LETRA_FUNCAO[c.funcao] ?? ''}` : (LETRA_FUNCAO[c.funcao] ?? '') });
+      } else if (c.tipo === 'borne') {
+        const livre = !c.cheio;
+        const quer = sel && livre;
+        if (ui.onde === QUADRO && !quer && c.id.startsWith('barra-')) continue; // furos da barra: so com fio na mao
+        if (ui.onde === QUADRO && !quer && !c.id.includes(':out') && !c.id.endsWith(':pe')) continue;
+        lista.push({ x: c.x, y: c.y, classe: `borne${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: quer || ui.onde !== QUADRO ? c.rotulo : '' });
+      } else if (c.tipo === 'parafuso' && f === 'chave') {
+        lista.push({ x: c.x, y: c.y, classe: `parafuso${c.apertado ? ' ok' : ' alvo'}`, texto: '' });
+      } else if (c.tipo === 'componente' && f === 'etiqueta') {
+        lista.push({ x: c.x, y: c.y, classe: 'componente alvo', texto: c.etiqueta ? '' : '?' });
+      }
+    }
+    tela.marcadores(lista);
+  }
+
+  cena.aoQuadro(() => {
+    if (!ui.onde || !close.ativo) return;
+    const d = renderUi();
+    const g = ui.gesto;
+    if (g && !close.arrastar.ativo) cancelarGesto();
+    else if (g?.tipo === 'decape') {
+      const dur = (performance.now() - g.tPerf) / 1000;
+      if (dur >= TOQUE_MAX_S) {
+        const mm = mmDoDecape(dur);
+        m3d.decapeAoVivo(g.fio, mm);
+        const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
+        tela.medidor({ mm, faixa: avaliarDecape(mm, regras), maxMm: Math.min(DECAPE_MAX_MM, 25), idealMin: idealMinMm, idealMax: idealMaxMm, okMin: idealMinMm - folgaMm, okMax: idealMaxMm + folgaMm });
+      }
+    } else if (g?.tipo === 'aperto') {
+      const dur = (performance.now() - g.tPerf) / 1000;
+      const frac = Math.min(1, dur / TEMPO_APERTO_S);
+      m3d.apertoAoVivo(g.borne, frac);
+      const n = Math.floor(frac * 7);
+      if (n > g.cliques && frac < 1) {
+        g.cliques = n;
+        som.tocar('cliqueCatraca');
+      }
+      tela.anelAperto({ x: g.x0, y: g.y0, frac });
+    }
+    if (close.emTransicao) return tela.marcadores([]);
+    marcadores(d);
+  });
+
+  return {
+    entrar,
+    sair,
+    desfazer,
+    ferramenta,
+    get onde() {
+      return ui.onde;
+    },
+    get ativo() {
+      return !!ui.onde;
+    },
+    ui,
+    /** QA: estado da UI do close e os alvos na tela (px do cliente) para clicar de verdade. */
+    estadoDebug: () => ({
+      onde: ui.onde,
+      ferramenta: ui.ferramenta,
+      selecionado: ui.selecionado,
+      gesto: ui.gesto?.tipo ?? null,
+      historico: ui.historico.length,
+      armado: ui.armado?.chave ?? null,
+      alvos: ui.onde ? m3d.naTela(ui.onde) : [],
+      trilho: ui.onde === QUADRO ? m3d.centrosTrilho() : [],
+      dica: ui.onde ? (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(desc(), ui) : null,
+    }),
+    nomeFuncao,
+  };
+}

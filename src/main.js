@@ -30,6 +30,7 @@ import { som } from './cena/som.js';
 import { criarBotaoMudo } from './ui/botaoMudo.js';
 import { ligarSonsDoJogo } from './somDoJogo.js';
 import { criarDemoClose } from './cena/closeDemo.js';
+import { criarMontagemClose } from './montagemClose.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -68,7 +69,7 @@ const hud = criarHud(document.querySelector('#hud'), fase, {
   aoConcluir: () => interacao.concluir(),
   aoVoltar: () => interacao.voltar(),
   aoFerramenta: (n) => interacao.ferramenta(n),
-  aoMontagemAuto: () => interacao.montagemAutomatica(), // PROVISORIO: substituido pelo close na rodada 2
+  aoMontagemAuto: () => interacao.montagemAutomatica(), // so no modo dev (QA)
 });
 
 let iniciado = false;
@@ -104,7 +105,10 @@ function aoPainel(aberto) {
   hud.definirPainel(aberto || interacao.painelAberto());
   sincronizar(jogo.estado);
 }
-const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado, paineis, aoFinalizar: finalizar, aoPainel });
+let montagemClose = null; // criado logo abaixo (precisa da interacao para pedir redesenho)
+const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado, paineis, aoFinalizar: finalizar, aoPainel, montagem: () => montagemClose, dev: DEV });
+// Etapas 7 e 8: montagem em close (Usar numa caixa com fios ou no quadro).
+montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
 // Som (Web Audio sintetizado; liga no primeiro gesto) e botao de mudo no HUD.
 criarBotaoMudo(raizHud, som);
 const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
@@ -197,7 +201,7 @@ function ativarToque() {
     canvas: cena.renderer.domElement,
     controles: cena.controles,
     acoes: { ...interacao, alternarPlanta, alternarPedido },
-    contexto: () => ({ iniciado, vista: jogo.estado.vista, pedidoAberto: hud.pedidoAberto, painel: interacao.painelAberto() }),
+    contexto: () => ({ iniciado, vista: jogo.estado.vista, pedidoAberto: hud.pedidoAberto, painel: interacao.painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
   });
   interacao.aoVm((vm) => toque.render(vm));
 }
@@ -323,7 +327,7 @@ if (DEV) {
       pendencias: () => ({ modulos: montagem.pendenciasModulos(jogo.estado, fase), quadro: montagem.pendenciasQuadro(jogo.estado, fase) }),
       verificar: () => montagem.verificarMontagem(jogo.estado, fase, regras),
       instalacao: () => montagem.instalacaoMontada(jogo.estado, fase),
-      automatica: () => interacao.montagemAutomatica(), // PROVISORIO: substituido pelo close na rodada 2
+      automatica: () => interacao.montagemAutomatica(), // atalho de QA (so no modo dev)
     },
     // Etapas 5, 6 e 9 por codigo.
     criarCircuito: (tipo) => jogo.aplicar(criarCircuito, tipo),
@@ -379,6 +383,18 @@ if (DEV) {
       sair: (o) => cena.close.sair(o),
       estado: () => cena.close.estado(),
     }),
+    /**
+     * Close da montagem (etapas 7 e 8): entrar('cx-<pontoId>' | 'quadro'), sair(), ferramenta(id), desfazer(),
+     * estado() (ferramenta, selecionado, alvos na tela em px para clicar de verdade, centros do trilho, dica).
+     */
+    montagemClose: {
+      entrar: (onde) => montagemClose.entrar(onde),
+      sair: () => montagemClose.sair(),
+      ferramenta: (id) => montagemClose.ferramenta(id),
+      desfazer: () => montagemClose.desfazer(),
+      estado: () => montagemClose.estadoDebug(),
+      info: () => cena.montagem3d?.info(),
+    },
     /** Sons: tocar(nome), nomes, mudo (get/set), passos(v). */
     som: { tocar: (n, o) => som.tocar(n, o), nomes: som.nomes, mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)), passos: (v) => (sons.passos = !!v), ativo: () => som.ativo },
   };

@@ -14,6 +14,7 @@ import { lampadaPendente, colocar } from './moveis.js';
 import { criarClose } from './close.js';
 import { criarPoeira } from './poeira.js';
 import { animarPecas } from './pecas.js';
+import { criarMontagem3d } from './montagem3d.js';
 
 // Lampadas de obra (cm): gancho no teto e comprimento do fio. A primeira e a principal (com sombra).
 const LAMPADAS_OBRA = [
@@ -187,6 +188,9 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   cena.add(poeira.objeto);
   // Close (montagem em close): a camera de primeira pessoa e emprestada enquanto ativo.
   const close = criarClose({ cena, camera: camFP, renderer, controles, obstaculos: [obra] });
+  // Etapas 7 e 8: caixas e quadro da montagem, derivados de estado.montagem (src/cena/montagem3d.js).
+  const montagem3d = comEletrica ? criarMontagem3d({ fase, obra, camera: camFP, canvas: renderer.domElement }) : null;
+  if (montagem3d) cena.add(montagem3d.grupo);
 
   let vista = 'primeira-pessoa';
   let largura = 1;
@@ -217,6 +221,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     cena.background.set(emPlanta ? 0xe9e7e1 : fundo); // planta 'no papel'
     planta.extras.visible = emPlanta;
     eletrica.grupo.visible = !emPlanta;
+    if (montagem3d) montagem3d.grupo.visible = !emPlanta;
     teste3d.grupo.visible = !emPlanta;
     camadaRotulos.hidden = !emPlanta;
     controles.ativo = !emPlanta;
@@ -235,6 +240,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     ilum.atualizar?.(camFP.position, dt);
     eletrica.animar(dt);
     teste3d.animar(dt);
+    montagem3d?.animar(dt);
     if (vista === 'planta') {
       planta.atualizar(camFP.position, controles.yaw(), largura, altura);
       renderer.render(cena, planta.camera);
@@ -279,7 +285,10 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     /** Registra uma funcao chamada a cada quadro com o dt (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
     /** O que esta sob a mira (centro da tela), em cm. */
-    mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, teste3d.alvos) : null),
+    mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, montagem3d?.ativo ? [...teste3d.alvos, ...montagem3d.alvos] : teste3d.alvos) : null),
+    /** Etapas 7 e 8: montagem 3D (caixas e quadro) derivada do estado. */
+    montagem3d,
+    desenharMontagem: (estado, opcoes) => montagem3d?.desenhar(estado, opcoes),
     /** Montagem em close (src/cena/close.js). */
     close,
     /** Efeitos de "juice": poeira(posCm, normal) solta poeira e caquinhos da parede. */

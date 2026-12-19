@@ -11,8 +11,10 @@
 //   ferramenta(nome | null) ('chave' | 'desencapador' | 'mao') · animarFerramenta('apertar' | 'decapar')
 //   definirAlvos(objetos) (o que escolher/gizmo enxergam) · adicionar(obj) / remover(obj) (extras so do close)
 //   ao(evento, fn) → desinscrever. Eventos: 'entrou', 'saiu', 'pressionar' (dedo/botao desceu: { x, y, hit, botao }),
-//   'toque' (toque/clique curto sem arrastar: { x, y, hit, botao }), 'soltar', 'tecla' (KeyboardEvent; o close
-//   segura o teclado enquanto ativo: Esc sai).
+//   'toque' (toque/clique curto sem arrastar: { x, y, hit, botao }), 'soltar' ({ x, y, encaixe, evento, t }),
+//   'cancelar' (o arrasto foi cancelado por um segundo dedo), 'tecla' (KeyboardEvent; o close segura o teclado
+//   enquanto ativo: Esc sai). Dois dedos: pinca = zoom e o meio deles arrasta o alvo; no mouse, botao direito
+//   ou do meio (ou Shift) arrasta o alvo.
 import * as THREE from 'three';
 import { chaveDeFenda, alicateDesencapador, animarPecas } from './pecas.js';
 import { som } from './som.js';
@@ -52,13 +54,16 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   let salvo = null; // { pos, quat, travado, near }
   let alvo = null; // { centro, normal, cima, lado, raio }
   const orb = { yaw: 0, pitch: 0, yawAlvo: 0, pitchAlvo: 0, dist: 0.4, distAlvo: 0.4, min: 0.15, max: 1, limite: 25 * GRAUS };
+  // Arrasto lateral do alvo (m, nos eixos lado/cima): dois dedos ou botao direito/do meio. Limitado a +-panMax.
+  const pan = { x: 0, y: 0, xAlvo: 0, yAlvo: 0, max: 0.1 };
   let opcoesAtuais = {};
   let alvosEscolha = null;
   let botaoVoltar = null;
 
   // ---------- geometria do enquadramento ----------
   function poseOrbita(yaw, pitch, dist) {
-    const { centro, normal, cima, lado } = alvo;
+    const { normal, cima, lado } = alvo;
+    const centro = alvo.centro.clone().addScaledVector(lado, pan.x).addScaledVector(cima, pan.y);
     // Gira a normal: yaw em volta de "cima", pitch em volta de "lado".
     const dir = normal.clone().applyAxisAngle(cima, yaw).applyAxisAngle(lado.clone().applyAxisAngle(cima, yaw), -pitch).normalize();
     const pos = centro.clone().addScaledVector(dir, dist);
@@ -77,8 +82,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     return h ? h.distance + 0.03 - 0.06 : Infinity;
   }
 
-  function distanciaParaRaio(raio) {
-    const vfov = camera.fov * GRAUS;
+  function distanciaParaRaio(raio, alturaUtil = 1) {
+    const vfov = 2 * Math.atan(Math.tan((camera.fov * GRAUS) / 2) * alturaUtil);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
     return (raio / Math.tan(Math.min(vfov, hfov) / 2)) * 1.12;
   }
@@ -87,7 +92,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   /**
    * alvo: Object3D (centro da caixa envolvente; normal = +z do objeto no mundo) ou
    *       { pos: {x,y,z} cm | centro: Vector3 m, normal: {x,y,z}, raioCm }.
-   * opcoes: { normal, raioCm, distanciaM, duracao (s, 0,5), orbitaGraus (25), ferramenta, botaoVoltar, aoSair }.
+   * opcoes: { normal, raioCm, distanciaM, duracao (s, 0,5), orbitaGraus (25), ferramenta, botaoVoltar, aoSair,
+   *   alturaUtilFrac (fracao da altura da tela livre de UI), subirFrac (quanto o alvo sobe na tela), panMaxM }.
    */
   function entrar(objAlvo, opcoes = {}) {
     let centro, normal, raio;
@@ -120,12 +126,16 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     }
     alvo = { centro, normal, cima, lado, raio };
     opcoesAtuais = opcoes;
-    const d = opcoes.distanciaM ?? distanciaParaRaio(raio);
+    const d = opcoes.distanciaM ?? distanciaParaRaio(raio, opcoes.alturaUtilFrac ?? 1);
+    // Barras da UI em cima/embaixo: o alvo sobe para o meio da area livre (subirFrac da altura da tela).
+    if (opcoes.subirFrac) centro.addScaledVector(cima, -opcoes.subirFrac * 2 * d * Math.tan((camera.fov * GRAUS) / 2));
     orb.limite = (opcoes.orbitaGraus ?? 25) * GRAUS;
     orb.min = Math.max(0.1, d * 0.4);
     orb.max = Math.max(orb.min + 0.05, Math.min(d * 2, distLivre(normal)));
     orb.dist = orb.distAlvo = Math.min(d, orb.max);
     orb.yaw = orb.pitch = orb.yawAlvo = orb.pitchAlvo = 0;
+    pan.x = pan.y = pan.xAlvo = pan.yAlvo = 0;
+    pan.max = opcoes.panMaxM ?? raio * 0.75;
     camera.near = 0.01;
     camera.updateProjectionMatrix();
     const para = poseOrbita(0, 0, orb.dist);
@@ -195,6 +205,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     orb.yaw += (orb.yawAlvo - orb.yaw) * k;
     orb.pitch += (orb.pitchAlvo - orb.pitch) * k;
     orb.dist += (orb.distAlvo - orb.dist) * k;
+    pan.x += (pan.xAlvo - pan.x) * k;
+    pan.y += (pan.yAlvo - pan.y) * k;
     let pose = poseOrbita(orb.yaw, orb.pitch, orb.dist);
     // Nao atravessa parede: encurta a distancia se algo estiver no caminho.
     const livre = distLivre(pose.dir);
@@ -398,12 +410,20 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     ponteiro.tipo = e.pointerType;
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), botao: e.button, arrastando: false });
     if (ponteiros.size === 2) {
-      if (arrasto) soltarArrasto(true);
+      if (arrasto) {
+        soltarArrasto(true);
+        emitir('cancelar', {});
+      }
       const [a, b] = [...ponteiros.values()];
-      pinca = { d0: Math.hypot(a.x - b.x, a.y - b.y), dist0: orb.distAlvo };
+      pinca = { d0: Math.hypot(a.x - b.x, a.y - b.y), dist0: orb.distAlvo, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
       return;
     }
-    if (ponteiros.size === 1) emitir('pressionar', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: e.button, evento: e });
+    // Botao direito/do meio (ou Shift) arrasta o alvo para o lado em vez de orbitar.
+    if (ponteiros.size === 1 && (e.button === 1 || e.button === 2 || e.shiftKey)) {
+      ponteiros.get(e.pointerId).pan = true;
+      return;
+    }
+    if (ponteiros.size === 1) emitir('pressionar', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: e.button, evento: e, t: e.timeStamp });
   }
   function aoMover(e) {
     if (!ativo) return;
@@ -423,6 +443,15 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       const [a, b] = [...ponteiros.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       if (d > 10) orb.distAlvo = THREE.MathUtils.clamp(pinca.dist0 * (pinca.d0 / d), orb.min, orb.max);
+      // O meio dos dois dedos andando arrasta o alvo (ver outra parte da peca com zoom).
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      moverPan(mx - pinca.mx, my - pinca.my);
+      pinca.mx = mx;
+      pinca.my = my;
+      return;
+    }
+    if (p.pan) {
+      moverPan(dx, dy);
       return;
     }
     if (!p.arrastando && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > LIMIAR_ARRASTO_PX) p.arrastando = true;
@@ -442,17 +471,27 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     ponteiros.delete(e.pointerId);
     if (ponteiros.size < 2) pinca = null;
     if (e.type === 'pointercancel') {
-      if (arrasto) soltarArrasto(true);
+      if (arrasto) {
+        soltarArrasto(true);
+        emitir('cancelar', {});
+      }
       return;
     }
     if (arrasto) {
       const enc = soltarArrasto();
-      emitir('soltar', { x: e.clientX, y: e.clientY, encaixe: enc });
+      emitir('soltar', { x: e.clientX, y: e.clientY, encaixe: enc, evento: e, t: e.timeStamp });
       return;
     }
+    if (p.pan) return;
     const curto = performance.now() - p.t0 < 600;
     if (!p.arrastando && curto && ponteiros.size === 0) emitir('toque', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: p.botao, evento: e });
     if (e.pointerType !== 'mouse' && ponteiros.size === 0 && !gizmoAnim.tipo) ponteiro.visto = gizmo ? ponteiro.visto : false;
+  }
+  /** Arrasta o alvo na tela (px): o ponto sob os dedos acompanha o movimento. */
+  function moverPan(dxPx, dyPx) {
+    const mPorPx = (2 * orb.dist * Math.tan((camera.fov * GRAUS) / 2)) / Math.max(1, canvas.clientHeight);
+    pan.xAlvo = THREE.MathUtils.clamp(pan.xAlvo - dxPx * mPorPx, -pan.max, pan.max);
+    pan.yAlvo = THREE.MathUtils.clamp(pan.yAlvo + dyPx * mPorPx, -pan.max, pan.max);
   }
   function aoRoda(e) {
     if (!ativo) return;
@@ -516,7 +555,12 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       return nomeFerramenta;
     },
     /** Estado para debug/QA: distancia, orbita (graus), limites. */
-    estado: () => ({ ativo, transicao: !!transicao, distM: orb.dist, yawGraus: orb.yaw / GRAUS, pitchGraus: orb.pitch / GRAUS, minM: orb.min, maxM: orb.max, ferramenta: nomeFerramenta }),
+    estado: () => ({ ativo, transicao: !!transicao, distM: orb.dist, yawGraus: orb.yaw / GRAUS, pitchGraus: orb.pitch / GRAUS, minM: orb.min, maxM: orb.max, panM: { x: pan.x, y: pan.y }, ferramenta: nomeFerramenta }),
+    /** Arrasta o alvo por codigo (m, ja limitado): { x, y } nos eixos lado/cima do enquadramento. */
+    deslocar(xM = 0, yM = 0) {
+      pan.xAlvo = THREE.MathUtils.clamp(xM, -pan.max, pan.max);
+      pan.yAlvo = THREE.MathUtils.clamp(yM, -pan.max, pan.max);
+    },
     /** Orbita/zoom por codigo (QA): graus e metros, ja limitados. */
     orbitar(yawGraus = 0, pitchGraus = 0, distM = null) {
       orb.yawAlvo = THREE.MathUtils.clamp(yawGraus * GRAUS, -orb.limite, orb.limite);

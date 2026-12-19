@@ -35,19 +35,19 @@ export function deltaOlhar(dxPx, dyPx, larguraPx, sensibilidade = 1) {
 
 /**
  * O botao grande de acao: 'usar' (toque = clique), 'segurar' (segura = E) ou null (escondido).
- * Etapas 7 (modulos) e 8 (quadro): por enquanto sem acao no 3D (PROVISORIO: o close da rodada 2 usa o Usar).
+ * Etapas 7 (modulos) e 8 (quadro): Usar mirando numa caixa com fios ou no quadro entra no close da montagem.
  */
 export function modoAcao(etapaId) {
   if (etapaId === 'caixinhas' || etapaId === 'fios') return 'segurar';
-  if (etapaId === 'marcar-pontos' || etapaId === 'eletrodutos' || etapaId === 'testar') return 'usar';
+  if (['marcar-pontos', 'eletrodutos', 'testar', 'modulos', 'quadro'].includes(etapaId)) return 'usar';
   return null;
 }
 
 /**
  * Botoes pequenos ao lado do botao de acao, so quando fazem sentido na etapa.
- * ids: remover, desfazer, cancelar, alt-5, alt-1, alt+1, alt+5, prancheta, bancada, montagem.
+ * ids: remover, desfazer, cancelar, alt-5, alt-1, alt+1, alt+5, prancheta, bancada, montagem (so no modo dev).
  */
-export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = false, selecionado = false }) {
+export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = false, selecionado = false, dev = false }) {
   switch (etapaId) {
     case 'marcar-pontos':
       return selecionado ? ['remover', 'alt-5', 'alt-1', 'alt+1', 'alt+5'] : ['remover'];
@@ -62,7 +62,7 @@ export function botoesContextuais({ etapaId, tracando = false, podeDesfazer = fa
       return ['bancada'];
     case 'modulos':
     case 'quadro':
-      return ['montagem']; // PROVISORIO: substituido pelo close na rodada 2
+      return dev ? ['montagem'] : []; // atalho de QA (montagem automatica) so no modo dev
     default:
       return [];
   }
