@@ -29,6 +29,9 @@ const ICONES = {
   desfazer: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/></svg>',
 };
 
+// Rotulo do botao da ferramenta: curto, ou com hifen opcional (&shy;) para quebrar em duas linhas no botao estreito.
+const ROTULO_FERRAMENTA = { 'Chave de fenda': 'Chave', Desencapador: 'Desen\u00adcapador' };
+
 /**
  * raiz: #hud. callbacks: { aoFerramenta(id), aoItemPressionar(item, evento), aoBotao(id), aoVoltar(), aoDesfazer(),
  *   aoCategoria(id), aoPolos(n), aoCurva(c), aoEtiqueta(id | null), aoFecharEtiqueta() }.
@@ -49,7 +52,7 @@ export function criarCloseUi(raiz, cb) {
   const botoesF = {};
   for (const f of FERRAMENTAS) {
     const b = h('button', { type: 'button', class: 'cl-ferramenta', 'data-ferramenta': f.id, 'aria-label': `${f.nome} (${f.tecla})`, 'aria-pressed': 'false', onclick: () => cb.aoFerramenta(f.id) });
-    b.innerHTML = `${ICONES[f.id]}<span>${f.nome === 'Chave de fenda' ? 'Chave' : f.nome}</span><kbd>${f.tecla}</kbd>`;
+    b.innerHTML = `${ICONES[f.id]}<span>${ROTULO_FERRAMENTA[f.nome] ?? f.nome}</span><kbd>${f.tecla}</kbd>`;
     botoesF[f.id] = b;
     ferramentas.append(b);
   }

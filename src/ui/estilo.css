@@ -706,7 +706,8 @@ html.em-close #cena canvas { cursor: default; }
 .cl-barra { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: linear-gradient(to top, rgba(14, 15, 18, 0.95), rgba(14, 15, 18, 0.82)); border-top: 1px solid var(--borda); pointer-events: auto; display: grid; gap: 6px; }
 .cl-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cl-ferramentas { display: flex; gap: 5px; flex: none; }
-.cl-ferramenta { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; height: 52px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); color: var(--texto-2); font-size: 0.66rem; font-weight: 650; cursor: pointer; }
+.cl-ferramenta { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; height: 52px; padding: 0 3px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); color: var(--texto-2); font-size: 0.66rem; font-weight: 650; cursor: pointer; }
+.cl-ferramenta > span { max-width: 100%; line-height: 1.05; text-align: center; hyphens: manual; }
 .cl-ferramenta kbd { position: absolute; top: 2px; right: 3px; min-width: 0; padding: 0 3px; font-size: 0.58rem; border-bottom-width: 1px; opacity: 0.7; }
 .cl-ferramenta.ativa { background: var(--amarelo); color: #17140a; border-color: transparent; box-shadow: 0 2px 0 var(--amarelo-escuro); }
 .cl-ferramenta.ativa kbd { color: #17140a; border-color: rgba(0, 0, 0, 0.3); }

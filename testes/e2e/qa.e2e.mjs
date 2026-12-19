@@ -852,6 +852,8 @@ async function cenarioToque(g) {
     .map((b) => { const r = b.getBoundingClientRect(); const sc = b.closest('.cl-itens, .cl-inventario, [class*="rolagem"], [class*="itens"]'); return { t: (b.dataset.item || b.dataset.ferramenta || b.dataset.acao || b.textContent).trim().slice(0, 20), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), rola: !!sc && sc.scrollWidth > sc.clientWidth }; })
     .filter((b) => (b.x < 0 || b.y < 0 || b.x + b.w > W + 1 || b.y + b.h > H + 1) && !b.rola || b.h < 44 || b.w < 44), { W, H });
   ok(!barra.length, `${tag}: botões do close da caixa dentro da tela e ≥ 44 px (${JSON.stringify(barra)})`);
+  const vaza = await sim(() => [...document.querySelectorAll('.close-ui .cl-ferramenta')].map((b) => { const r = b.getBoundingClientRect(), t = b.querySelector('span').getBoundingClientRect(); return { f: b.dataset.ferramenta, fora: Math.round(Math.max(r.left - t.left, t.right - r.right, r.top - t.top, t.bottom - r.bottom)) }; }).filter((k) => k.fora > 0));
+  ok(!vaza.length, `${tag}: rótulos das ferramentas cabem nos botões (${JSON.stringify(vaza)})`);
   await g.botao('.close-ui [data-item="tomada-20"]');
   // pinca (zoom) com dois dedos e arraste de um dedo no vazio (orbita)
   const c0 = await sim(() => window.sim.close.estado());
