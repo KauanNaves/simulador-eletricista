@@ -8,6 +8,9 @@ import { pendenciasDimensionar } from './circuitos.js';
 import { pendenciasFios } from './fios.js';
 import { pendenciasTeste } from './teste.js';
 import { criarMontagem, pendenciasModulos, pendenciasQuadro, caixasComFios, circuitosNoQuadro } from './montagem.js';
+import { ehModoLivre } from './normaComodos.js';
+
+export { ehModoLivre };
 
 export const ETAPAS = Object.freeze([
   { id: 'pedido', nome: 'Pedido do cliente' },
@@ -42,9 +45,15 @@ export function etapaAtual(estado) {
   return ETAPAS[estado.etapa];
 }
 
+/** Nome da etapa atual. No modo livre (casa sem pedido) a etapa 1 e "Modo livre". */
+export function nomeEtapa(estado, fase) {
+  const e = etapaAtual(estado);
+  return e.id === 'pedido' && fase && ehModoLivre(fase) ? 'Modo livre' : e.nome;
+}
+
 /** "Etapa 1/9 · Pedido do cliente" */
-export function rotuloEtapa(estado) {
-  return `Etapa ${estado.etapa + 1}/${ETAPAS.length} · ${etapaAtual(estado).nome}`;
+export function rotuloEtapa(estado, fase) {
+  return `Etapa ${estado.etapa + 1}/${ETAPAS.length} · ${nomeEtapa(estado, fase)}`;
 }
 
 export function ehUltimaEtapa(estado) {
@@ -81,6 +90,11 @@ export function progressoEtapa(estado, fase) {
   const caixas = inst.caixas || [];
   switch (etapaAtual(estado).id) {
     case 'marcar-pontos': {
+      if (ehModoLivre(fase)) {
+        // Modo livre: nada do pedido para cobrar; so precisa de algum ponto para ter o que instalar.
+        const n = inst.pontos.length;
+        return { feitos: n, total: n, pendencias: n ? [] : [{ id: 'pontos', texto: 'Marcar pelo menos um ponto (tomada, interruptor, luz ou chuveiro)' }] };
+      }
       const faltam = pedidoSemPonto(estado, fase);
       const total = (fase.pedido || []).reduce((s, i) => s + (i.quantidade ?? 1), 0);
       return { feitos: total - faltam.length, total, pendencias: faltam.map((f) => ({ id: f.pedidoId, texto: `Marcar ${f.descricao}` })) };

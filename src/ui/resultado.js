@@ -21,7 +21,7 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
   let etapaCorrigir = 'dimensionar';
 
   function nota(rotulo, valor, detalhe, classe = '') {
-    return h('div', { class: `nota ${classe}` }, h('span', { class: 'nota-rotulo' }, rotulo), h('strong', {}, numBR(valor, 0)), h('span', { class: 'nota-detalhe' }, detalhe));
+    return h('div', { class: `nota ${classe}` }, h('span', { class: 'nota-rotulo' }, rotulo), h('strong', {}, valor == null ? '—' : numBR(valor, 0)), h('span', { class: 'nota-detalhe' }, detalhe));
   }
 
   function render(av, instalacao) {
@@ -47,8 +47,8 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
           h('div', { class: 'notas' },
             nota('Nota final', p.final, p.aprovado ? 'aprovada' : 'reprovada', 'final'),
             nota('Segurança', p.seguranca, `${r.falhas.length} falha(s) · ${r.avisos.length} aviso(s)`),
-            nota('Custo', p.custo, `${reais(material.total)} · ${razao}% da ref.`),
-            nota('Tempo', p.tempo, mmss(tempoS)),
+            nota('Custo', p.custo, p.modoLivre ? `${reais(material.total)} · modo livre` : `${reais(material.total)} · ${razao}% da ref.`),
+            nota('Tempo', p.tempo, p.modoLivre ? `${mmss(tempoS)} · sem prazo` : mmss(tempoS)),
           ),
         ),
         h('div', { class: 'pc-corpo resultado-corpo', 'data-rolagem': 'resultado' },
@@ -103,7 +103,7 @@ export function criarResultado(raiz, { aoFechar, aoCorrigir, aoNovaObra }) {
                 h('td', {}, i.unidade === 'm' ? `${numBR(i.quantidade)} m` : `${i.quantidade} un`),
                 h('td', {}, reais(i.precoUnitario)),
                 h('td', {}, reais(i.total))))),
-              h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('td', {}, ''), h('td', {}, `ref. ${reais(referencia)}`), h('td', {}, reais(material.total)))),
+              h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('td', {}, ''), h('td', {}, referencia == null ? '' : `ref. ${reais(referencia)}`), h('td', {}, reais(material.total)))),
             )),
           ),
         ),

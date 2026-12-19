@@ -6,6 +6,7 @@ import { criarEstado } from './estado.js';
 import { montarExemploMontado } from './exemplo.js';
 import { resultadoDoTeste } from './teste.js';
 import { montagemDe, temEspelho, MODULOS, TIPOS_COMPONENTE } from './montagem.js';
+import { ehModoLivre } from './normaComodos.js';
 
 const arred2 = (v) => Math.round(v * 100) / 100;
 const limitar = (v) => Math.max(0, Math.min(100, v));
@@ -120,10 +121,15 @@ export function custoReferencia(fase, regras) {
   return valor;
 }
 
-/** Notas ponderadas. Reprovada se o motor reprovou, mesmo com nota. */
-export function calcularPontuacao({ resultado, custo, referencia, tempoS, regras }) {
+/**
+ * Notas ponderadas. Reprovada se o motor reprovou, mesmo com nota.
+ * Modo livre (casa sem pedido): nao ha obra de referencia nem prazo; custo e tempo ficam null e a nota final
+ * e a de seguranca (VALIDACAO.md, item 60).
+ */
+export function calcularPontuacao({ resultado, custo, referencia, tempoS, regras, modoLivre = false }) {
   const p = regras.pontuacao.pesos;
   const seguranca = notaSeguranca(resultado, regras);
+  if (modoLivre) return { aprovado: resultado.aprovado, seguranca, custo: null, tempo: null, final: seguranca, modoLivre: true };
   const custoNota = notaCusto(custo, referencia, regras);
   const tempo = notaTempo(tempoS, regras);
   const final = Math.round((seguranca * p.seguranca + custoNota * p.custo + tempo * p.tempo) * 10) / 10;
@@ -134,7 +140,8 @@ export function calcularPontuacao({ resultado, custo, referencia, tempoS, regras
 export function avaliarObra(estado, fase, regras, tempoS) {
   const resultado = resultadoDoTeste(estado, fase, regras);
   const material = custoMaterial(estado, fase, regras);
-  const referencia = custoReferencia(fase, regras);
-  const pontuacao = calcularPontuacao({ resultado, custo: material.total, referencia, tempoS, regras });
+  const modoLivre = ehModoLivre(fase);
+  const referencia = modoLivre ? null : custoReferencia(fase, regras);
+  const pontuacao = calcularPontuacao({ resultado, custo: material.total, referencia, tempoS, regras, modoLivre });
   return { resultado, material, referencia, pontuacao, tempoS };
 }
