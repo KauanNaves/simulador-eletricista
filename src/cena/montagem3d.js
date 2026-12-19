@@ -250,7 +250,6 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       }
       if (usaSuporte && desc.fixado && fixadoAntes === false) {
         // Parafusos do suporte girando.
-        apertarBorne(est.suporte, '__', true);
         for (const n of ['parafuso:1', 'parafuso:2']) {
           const pt = est.suporte.userData.partes[n];
           if (pt) {

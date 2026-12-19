@@ -244,9 +244,9 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!g.movido) return;
     if (g.tipo === 'arrastarFio') {
       const borne = escolherAlvo(m3d.naTela(ui.onde).filter((c) => c.tipo === 'borne'), e.clientX, e.clientY, { ferramenta: 'mao', selecionado: g.fio, raioPx: raioPx() });
-      if ((borne?.id ?? null) !== g.borne && borne) som.tocar('encaixe');
-      g.borne = borne?.id ?? null;
-      m3d.arrastarPonta(g.fio, e.clientX, e.clientY, g.borne);
+      if ((borne?.id ?? null) !== g.snap && borne) som.tocar('encaixe');
+      g.snap = borne?.id ?? null;
+      m3d.arrastarPonta(g.fio, e.clientX, e.clientY, g.snap);
     } else if (g.tipo === 'arrastarComponente') {
       const q = montagemDe(estado()).quadro;
       const t = q.trilho.find((k) => k.componente.id === g.componenteId);
@@ -286,7 +286,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const g = gestoDoPressionar(alvo, ctx);
     if (!g) return;
     close.arrastar.iniciar(m3d.alca, { som: false });
-    ui.gesto = { ...g, alvo, x0: x, y0: y, t0: t ?? performance.now(), tPerf: performance.now(), movido: false, cliques: 0, borne: null, posicao: null };
+    ui.gesto = { ...g, alvo, x0: x, y0: y, t0: t ?? performance.now(), tPerf: performance.now(), movido: false, cliques: 0, snap: null, posicao: null };
     if (g.tipo === 'decape') selecionar(g.fio);
   });
 
@@ -316,7 +316,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         m3d.decapeAoVivo(g.fio, null);
         return executar(acaoDoToque(g.alvo, ctx));
       }
-      const mm = mmDoDecape(dur);
+      // Soltar fixa o que o medidor mostrava (celular lento: o valor nao pula depois de soltar).
+      const mm = g.mmVisto ?? mmDoDecape(dur);
       const mudou = aplicar(decapar, fase, g.fio, mm);
       if (!mudou) m3d.decapeAoVivo(g.fio, null);
       close.animarFerramenta('decapar');
@@ -340,13 +341,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (g.tipo === 'arrastarFio' && g.movido) {
-      if (g.borne && aplicar(ligar, fase, g.fio, g.borne)) {
+      if (g.snap && aplicar(ligar, fase, g.fio, g.snap)) {
         som.tocar('encaixe');
         selecionar(null);
         ferramenta('chave');
       } else {
         m3d.soltarPonta(g.fio);
-        if (g.borne) avisar('Esse borne já tem 2 fios.');
+        if (g.snap) avisar('Esse borne já tem 2 fios.');
       }
       return;
     }
@@ -459,6 +460,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       const dur = (performance.now() - g.tPerf) / 1000;
       if (dur >= TOQUE_MAX_S) {
         const mm = mmDoDecape(dur);
+        g.mmVisto = mm;
         m3d.decapeAoVivo(g.fio, mm);
         const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
         tela.medidor({ mm, faixa: avaliarDecape(mm, regras), maxMm: Math.min(DECAPE_MAX_MM, 25), idealMin: idealMinMm, idealMax: idealMaxMm, okMin: idealMinMm - folgaMm, okMax: idealMaxMm + folgaMm });
