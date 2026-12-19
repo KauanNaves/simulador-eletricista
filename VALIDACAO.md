@@ -191,3 +191,17 @@ Decisão do Engenheiro: no Livre a casa vem só com obra civil; a única coisa e
 86. **Save antigo do Livre** (rodada 6, com quadro e geral automáticos): é **descartado** e o jogo avisa "A casa foi reiniciada do zero".
 
 87. **Obra na fase da elétrica** (não é norma): a casa do editor vem sem móveis, louças e ducha; só o ralo do box e escada, sacos de cimento e balde nos cantos. O banheiro pronto do Livre vem sem lavatório e vaso (a Obra guiada do banheiro mantém).
+
+## Divisão, balcão e eletroduto pelo piso (rodada 9) — a validar pelo Kauan
+
+Pedido do Kauan: separar cômodos sem parede, como o balcão entre cozinha e sala. Valores em `regras.json` → `obraCivil`. Testes em `testes/balcao.test.js`; e2e em `testes/e2e/balcao.e2e.mjs`.
+
+88. **Divisão (sem parede)** (a antiga "Linha virtual", agora ferramenta própria no editor): separa os cômodos sem parede nenhuma. Cada lado é um cômodo com nome próprio e conta separado nos **mínimos da NBR 5410** (luz e TUG). Não precisa de porta entre os dois lados. No 3D: uma **junta escura de 1,2 cm** no contrapiso marca o limite.
+89. **Balcão / meia-parede**: bloco cerâmico de **15 cm**, altura padrão **110 cm** (ajustável de **90 a 120 cm**, de 5 em 5). Separa os cômodos como a divisão e **não pede porta** (é aberto por cima). Fisicamente é sólido: o jogador não atravessa. **Não leva porta, janela nem quadro** de distribuição.
+90. **Tampo do balcão**: granito escuro simples de **3 cm** de espessura com **3 cm de beiral** nas duas faces (e na ponta solta). Onde o balcão encosta numa parede, o tampo para na parede.
+91. **Ponto no balcão** (tomada de bancada, interruptor, caixa): vai nas duas faces e pertence ao cômodo **do lado da face**. Distância mínima de **10 cm do piso** (Livre) e de **12 cm do topo do balcão** (no lugar dos 12 cm do teto). Na Obra guiada, o ponto sobe com a roda só até 12 cm do topo.
+92. **Eletroduto pelo piso**: desce pela face da parede (ou do balcão) até o piso, anda **embutido no contrapiso** por eixos (como na laje), com o eixo **3 cm abaixo da face do contrapiso**, e sobe na outra parede ou no balcão. Vale para qualquer parede, com um ponto de passagem no piso (clique no chão). O comprimento conta a descida e a subida.
+93. **Balcão não chega na laje**: conduíte entre o balcão e qualquer parede vai **sempre pelo piso**. Do balcão (ou do piso) direto para a laje **não há rota**: passe antes por uma parede inteira. Entre paredes comuns continua indo pela laje, a não ser que o jogador clique no piso.
+94. **Conduíte no piso (3D)**: corrugado **laranja** (reforçado, como na laje) numa **canaleta aberta, ainda sem argamassa** (fundo escuro e rebarba clara dos lados). As regras de ocupação valem iguais (são do eletroduto, não da superfície). A regra de curvas não existe no jogo (nem na parede, nem na laje).
+95. **Save da planta**: o formato sobe para a **versão 2** (balcão com altura). Projeto antigo (v1) abre igual: a linha virtual vira Divisão, e parede v1 de espessura 0 sem marca também vira Divisão.
+
