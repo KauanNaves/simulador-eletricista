@@ -1,6 +1,7 @@
 // Etapas 2 e 3: marcar pontos e chumbar caixinhas. Funcoes puras sobre o estado (sem three.js, sem DOM).
 // Tudo em cm. Os pontos ficam em estado.instalacao.pontos no formato do motor; as caixas em
 // estado.instalacao.caixas ({ id, pontoId, tipo }), que o motor usa nas boas praticas.
+import { PISO_ELETRODUTO, BALCAO } from './planta/catalogo.js';
 
 export const FERRAMENTAS_PONTO = Object.freeze([
   { tecla: '1', tipo: 'tomada', nome: 'Tomada' },
@@ -19,6 +20,10 @@ export const NOME_PONTO = Object.freeze({ tomada: 'Tomada', interruptor: 'Interr
 
 const TOL_CM = 1.5;
 const ALTURA_MIN_CM = 5;
+/** Eixo do eletroduto no contrapiso (cm abaixo da face do piso). */
+export const PROFUNDIDADE_PISO_CM = PISO_ELETRODUTO.profundidadeCm;
+/** Folga minima entre a caixa e o topo do balcao (o tampo fica em cima). */
+export const FOLGA_TOPO_BALCAO_CM = BALCAO.folgaTopoCm;
 
 const dentro = (v, a, b, tol = TOL_CM) => v >= a - tol && v <= b + tol;
 const perto = (a, b, tol = TOL_CM) => Math.abs(a - b) <= tol;
@@ -31,18 +36,20 @@ const SONDA_CM = 3; // do outro lado da face: outro retangulo do mesmo comodo (e
  * (emenda) nao e parede. Na casa (areas com `bordas`), linha virtual (sem solido do outro lado) tambem nao.
  * A conferencia e no ponto (um lado pode ser parede num trecho e emenda noutro).
  */
-function ladoEhParede(fase, a, normal, x, z) {
+function paredeAtras(fase, a, normal, x, z) {
   const sx = x - normal.x * SONDA_CM;
   const sz = z - normal.z * SONDA_CM;
-  if (fase.geometria.areas.some((k) => k !== a && k.comodo === a.comodo && naArea(k, sx, sz))) return false;
-  if (!a.bordas) return true; // banheiro de treino: todos os lados sao parede
-  return (fase.geometria.paredes || []).some((s) => sx >= Math.min(s.x1, s.x2) - 0.5 && sx <= Math.max(s.x1, s.x2) + 0.5 && sz >= Math.min(s.z1, s.z2) - 0.5 && sz <= Math.max(s.z1, s.z2) + 0.5);
+  if (fase.geometria.areas.some((k) => k !== a && k.comodo === a.comodo && naArea(k, sx, sz))) return null;
+  if (!a.bordas) return {}; // banheiro de treino: todos os lados sao parede
+  return (fase.geometria.paredes || []).find((s) => sx >= Math.min(s.x1, s.x2) - 0.5 && sx <= Math.max(s.x1, s.x2) + 0.5 && sz >= Math.min(s.z1, s.z2) - 0.5 && sz <= Math.max(s.z1, s.z2) + 0.5) ?? null;
 }
 
 /**
- * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje', normal, comodo, plano } ou null.
+ * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje'|'piso', normal, comodo, plano, topoCm, balcao? } ou null.
  * Parede = face interna de um comodo (geometria.areas, um ou mais retangulos por comodo); a normal aponta
  * para dentro do comodo. `plano` ({ eixo: 'x'|'z', valor }) e a face exata da parede (encaixar usa).
+ * `topoCm`: ate onde a parede sobe (pe-direito; no balcao, a altura dele). Acima do balcao nao ha parede.
+ * Piso = face do contrapiso (y = 0) dentro de um comodo: so o eletroduto passa por ele.
  */
 export function superficieEm(fase, pos) {
   const areas = fase.geometria.areas;
@@ -51,6 +58,10 @@ export function superficieEm(fase, pos) {
     return a ? { tipo: 'laje', normal: { x: 0, y: -1, z: 0 }, comodo: a.comodo } : null;
   }
   if (pos.y < 0) return null;
+  if (pos.y <= 0.5) {
+    const a = areas.find((k) => naArea(k, pos.x, pos.z, -0.5));
+    return a ? { tipo: 'piso', normal: { x: 0, y: 1, z: 0 }, comodo: a.comodo } : null;
+  }
   for (const a of areas) {
     const x2 = a.x + a.larguraCm;
     const z2 = a.z + a.profundidadeCm;
@@ -63,7 +74,12 @@ export function superficieEm(fase, pos) {
       [emX && perto(pos.z, z2), { x: 0, y: 0, z: -1 }, 'z', z2, pos.x, z2],
     ];
     for (const [ok, normal, eixo, valor, fx, fz] of lados) {
-      if (ok && ladoEhParede(fase, a, normal, fx, fz)) return { tipo: 'parede', normal, comodo: a.comodo, plano: { eixo, valor } };
+      if (!ok) continue;
+      const atras = paredeAtras(fase, a, normal, fx, fz);
+      if (!atras) continue;
+      const topoCm = atras.balcao ? atras.alturaCm : fase.peDireitoCm;
+      if (pos.y > topoCm + 0.5) continue; // acima do balcao: vao aberto
+      return { tipo: 'parede', normal, comodo: a.comodo, plano: { eixo, valor }, topoCm, ...(atras.balcao ? { balcao: true } : {}) };
     }
   }
   return null;
@@ -74,6 +90,7 @@ export function encaixar(fase, pos, sup = superficieEm(fase, pos)) {
   const p = { x: Math.round(pos.x), y: Math.round(pos.y), z: Math.round(pos.z) };
   if (!sup) return p;
   if (sup.tipo === 'laje') p.y = fase.peDireitoCm;
+  else if (sup.tipo === 'piso') p.y = -PROFUNDIDADE_PISO_CM;
   else {
     const plano = sup.plano ?? superficieEm(fase, pos)?.plano;
     if (plano) p[plano.eixo] = plano.valor;
@@ -94,7 +111,9 @@ export function validarMarcacao(fase, tipo, pos) {
   if (!sup) return 'Mire numa parede ou na laje de um cômodo.';
   if (tipo === 'luz') return sup.tipo === 'laje' ? null : 'O ponto de luz vai na laje (teto).';
   if (sup.tipo === 'laje') return `${NOME_PONTO[tipo]} vai na parede, não na laje.`;
+  if (sup.tipo === 'piso') return `${NOME_PONTO[tipo]} vai na parede (pelo piso só passa eletroduto).`;
   if (pos.y < ALTURA_MIN_CM) return 'Muito perto do piso.';
+  if (sup.balcao && pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM) return `Muito perto do topo do balcão (deixe ${FOLGA_TOPO_BALCAO_CM} cm).`;
   if (tipo === 'chuveiro' && !naParedeDoBox(fase, pos, sup)) return 'O ponto do chuveiro vai numa parede do box.';
   return null;
 }
@@ -135,7 +154,9 @@ export function ajustarAltura(estado, fase, pontoId, deltaCm) {
   if (!p || p.tipo === 'luz' || !deltaCm) return estado;
   // A caixa (e os eletrodutos que chegam nela) estao na posicao antiga: tire a caixa antes.
   if (caixasDe(estado).some((c) => c.pontoId === pontoId)) return estado;
-  const y = Math.min(fase.peDireitoCm - 10, Math.max(ALTURA_MIN_CM, Math.round(p.alturaCm + deltaCm)));
+  const sup = superficieEm(fase, p.posicao);
+  const teto = sup?.balcao ? sup.topoCm - FOLGA_TOPO_BALCAO_CM : fase.peDireitoCm - 10;
+  const y = Math.min(teto, Math.max(ALTURA_MIN_CM, Math.round(p.alturaCm + deltaCm)));
   if (y === p.alturaCm) return estado;
   const novo = { ...p, alturaCm: y, posicao: { ...p.posicao, y } };
   if (novo.tipo === 'chuveiro' && validarMarcacao(fase, 'chuveiro', novo.posicao)) return estado;

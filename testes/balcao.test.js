@@ -8,6 +8,14 @@ import { validarProjeto, importarProjeto } from '../src/jogo/planta/armazenament
 import { tipoParede, BALCAO } from '../src/jogo/planta/catalogo.js';
 import { blocosDaFase, obstaculosDaFase } from '../src/cena/planta.js';
 import { resumoComodos } from '../src/jogo/normaComodos.js';
+import { superficieEm, validarMarcacao, marcarPonto, ajustarAltura, PROFUNDIDADE_PISO_CM } from '../src/jogo/obra.js';
+import { rotaOrtogonal, tracarEletroduto, comprimentoCm, adicionarPassagem } from '../src/jogo/tracado.js';
+import {
+  prepararFaseLivre, criarEstadoLivre, colocarPonto, colocarQuadro, colocarComponente, tracarEletrodutoLivre, passarFio, alternarComponente,
+  energizar, energiaLivre, validarColocacao, validarQuadro,
+} from '../src/jogo/livre.js';
+import { decapar, ligar, apertar } from '../src/jogo/montagem.js';
+import { criarJogo } from '../src/jogo/estado.js';
 
 const W = (id, x1, z1, x2, z2, extra = { espessuraCm: 15 }) => ({ id, x1, z1, x2, z2, ...extra });
 const retangulo = (x1, z1, x2, z2) => [W('a', x1, z1, x2, z1), W('b', x2, z1, x2, z2), W('c', x1, z2, x2, z2), W('d', x1, z1, x1, z2)];
@@ -95,5 +103,124 @@ describe('save: migracao v1 -> v2', () => {
     expect(tipoParede(p.paredes.find((w) => w.id === 'z'))).toBe('divisao'); // espessura 0 sem a marca
     const comBalcao = importarProjeto(JSON.stringify(casaSalaCozinha())).projeto;
     expect(comBalcao.paredes.find((w) => w.id === 'm')).toMatchObject({ balcao: true, alturaCm: 110, espessuraCm: 15 });
+  });
+});
+
+// ---------- jogo: pontos no balcao e eletroduto pelo contrapiso ----------
+const faseCasa = () => projetoParaFase(casaSalaCozinha()).fase;
+const PISO_Y = -PROFUNDIDADE_PISO_CM;
+
+describe('jogo: balcao (superficie) e pontos', () => {
+  const fase = faseCasa();
+  it('as duas faces do balcao sao parede ate o topo; cada face e do comodo do seu lado', () => {
+    expect(superficieEm(fase, { x: 307.5, y: 90, z: 200 })).toMatchObject({ tipo: 'parede', comodo: 'cozinha', balcao: true, topoCm: 110, normal: { x: 1, y: 0, z: 0 } });
+    expect(superficieEm(fase, { x: 292.5, y: 90, z: 200 })).toMatchObject({ tipo: 'parede', comodo: 'sala', balcao: true, normal: { x: -1, y: 0, z: 0 } });
+    expect(superficieEm(fase, { x: 307.5, y: 150, z: 200 })).toBeNull(); // acima do balcao: vao aberto
+    expect(superficieEm(fase, { x: 450, y: 0, z: 200 })).toMatchObject({ tipo: 'piso', comodo: 'cozinha' });
+  });
+
+  it('obra guiada: tomada de bancada no balcao vai para a cozinha; topo do balcao limita a altura', () => {
+    let e = criarJogo(fase).estado;
+    expect(validarMarcacao(fase, 'tomada', { x: 307.5, y: 105, z: 200 })).toMatch(/topo do balcão/);
+    expect(validarMarcacao(fase, 'tomada', { x: 450, y: 0, z: 200 })).toMatch(/piso/);
+    e = marcarPonto(e, fase, 'tomada', { x: 307.5, y: 90, z: 200 });
+    const p = e.instalacao.pontos.at(-1);
+    expect(p).toMatchObject({ tipo: 'tomada', comodo: 'cozinha', alturaCm: 90 });
+    const subiu = ajustarAltura(e, fase, p.id, 50).instalacao.pontos.at(-1);
+    expect(subiu.alturaCm).toBe(110 - 12);
+  });
+
+  it('Livre: tomada no balcao (lado da sala) e da sala; quadro nao vai no balcao', () => {
+    const fl = prepararFaseLivre(fase, regras);
+    const e = criarEstadoLivre(fl);
+    const r = colocarPonto(e, fl, 'tomada-10', { x: 292.5, y: 95, z: 200 });
+    expect(r.erro).toBeUndefined();
+    expect(r.estado.instalacao.pontos[0].comodo).toBe('sala');
+    expect(validarColocacao(e, fl, 'tomada-10', { x: 292.5, y: 100, z: 200 })).toMatch(/topo do balcão/);
+    expect(validarQuadro(e, fl, regras, 12, { x: 307.5, y: 60, z: 200 })).toMatch(/balcão/);
+  });
+});
+
+describe('tracado: eletroduto pelo contrapiso', () => {
+  const fase = faseCasa();
+  const quadro = { x: 7.5, y: 170, z: 100, normal: { x: 1, y: 0, z: 0 } };
+  const tomadaBalcao = { x: 307.5, y: 90, z: 200, normal: { x: 1, y: 0, z: 0 } };
+
+  it('parede -> balcao: desce ao piso, anda no contrapiso por eixos e sobe no balcao (nao vai pela laje)', () => {
+    const r = rotaOrtogonal(quadro, tomadaBalcao, fase);
+    expect(r.map((p) => [p.x, p.y, p.z])).toEqual([[7.5, PISO_Y, 100], [307.5, PISO_Y, 100], [307.5, PISO_Y, 200], [307.5, 90, 200]]);
+    expect(r.every((p) => p.y < fase.peDireitoCm)).toBe(true);
+    expect(r[1].normal).toEqual({ x: 0, y: 1, z: 0 }); // quina no contrapiso
+    expect(r[2].normal).toEqual(tomadaBalcao.normal); // pe do balcao: rasgo da face ate o piso
+    expect(comprimentoCm([quadro, ...r])).toBeCloseTo(170 + 3 + 300 + 100 + 93, 5);
+  });
+
+  it('balcao -> laje nao tem rota; parede comum -> piso (passagem) -> parede comum vale', () => {
+    expect(rotaOrtogonal(tomadaBalcao, { x: 450, y: 270, z: 200, normal: { x: 0, y: -1, z: 0 } }, fase)).toBeNull();
+    const baixa = { x: 592.5, y: 30, z: 300, normal: { x: -1, y: 0, z: 0 } };
+    let t = { de: 'QD', diametroMm: 25, caminho: [quadro] };
+    t = adicionarPassagem(t, fase, { x: 150.2, y: 0, z: 300.4 });
+    expect(t.caminho.at(-1)).toMatchObject({ x: 150, y: PISO_Y, z: 300, normal: { x: 0, y: 1, z: 0 } });
+    expect(t.caminho[1]).toMatchObject({ x: 7.5, y: PISO_Y }); // desceu pela parede
+    const fim = rotaOrtogonal(t.caminho.at(-1), baixa, fase);
+    expect(fim.at(-2)).toMatchObject({ x: 592.5, y: PISO_Y, z: 300 });
+    expect(fim.at(-1)).toMatchObject({ y: 30 });
+    // do piso nao sobe para a laje direto
+    expect(adicionarPassagem(t, fase, { x: 450, y: 270, z: 200 })).toBe(t);
+  });
+
+  it('obra guiada: eletroduto do quadro ate a caixa do balcao passa pelo piso', () => {
+    let e = criarJogo(fase).estado;
+    e = marcarPonto(e, fase, 'tomada', { x: 307.5, y: 90, z: 200 });
+    const p = e.instalacao.pontos.at(-1);
+    e = { ...e, instalacao: { ...e.instalacao, caixas: [{ id: `cx-${p.id}`, pontoId: p.id, tipo: '4x2' }] } };
+    e = tracarEletroduto(e, fase, 'QD', [], `cx-${p.id}`, 25);
+    const el = e.instalacao.eletrodutos.at(-1);
+    expect(el).toBeTruthy();
+    expect(el.caminho.some((q) => q.normal.y === 1 && q.y === PISO_Y)).toBe(true);
+    expect(el.caminho.some((q) => q.y >= fase.peDireitoCm)).toBe(false);
+  });
+
+  it('Livre do zero: quadro -> piso -> tomada do balcao, fios passados e a tomada fica energizada', () => {
+    const fl = prepararFaseLivre(fase, regras);
+    let e = criarEstadoLivre(fl);
+    const lp = (st, ponta, borne) => apertar(ligar(decapar(st, fl, ponta, 11), fl, ponta, borne), borne);
+    const fio = (st, de, ate, s, cor) => {
+      const r = passarFio(st, fl, regras, { secaoMm2: s, cor }, de, ate);
+      expect(r.erro).toBeUndefined();
+      return [r.estado, r.fioId];
+    };
+    let r = colocarQuadro(e, fl, regras, 12, { x: 7.5, y: 150, z: 250 });
+    expect(r.erro).toBeUndefined();
+    e = r.estado;
+    let geral, q;
+    ({ estado: e, componenteId: geral } = colocarComponente(e, { tipo: 'disjuntor', polos: 2, curva: 'C', correnteA: 40 }));
+    ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 20 }));
+    e = tracarEletrodutoLivre(e, fl, 'PD', [], 'QD', 32);
+    let fF, fN, fT;
+    [e, fF] = fio(e, 'padrao', 'quadro', 10, 'preto');
+    [e, fN] = fio(e, 'padrao', 'quadro', 10, 'azul-claro');
+    [e, fT] = fio(e, 'padrao', 'quadro', 10, 'verde-amarelo');
+    e = lp(e, `${fF}@quadro`, `dj:${geral}:in:1`);
+    e = lp(e, `${fN}@quadro`, `dj:${geral}:in:2`);
+    e = lp(e, `${fT}@quadro`, 'barra-terra:8');
+    r = colocarPonto(e, fl, 'tomada-20', { x: 307.5, y: 90, z: 200 });
+    expect(r.erro).toBeUndefined();
+    e = r.estado;
+    const cx = `cx-${r.pontoId}`;
+    e = tracarEletrodutoLivre(e, fl, 'QD', [], cx, 25);
+    const el = e.instalacao.eletrodutos.at(-1);
+    expect(el.ate).toBe(cx);
+    expect(el.caminho.some((p) => p.normal.y === 1)).toBe(true);
+    let tF, tN;
+    [e, tF] = fio(e, 'quadro', cx, 2.5, 'preto');
+    [e, tN] = fio(e, 'quadro', cx, 2.5, 'azul-claro');
+    e = lp(e, `${tF}@quadro`, `dj:${q}:out`);
+    e = lp(e, `${tF}@${cx}`, `mod:${cx}:F`);
+    e = lp(e, `${tN}@quadro`, 'barra-neutro:1');
+    e = lp(e, `${tN}@${cx}`, `mod:${cx}:N`);
+    e = energizar(alternarComponente(alternarComponente(e, geral), q), fl, regras);
+    const en = energiaLivre(e, fl, regras);
+    expect(en.tomadas[r.pontoId].tensaoV).toBeGreaterThan(150);
   });
 });
