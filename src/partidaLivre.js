@@ -11,6 +11,7 @@ import { criarCena } from './cena/index.js';
 import { criarLivre3d } from './cena/livre3d.js';
 import { criarHudLivre } from './ui/hudLivre.js';
 import { criarMenuJogo, listaTeclas } from './ui/menuJogo.js';
+import { opcoesDeControle } from './ui/opcoesJogo.js';
 import { criarContadorFps } from './ui/fps.js';
 import { criarInteracaoLivre } from './interacaoLivre.js';
 import { criarMontagemClose } from './montagemClose.js';
@@ -69,6 +70,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   ]);
   const menu = criarMenuJogo(raizHud, {
     som,
+    opcoes: opcoesDeControle(cena.controles),
     ajuda: teclas,
     aoAbrir: (v) => aoPainel(v),
     itens: [

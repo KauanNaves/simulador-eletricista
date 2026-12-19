@@ -37,13 +37,20 @@ describe('balanco de caminhada', () => {
     for (let t = 0; t < segundos; t += 1 / 60) vals.push(avancarBalanco(b, cmPorS / 60, 1 / 60, ligado));
     return vals;
   };
-  it('andando oscila ate ±1 cm', () => {
-    const vals = andar(criarBalanco(), 3, 140);
+  it('andando oscila ate ±BALANCO_CM (sutil: no maximo 1 cm)', () => {
+    expect(BALANCO_CM).toBeLessThanOrEqual(1);
+    const vals = andar(criarBalanco(), 3, 320);
     const max = Math.max(...vals);
     const min = Math.min(...vals);
     expect(max).toBeLessThanOrEqual(BALANCO_CM + 1e-9);
-    expect(max).toBeGreaterThan(0.8);
-    expect(min).toBeLessThan(-0.8);
+    expect(max).toBeGreaterThan(0.8 * BALANCO_CM);
+    expect(min).toBeLessThan(-0.8 * BALANCO_CM);
+  });
+  it('andando a 320 cm/s balanca devagar (no maximo ~2,5 ciclos por segundo)', () => {
+    const vals = andar(criarBalanco(), 4, 320);
+    let subidas = 0;
+    for (let i = 1; i < vals.length; i++) if (vals[i - 1] < 0 && vals[i] >= 0) subidas++;
+    expect(subidas / 4).toBeLessThanOrEqual(2.5);
   });
   it('parado nao balanca: volta a 0 e fica em 0', () => {
     const b = criarBalanco();

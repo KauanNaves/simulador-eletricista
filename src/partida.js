@@ -26,6 +26,7 @@ import { criarToque } from './ui/toque.js';
 import { telaCheiaPaisagem } from './pwa.js';
 import { som } from './cena/som.js';
 import { criarMenuJogo, listaTeclas } from './ui/menuJogo.js';
+import { opcoesDeControle } from './ui/opcoesJogo.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 import { ligarSonsDoJogo } from './somDoJogo.js';
@@ -101,6 +102,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
   // Tela limpa: som, ajuda, pedido, instrucoes, planta, editar planta e sair ficam no menu ☰ do canto.
   const menu = criarMenuJogo(raizHud, {
     som,
+    opcoes: opcoesDeControle(cena.controles),
     ajuda: listaTeclas([
       [['W', 'A', 'S', 'D'], 'andar (Shift corre) · mouse olha'],
       ['Clique', 'usa a ferramenta da etapa na mira'],
