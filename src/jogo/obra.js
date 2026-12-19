@@ -15,7 +15,7 @@ export const TIPOS_CAIXA = Object.freeze([
   { tecla: '3', tipo: 'octogonal', nome: 'Octogonal' },
 ]);
 
-export const NOME_PONTO = Object.freeze({ tomada: 'Tomada', interruptor: 'Interruptor', luz: 'Ponto de luz', chuveiro: 'Chuveiro' });
+export const NOME_PONTO = Object.freeze({ tomada: 'Tomada', interruptor: 'Interruptor', luz: 'Ponto de luz', chuveiro: 'Chuveiro', caixa: 'Caixa de passagem' });
 
 const TOL_CM = 1.5;
 const ALTURA_MIN_CM = 5;

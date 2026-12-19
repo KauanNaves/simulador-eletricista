@@ -1,0 +1,341 @@
+// Uma partida do modo Livre (sandbox) numa fase: banheiro pronto (casa rapida) ou uma casa do editor.
+// Estado (src/jogo/livre.js, energia ao vivo a cada mudanca), cena 3D (montagem sempre ativa + src/cena/livre3d.js),
+// HUD limpo (src/ui/hudLivre.js e o menu ☰), interacao (src/interacaoLivre.js), close da montagem, som, toque e save.
+import { criarJogo, alternarVista } from './jogo/estado.js';
+import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre,
+  alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
+  GERAL_LIVRE, catalogoLivre } from './jogo/livre.js';
+import { inspecionarLivre } from './jogo/inspecaoLivre.js';
+import * as montagem from './jogo/montagem.js';
+import { criarCena } from './cena/index.js';
+import { criarLivre3d } from './cena/livre3d.js';
+import { criarHudLivre } from './ui/hudLivre.js';
+import { criarMenuJogo, listaTeclas } from './ui/menuJogo.js';
+import { criarContadorFps } from './ui/fps.js';
+import { criarInteracaoLivre } from './interacaoLivre.js';
+import { criarMontagemClose } from './montagemClose.js';
+import { criarToque } from './ui/toque.js';
+import { telaCheiaPaisagem } from './pwa.js';
+import { som } from './cena/som.js';
+import { ligarSonsDoJogo } from './somDoJogo.js';
+import { h } from './ui/dom.js';
+
+const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
+
+/**
+ * fase, regras, storage (ou null), raizHud, container, rotulos, dev, fps (contador so com ?dev=1), telaDeToque,
+ * aoSair() (volta para a tela inicial), casa: null ou { aoEditarPlanta() }.
+ * Devolve { jogo, cena, interacao, iniciar(save|null), destruir(), salvarAgora(), sim }.
+ */
+export function criarPartidaLivre({ fase, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null }) {
+  let vivo = true;
+  let iniciado = false;
+  const jogo = criarJogo(fase, { depois: (novo) => energizar(sincronizarTipos(novo), fase, regras) });
+  jogo.aplicar(() => criarEstadoLivre(fase));
+  const cena = criarCena({ container, camadaRotulos: rotulos, fase });
+  const livre3d = criarLivre3d({ cena, fase });
+  raizHud.replaceChildren();
+  raizHud.classList.add('livre');
+
+  let interacao = null;
+  const hudLivre = criarHudLivre(raizHud, {
+    catalogo: catalogoLivre(regras),
+    acoes: {
+      aoSlot: (i) => interacao.escolher(i + 1),
+      aoEscolherItem: (id) => {
+        interacao.definirItem(id);
+        hudLivre.abrirMaterial(false);
+      },
+      aoMaterial: (aberto) => aoPainel(aberto),
+    },
+  });
+
+  // Menu ☰: som, ajuda, material, inspecao, planta, editar planta (casa), sair.
+  const teclas = listaTeclas([
+    [['W', 'A', 'S', 'D'], 'andar (Shift corre) · mouse olha'],
+    [['1', '…', '9'], 'escolhe a posição da barra (ou a roda do mouse)'],
+    ['Tab', 'menu de equipamentos (ou I)'],
+    ['Clique', 'usa o item: coloca, traça conduíte, passa fio, liga disjuntor/interruptor'],
+    ['E', 'monta de perto (close) a caixa ou o quadro mirado'],
+    [['Clique dir.'], 'tira o que está na mira (no conduíte: desfaz o último ponto)'],
+    [['Ctrl', 'Z'], 'desfaz'],
+    ['F', 'inspeção (NBR 5410)'],
+    ['M', 'planta baixa'],
+    ['Esc', 'fecha painel / solta o mouse'],
+  ]);
+  const menu = criarMenuJogo(raizHud, {
+    som,
+    ajuda: teclas,
+    aoAbrir: (v) => aoPainel(v),
+    itens: [
+      { id: 'material', texto: 'Material', tecla: 'Tab', acao: () => hudLivre.abrirMaterial(true) },
+      { id: 'inspecao', texto: 'Inspeção (NBR 5410)', tecla: 'F', acao: () => abrirInspecao() },
+      { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
+      ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
+      { id: 'recomecar', texto: 'Recomeçar esta casa (apaga)', acao: () => recomecar() },
+      { id: 'sair', texto: 'Sair para o início', acao: () => sair() },
+    ],
+  });
+
+  // Barra de teclas do rodape: so nos primeiros segundos da primeira partida (depois, so na Ajuda).
+  let primeiraVez = false;
+  try {
+    primeiraVez = !storage?.getItem(CHAVE_DICAS);
+  } catch {
+    primeiraVez = false;
+  }
+  const rodape = h('div', { class: 'hud-controles livre-rodape', hidden: true },
+    h('span', {}, h('kbd', {}, 'WASD'), ' andar'), h('span', {}, h('kbd', {}, '1–9'), ' barra'), h('span', {}, h('kbd', {}, 'Tab'), ' material'),
+    h('span', {}, h('kbd', {}, 'E'), ' de perto'), h('span', {}, h('kbd', {}, 'F'), ' inspeção'), h('span', {}, h('kbd', {}, 'Ctrl+Z'), ' desfaz'));
+  raizHud.append(rodape);
+  const fpsEl = h('div', { class: 'hud-fps', hidden: true }, '-- FPS');
+  raizHud.append(fpsEl);
+  if (fps) cena.aoQuadro(criarContadorFps(fpsEl));
+
+  function painelAberto() {
+    return hudLivre.painelAberto || menu.aberto;
+  }
+  function aoPainel(aberto) {
+    if (aberto) cena.controles.soltar();
+    cena.controles.ativo = jogo.estado.vista === 'primeira-pessoa' && !painelAberto();
+  }
+
+  let montagemClose = null;
+  interacao = criarInteracaoLivre({
+    jogo, cena, hud: hudLivre, livre3d, fase, regras, som, dev,
+    pronto: () => iniciado && vivo,
+    painelAberto,
+    montagem: () => montagemClose,
+  });
+  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
+  const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
+
+  function abrirInspecao() {
+    hudLivre.abrirInspecao(inspecionarLivre(jogo.estado, fase, regras));
+  }
+  function alternarPlanta() {
+    jogo.aplicar(alternarVista);
+    cena.definirVista(jogo.estado.vista);
+    if (jogo.estado.vista === 'primeira-pessoa' && !toque) cena.controles.travar();
+  }
+  function sair() {
+    salvarAgora();
+    aoSair();
+  }
+  function recomecar() {
+    apagarLivre(storage, fase.id);
+    jogo.aplicar(() => criarEstadoLivre(fase));
+    interacao.avisar('Casa limpa: comece de novo.', 2000);
+  }
+
+  // ---------- teclado global (paineis) ----------
+  const aoTecla = (e) => {
+    if (!vivo || !iniciado || e.target?.closest?.('input, select, textarea')) return;
+    if (cena.close.ativo || cena.close.emTransicao) return;
+    if (e.code === 'Escape') {
+      if (hudLivre.fecharPaineis() || menu.fecharTudo()) {
+        e.preventDefault();
+        aoPainel(false);
+      }
+      return;
+    }
+    if (e.repeat) return;
+    if (e.code === 'Tab' || e.code === 'KeyI') {
+      if (menu.aberto) return;
+      if (hudLivre.materialAberto) {
+        if (e.code === 'KeyI') {
+          hudLivre.abrirMaterial(false);
+          e.preventDefault();
+        }
+        return; // Tab dentro do menu: navega pelo teclado
+      }
+      e.preventDefault();
+      hudLivre.abrirMaterial(true);
+      return;
+    }
+    if (painelAberto()) return;
+    if (e.code === 'KeyF') abrirInspecao();
+    else if (e.code === 'KeyM') alternarPlanta();
+  };
+  document.addEventListener('keydown', aoTecla);
+
+  // Clique no canvas trava o mouse (primeira pessoa, sem painel).
+  const aoClicarCanvas = () => {
+    if (!iniciado || painelAberto() || jogo.estado.vista !== 'primeira-pessoa' || cena.close.ativo) return;
+    cena.controles.travar();
+  };
+  cena.renderer.domElement.addEventListener('click', aoClicarCanvas);
+
+  // ---------- toque ----------
+  let toque = null;
+  function ativarToque() {
+    if (toque || !vivo) return;
+    document.documentElement.classList.add('toque');
+    document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    cena.controles.modoToque = true;
+    interacao.ui.toque = true;
+    hudLivre.definirToque(true);
+    toque = criarToque(raizHud, {
+      canvas: cena.renderer.domElement,
+      controles: cena.controles,
+      semTopo: true,
+      acoes: { ...interacao, material: () => hudLivre.abrirMaterial(true), alternarPlanta, alternarPedido: () => {} },
+      contexto: () => ({ iniciado: iniciado && vivo, vista: jogo.estado.vista, pedidoAberto: false, painel: painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
+    });
+    interacao.aoVm((vm) => vivo && toque.render(vm));
+  }
+  if (telaDeToque) ativarToque();
+  else window.addEventListener('touchstart', ativarToque, { once: true, capture: true, passive: true });
+
+  // ---------- save ----------
+  function salvarAgora() {
+    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra });
+  }
+  jogo.assinar((novo, ant) => {
+    if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios) salvarDepois();
+  });
+  let tSalvar = null;
+  function salvarDepois() {
+    clearTimeout(tSalvar);
+    tSalvar = setTimeout(salvarAgora, 800);
+  }
+  const intervalo = setInterval(salvarAgora, 30000);
+  const salvarAoEsconder = () => document.visibilityState === 'hidden' && salvarAgora();
+  window.addEventListener('pagehide', salvarAgora);
+  document.addEventListener('visibilitychange', salvarAoEsconder);
+
+  cena.controles.pointer.addEventListener('lock', () => interacao.redesenhar());
+
+  /** Comeca (save = carregarLivre(...) ou null). */
+  function iniciar(save = null) {
+    if (toque) telaCheiaPaisagem();
+    iniciado = true;
+    raizHud.hidden = false;
+    if (save?.estado) {
+      try {
+        jogo.aplicar(() => save.estado);
+        if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));
+        interacao.ui.slot = 0;
+      } catch (erro) {
+        console.warn('Save do Livre ignorado:', erro);
+        jogo.aplicar(() => criarEstadoLivre(fase));
+      }
+    }
+    interacao.redesenhar();
+    interacao.avisar(toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.', 4200);
+    if (primeiraVez && !toque) {
+      rodape.hidden = false;
+      setTimeout(() => (rodape.hidden = true), 9000);
+      try {
+        storage?.setItem(CHAVE_DICAS, '1');
+      } catch {
+        /* sem storage */
+      }
+    }
+  }
+
+  function destruir() {
+    if (!vivo) return;
+    salvarAgora();
+    sons.passos = false;
+    if (cena.close.ativo) montagemClose.sair?.();
+    vivo = false;
+    iniciado = false;
+    clearInterval(intervalo);
+    clearTimeout(tSalvar);
+    window.removeEventListener('pagehide', salvarAgora);
+    document.removeEventListener('visibilitychange', salvarAoEsconder);
+    document.removeEventListener('keydown', aoTecla);
+    window.removeEventListener('touchstart', ativarToque, { capture: true });
+    interacao.destruir();
+    toque?.zerar();
+    cena.destruir();
+    raizHud.replaceChildren();
+    raizHud.classList.remove('livre');
+    raizHud.hidden = true;
+  }
+
+  // ---------- debug (?dev=1): window.sim ----------
+  const sim = {
+    modo: 'livre',
+    jogo,
+    cena,
+    fase,
+    interacao,
+    hud: hudLivre,
+    menu,
+    livre3d,
+    estado: () => jogo.estado,
+    posicionar: (x, z, yaw = 0, pitch = 0) => cena.posicionar(x, z, yaw, pitch),
+    forcarMira: (v = true) => (interacao.ui.forcarMira = v),
+    alvo: () => interacao.alvo,
+    clicar: () => interacao.primaria(),
+    abrir: () => interacao.abrir(),
+    remover: () => interacao.remover(),
+    desfazer: () => interacao.desfazer(),
+    ferramenta: (n) => interacao.escolher(n),
+    item: (id, slot) => interacao.definirItem(id, slot),
+    barra: () => ({ barra: [...interacao.ui.barra], slot: interacao.ui.slot }),
+    vista: (v) => {
+      if (jogo.estado.vista !== v) alternarPlanta();
+    },
+    // Construir por codigo (posicoes em cm; lugares 'quadro' | 'cx-<pontoId>'; nos do conduite 'QD' | 'cx-...').
+    colocar: (chave, x, y, z) => jogo.aplicar((e) => colocarPonto(e, fase, chave, { x, y, z }).estado),
+    componente: (c) => jogo.aplicar((e) => colocarComponente(e, c).estado),
+    conduite: (de, passagens, ate, diametroMm = 25) => jogo.aplicar(tracarEletrodutoLivre, fase, de, passagens, ate, diametroMm),
+    fio: (secaoMm2, cor, de, ate) => {
+      let r = null;
+      jogo.aplicar((e) => (r = passarFio(e, fase, regras, { secaoMm2, cor }, de, ate)).estado);
+      return r.erro ?? r.fioId;
+    },
+    removerPonto: (id) => jogo.aplicar(removerPontoLivre, id),
+    removerFio: (id) => jogo.aplicar(removerFio, id),
+    ligarPonta: (ponta, borne, mm = 11) => {
+      jogo.aplicar(montagem.decapar, fase, ponta, mm);
+      jogo.aplicar(montagem.ligar, fase, ponta, borne);
+      jogo.aplicar(montagem.apertar, borne);
+    },
+    acionar: (id) => jogo.aplicar(alternarComponente, id),
+    interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),
+    aparelho: (pontoId) => jogo.aplicar(alternarAparelho, pontoId),
+    geral: () => jogo.aplicar(alternarComponente, GERAL_LIVRE),
+    energia: () => energiaLivre(jogo.estado, fase, regras),
+    circuitos: () => circuitosLivres(jogo.estado, fase, regras),
+    inspecao: () => inspecionarLivre(jogo.estado, fase, regras),
+    abrirInspecao,
+    orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
+    montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
+    montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info() },
+    info: () => ({ ...cena.infoDebug(), comodo: cena.comodoAtual(), livre3d: livre3d.info() }),
+    close: Object.assign(Object.create(cena.close), { estado: () => cena.close.estado(), sair: (o) => cena.close.sair(o) }),
+    /** Posicao (cm, mundo) da alavanca de um componente do quadro ('GERAL' | 'Q1'...), para mirar nele. */
+    posAcionavel: (id) => {
+      const q = cena.montagem3d?.estacao('quadro');
+      const peca = id === GERAL_LIVRE ? q?.geral : q?.componentes.get(id)?.peca;
+      if (!peca) return null;
+      peca.updateMatrixWorld(true);
+      const alavanca = peca.userData.partes?.alavanca ?? peca;
+      const v = alavanca.getWorldPosition(alavanca.position.clone());
+      return { x: v.x * 100, y: v.y * 100, z: v.z * 100 };
+    },
+    salvarAgora,
+    toque: () => !!toque,
+    toqueEstado: () => toque?.estadoDebug() ?? null,
+    som: { tocar: (n, o) => som.tocar(n, o), mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)) },
+    /** HUD visivel: elementos de primeiro nivel do #hud que aparecem na tela (para o e2e contar). */
+    hudVisivel: () => [...raizHud.children].filter((el) => {
+      if (el.hidden || el.closest('[hidden]')) return false;
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.05;
+    }).map((el) => el.className || el.tagName),
+  };
+
+  return {
+    jogo, cena, interacao, fase, iniciar, destruir, salvarAgora, sim,
+    get iniciado() {
+      return iniciado;
+    },
+  };
+}

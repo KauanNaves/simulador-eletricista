@@ -2,17 +2,28 @@
 import { ETAPAS } from '../jogo/estado.js';
 import { ofertaInstalacao, instalar, aoMudarOferta } from '../pwa.js';
 
-/** aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. aoCasa(): abre "Construir casa". */
-export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = null) {
+/**
+ * aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. aoCasa(): abre "Construir casa" (Obra guiada).
+ * livre: { aoBanheiro(), aoCasas(), temSave } (modo Livre, a primeira opcao) ou null.
+ */
+export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = null, livre = null) {
   const banho = fase.comodos.find((c) => c.id === 'banheiro') ?? fase.comodos[0];
   const m = (cm) => (cm / 100).toLocaleString('pt-BR', { minimumFractionDigits: 1 });
   raiz.innerHTML = `
     <div class="inicial-caixa">
       <div class="inicial-selo">Simulador · eletricista residencial</div>
       <h1>Simulador de Eletricista</h1>
+      ${livre ? `<section class="inicial-modo inicial-livre">
+        <h2>Livre</h2>
+        <p class="sub">Sem etapas: escolha disjuntores, tomadas, lâmpadas, conduítes e fios no menu e monte do seu jeito. A energia é ao vivo: ligue o geral e veja acender (ou desarmar).</p>
+        <div class="inicial-botoes">
+          <button class="botao" type="button" id="botao-livre">${livre.temSave ? 'Continuar no banheiro' : 'Banheiro pronto'}</button>
+          <button class="botao secundario" type="button" id="botao-livre-casa">Minhas casas</button>
+        </div>
+      </section>` : ''}
       <div class="inicial-modos">
         <section class="inicial-modo">
-          <h2>Treino: banheiro</h2>
+          <h2>Obra guiada: banheiro</h2>
           <p class="sub">Banheiro de ${m(banho.larguraCm)} × ${m(banho.profundidadeCm)} m, ainda no reboco. Leia o pedido do cliente,
             confira a obra e prepare a instalação elétrica dentro da norma.</p>
           <div class="inicial-botoes">
@@ -21,8 +32,8 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
           </div>
         </section>
         ${aoCasa ? `<section class="inicial-modo">
-          <h2>Construir casa</h2>
-          <p class="sub">Desenhe a planta baixa (paredes, portas, janelas e cômodos), o jogo sobe as paredes e você faz a elétrica do jeito que quiser (modo livre, a norma avaliada no teste).</p>
+          <h2>Obra guiada: casa</h2>
+          <p class="sub">Desenhe a planta baixa (paredes, portas, janelas e cômodos), o jogo sobe as paredes e você faz a elétrica nas 9 etapas (a norma avaliada no teste).</p>
           <div class="inicial-botoes"><button class="botao secundario" type="button" id="botao-casa">Construir casa</button></div>
         </section>` : ''}
       </div>
@@ -51,6 +62,14 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
     raiz.hidden = true;
     aoIniciar(false);
   });
+  raiz.querySelector('#botao-livre')?.addEventListener('click', () => {
+    raiz.hidden = true;
+    livre.aoBanheiro();
+  });
+  raiz.querySelector('#botao-livre-casa')?.addEventListener('click', () => {
+    raiz.hidden = true;
+    livre.aoCasas();
+  });
   raiz.querySelector('#botao-casa')?.addEventListener('click', () => {
     raiz.hidden = true;
     aoCasa();
@@ -72,7 +91,7 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
   botaoInstalar.addEventListener('click', () => instalar().finally(mostrarOferta));
   aoMudarOferta(mostrarOferta);
   mostrarOferta();
-  setTimeout(() => (continuar ?? botao).focus(), 0);
+  setTimeout(() => (raiz.querySelector('#botao-livre') ?? continuar ?? botao).focus(), 0);
 }
 
 function quando(iso) {

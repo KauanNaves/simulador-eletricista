@@ -8,7 +8,7 @@
 // parafuso = aperta (catraca, 0,6 s); arrastar a ponta com a Mao ate o borne = liga; arrastar um item do inventario
 // (ou um componente encaixado) ate o trilho = encaixa (fora do trilho = tira). Arrastar no vazio orbita; pinca da zoom.
 import {
-  colocarModulo, removerModulo, fixarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
+  colocarModulo, removerModulo, fixarModulo, soltarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
   removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO,
 } from './jogo/montagem.js';
 import {
@@ -178,6 +178,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
     } else if (id === 'espelho') {
       if (aplicar(encaixarEspelho, ui.onde)) setTimeout(() => som.tocar('estalo'), 220);
+    } else if (id === 'soltar-modulo') {
+      if (aplicar(soltarModulo, ui.onde)) som.tocar('catraca', { cliques: 5 });
     } else if (id === 'remover-modulo') {
       if (aplicar(removerModulo, ui.onde)) som.tocar('encaixe');
     } else if (id === 'fechar-tampa') {

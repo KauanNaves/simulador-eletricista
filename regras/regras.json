@@ -167,5 +167,25 @@
         "dps": { "nome": "DPS classe II 275 V 20 kA", "preco": 45 }
       }
     }
+  },
+  "livre": {
+    "descricao": "Modo Livre (sandbox, rodada 6): cargas da energia ao vivo, catalogo e precos extras. A validar pelo Kauan (VALIDACAO.md, secao Modo Livre).",
+    "cargas": { "luzW": 100, "tugVA": 600, "chuveiroW": 5500 },
+    "tensaoAcesaFrac": 0.85,
+    "fatorSobrecarga": 1,
+    "geralA": 40,
+    "limiteChoqueV": 50,
+    "disjuntoresA": [6, 10, 16, 20, 25, 32, 40, 50, 63],
+    "drA": [25, 40, 63],
+    "ddrA": [10, 16, 20, 25, 32, 40],
+    "eletrodutos": [{ "nome": "3/4\"", "diametroMm": 25 }, { "nome": "1\"", "diametroMm": 32 }],
+    "secoesMm2": [1.5, 2.5, 4, 6, 10],
+    "cores": ["preto", "vermelho", "azul-claro", "verde-amarelo", "branco"],
+    "sobraFioPorPontaM": 0.2,
+    "precos": {
+      "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
+      "lampada": 12,
+      "chuveiro": 95
+    }
   }
 }

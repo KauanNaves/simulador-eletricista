@@ -226,6 +226,7 @@ const NOME_MODULO_PONTO = { tomada: 'uma tomada', interruptor: 'um interruptor',
 export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {}) {
   if (!desc.modulo) return `Escolha o módulo na barra de baixo: este ponto pede ${NOME_MODULO_PONTO[desc.ponto?.tipo] ?? 'um módulo'}.`;
   if (desc.fixado) {
+    if (desc.livre && desc.fios.some((f) => !f.borne)) return 'Toque em Soltar módulo para ligar os fios que chegaram.';
     if (desc.pedeEspelho && !desc.espelho) return 'Toque em Encaixar espelho para fechar a caixa.';
     return 'Caixa pronta ✓ — volte (Esc) e vá para a próxima.';
   }
@@ -293,7 +294,8 @@ export function botoesDoLugar(desc) {
   if (desc.onde === QUADRO) return [{ id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
   if (!desc.modulo) return [];
   if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
-  return desc.pedeEspelho ? [{ id: 'espelho', texto: desc.espelho ? 'Espelho ✓' : 'Encaixar espelho', ativo: !desc.espelho }] : [];
+  const soltar = desc.livre ? [{ id: 'soltar-modulo', texto: 'Soltar módulo', ativo: true }] : [];
+  return [...soltar, ...(desc.pedeEspelho ? [{ id: 'espelho', texto: desc.espelho ? 'Espelho ✓' : 'Encaixar espelho', ativo: !desc.espelho }] : [])];
 }
 
 /** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */

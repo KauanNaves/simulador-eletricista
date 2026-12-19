@@ -6,13 +6,15 @@ import { criarEditor } from '../editor/editor.js';
 import { projetoParaFase } from '../jogo/planta/fase.js';
 import { carregar } from '../jogo/salvamento.js';
 import { criarPartida } from '../partida.js';
+import { criarPartidaLivre } from '../partidaLivre.js';
+import { carregarLivre } from '../jogo/livre.js';
 
 /**
  * app: #app. storage: o do navegador ou null. regras: regras.json. raizHud: #hud. aoInicio(): volta para a tela
  * inicial (recarrega). aoPartida(partida | null): avisa quando a casa 3D entra ou sai (window.sim no modo dev).
  * Devolve a API de debug (window.sim.casa).
  */
-export function abrirModoCasa({ app, storage, regras, raizHud, dev = false, aoInicio, ehToque, aoPartida = () => {} }) {
+export function abrirModoCasa({ app, storage, regras, raizHud, dev = false, fps = false, livre = false, aoInicio, ehToque, aoPartida = () => {} }) {
   const raiz = document.createElement('div');
   raiz.id = 'casa';
   app.append(raiz);
@@ -58,19 +60,21 @@ export function abrirModoCasa({ app, storage, regras, raizHud, dev = false, aoIn
     if (pendencias.length) return; // o editor ja nao deixa
     editor.fechar();
     raiz.classList.add('jogando');
-    const partida = criarPartida({
-      fase, regras, storage, raizHud, container, rotulos, dev, telaDeToque: !!ehToque?.(),
+    const opcoes = {
+      fase, regras, storage, raizHud, container, rotulos, dev, fps, telaDeToque: !!ehToque?.(),
       casa: {
         aoEditarPlanta: () => {
           sair3d();
           abrirEditor(projeto, true);
         },
       },
-    });
+    };
+    // Livre (sandbox): a casa vira uma partida sem etapas (save proprio por casa); senao, a Obra guiada.
+    const partida = livre ? criarPartidaLivre({ ...opcoes, aoSair: () => aoInicio?.() }) : criarPartida(opcoes);
     rotulos.hidden = true;
     atual = { partida, projeto, fase };
-    // Continua a eletrica salva desta casa (se a planta mudou, a partida confere os pontos) ou comeca no Modo livre.
-    partida.iniciar(carregar(storage, fase.id));
+    // Continua a eletrica salva desta casa (se a planta mudou, a partida confere os pontos) ou comeca do zero.
+    partida.iniciar(livre ? carregarLivre(storage, fase.id) : carregar(storage, fase.id));
     aoPartida(partida);
   }
 

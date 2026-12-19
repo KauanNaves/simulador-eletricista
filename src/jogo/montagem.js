@@ -17,6 +17,8 @@ import { nomeCircuito, nomePonto, num } from '../../motor/util.js';
 export const QUADRO = 'quadro'; // `onde` das pontas que chegam no quadro
 export const GERAL_ETIQUETA = 'geral';
 export const MAX_FIOS_POR_BORNE = 2;
+/** Livre: etiquetas livres (nao ha circuitos da prancheta; a etiqueta e opcional). */
+export const ETIQUETAS_LIVRE = Object.freeze(['LUZ', 'TUG', 'CHUV.', 'TUE', 'COZ.', 'AR']);
 
 /** Trilho DIN e barramentos do quadro do banheiro (30 x 40 cm). O geral fica fora do trilho, ja ligado. */
 export const QUADRO_PADRAO = Object.freeze({ modulosDin: 12, larguraModuloMm: 18, furosBarra: 8 });
@@ -124,6 +126,7 @@ const comLocal = (estado, onde, fn) => (onde === QUADRO ? comQuadro(estado, fn) 
  * (o retorno so vai do interruptor a luz). As caixas de passagem de outros circuitos nao tem ponta.
  */
 export function fiosDaObra(estado, fase) {
+  if (estado.modo === 'livre') return pontasLivres(estado);
   const inst = estado.instalacao;
   const dist = distanciasAoQuadro(estado, fase);
   const caixas = new Set((inst.caixas || []).map((c) => c.id));
@@ -143,11 +146,26 @@ export function fiosDaObra(estado, fase) {
   return r;
 }
 
+// Modo Livre (docs/LIVRE.md): cada fio de estado.livre.fios tem uma ponta em cada lado ('F1@quadro', 'F1@cx-p3').
+// A funcao sai da cor (azul-claro = neutro, verde-amarelo/verde = terra, o resto = fase); o "circuito" e o fio.
+export const funcaoDaCor = (cor) => (cor === 'azul-claro' ? 'neutro' : cor === 'verde-amarelo' || cor === 'verde' ? 'terra' : 'fase');
+function pontasLivres(estado) {
+  const r = [];
+  for (const f of estado.livre?.fios ?? []) {
+    for (const onde of [f.de, f.ate]) {
+      r.push({ id: `${f.id}@${onde}`, fioId: f.id, circuitoId: f.id, funcao: funcaoDaCor(f.cor), indice: 0, cor: f.cor, secaoMm2: f.secaoMm2, onde, pontoId: onde === QUADRO ? null : String(onde).slice(3) });
+    }
+  }
+  return r;
+}
+
 /** Pontas de um lugar ('quadro' ou id da caixa). */
 export const fiosEm = (estado, fase, onde, pontas = fiosDaObra(estado, fase)) => pontas.filter((p) => p.onde === onde);
 
 /** Caixas com pontas de fio (as que a etapa 7 precisa montar), na ordem dos pontos. */
 export function caixasComFios(estado, fase, pontas = fiosDaObra(estado, fase)) {
+  // Livre: toda caixa aparece (o modulo ja vem colocado; a caixa de passagem tambem e um lugar).
+  if (estado.modo === 'livre') return (estado.instalacao.caixas || []).map((c) => c.id);
   const com = new Set(pontas.map((p) => p.onde));
   return estado.instalacao.pontos.map((p) => idCaixa(p.id)).filter((cx) => com.has(cx));
 }
@@ -261,6 +279,13 @@ export function fixarModulo(estado, cx) {
   return comCaixa(estado, cx, (k) => ({ ...k, fixado: true }));
 }
 
+/** Livre: solta o modulo parafusado (tira o espelho) para mexer nos fios de novo. */
+export function soltarModulo(estado, cx) {
+  const c = caixaDe(estado, cx);
+  if (!c.modulo || !c.fixado) return estado;
+  return comCaixa(estado, cx, (k) => ({ ...k, fixado: false, espelho: false }));
+}
+
 /** Encaixa o espelho (so depois de parafusar e so em modulo com espelho). */
 export function encaixarEspelho(estado, cx) {
   const c = caixaDe(estado, cx);
@@ -353,7 +378,8 @@ export function removerComponente(estado, componenteId) {
 export function etiquetar(estado, componenteId, circuitoId) {
   const q = montagemDe(estado).quadro;
   if (!q.trilho.some((t) => t.componente.id === componenteId)) return estado;
-  if (circuitoId && circuitoId !== GERAL_ETIQUETA && !estado.instalacao.circuitos.some((c) => c.id === circuitoId)) return estado;
+  const valida = estado.modo === 'livre' ? ETIQUETAS_LIVRE.includes(circuitoId) : estado.instalacao.circuitos.some((c) => c.id === circuitoId);
+  if (circuitoId && circuitoId !== GERAL_ETIQUETA && !valida) return estado;
   if ((q.etiquetas[componenteId] ?? null) === (circuitoId || null)) return estado;
   const etiquetas = { ...q.etiquetas };
   if (circuitoId) etiquetas[componenteId] = circuitoId;
