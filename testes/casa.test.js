@@ -93,3 +93,44 @@ describe('casa jogada nas 9 etapas (modo livre)', () => {
     expect(avisosNormaComodos(e.instalacao, banheiro, regras)).toEqual([]);
   });
 });
+
+import { salvar, carregar, chaveSave, assinaturaFase, CHAVE_SAVE, VERSAO_SAVE } from '../src/jogo/salvamento.js';
+import { conferirPlanta } from '../src/jogo/conferirPlanta.js';
+
+describe('salvamento da casa (planta + eletrica)', () => {
+  const memoria = () => {
+    const m = new Map();
+    return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  };
+  it('cada casa salva na sua chave (nao apaga o banheiro) com a assinatura da planta', () => {
+    const s = memoria();
+    const e = obraSimples();
+    salvar(s, fase.id, { estado: e, tempoS: 42, assinatura: assinaturaFase(fase) });
+    expect(chaveSave(fase.id)).toBe(`${CHAVE_SAVE}:casa-casa-l`);
+    expect(s.getItem(CHAVE_SAVE)).toBeNull();
+    const c = carregar(s, fase.id);
+    expect(c.estado.instalacao).toEqual(e.instalacao);
+    expect(c.assinaturaFase).toBe(assinaturaFase(fase));
+    expect(JSON.parse(s.getItem(chaveSave(fase.id))).versao).toBe(VERSAO_SAVE);
+    expect(carregar(s, banheiro.id)).toBeNull();
+  });
+  it('planta editada: assinatura muda; pontos fora de parede saem e eletrodutos do quadro antigo tambem', () => {
+    const e = obraSimples();
+    const p = projetoCasaL();
+    // a perna do L encolhe (parede p4 de x=200 para x=180): o interruptor e a tomada da perna ficam no ar
+    p.paredes = p.paredes.map((w) => (w.id === 'p4' ? { ...w, x1: 180, x2: 180 } : w.id === 'p5' ? { ...w, x2: 180 } : w.id === 'p3' ? { ...w, x1: 180 } : w));
+    const nova = projetoParaFase(p).fase;
+    expect(assinaturaFase(nova)).not.toBe(assinaturaFase(fase));
+    const r = conferirPlanta(e, nova);
+    expect(r.pontosRemovidos.sort()).toEqual(['interruptor-1', 'tomada-1']);
+    expect(r.estado.instalacao.caixas.map((c) => c.id).sort()).toEqual(['cx-luz-1', 'cx-tomada-2']);
+    expect(r.estado.instalacao.eletrodutos.every((k) => k.de !== 'cx-interruptor-1' && k.ate !== 'cx-interruptor-1')).toBe(true);
+    // quadro em outro lugar: os eletrodutos que saiam dele saem
+    const q = projetoCasaL();
+    q.aberturas = q.aberturas.map((a) => (a.id === 'qd1' ? { ...a, centro: 150 } : a));
+    const r2 = conferirPlanta(e, projetoParaFase(q).fase);
+    expect(r2.pontosRemovidos).toEqual([]);
+    expect(r2.eletrodutosRemovidos.length).toBe(3);
+    expect(conferirPlanta(e, fase).mudou).toBe(false);
+  });
+});
