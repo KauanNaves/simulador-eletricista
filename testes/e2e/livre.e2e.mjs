@@ -7,7 +7,11 @@
 //         interruptor), passa os fios (Material), liga as pontas no close e aciona tudo: ANTES do cabo de entrada
 //         nada acende; ligando o cabo de entrada no geral e o terra na barra, a lampada acende. Depois um curto
 //         de proposito desarma o C10, e o save volta igual.
-//   toque 844x390: o mesmo, resumido (barra, Material e Usar pelo toque; o resto por sim).
+//         Rodada 11: a rota do conduite (sobe vertical da caixa/quadro, reta na laje, no maximo 3 curvas; previa com
+//         comprimento e curvas) e a etiqueta "FAS" na fase do circuito (ferramenta Etiqueta pela mira; a dica mostra
+//         FAS mirando a ponta no quadro e, no close, nas pontas do quadro e da caixa).
+//   toque 844x390: o mesmo, resumido (barra, Material e Usar pelo toque; o resto por sim). Etiqueta pelo campo grande.
+// Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
 // Mira: o Playwright nao trava o ponteiro; a mira e forcada (sim.forcarMira) e o clique e sim.clicar()
 // (a mesma acao do mousedown com o mouse travado). Teclas (1-9, Tab, E, Esc) sao reais.
 import { createRequire } from 'node:module';
@@ -25,6 +29,9 @@ const BASE = process.argv[3] || 'http://localhost:4173/';
 const URL_JOGO = `${BASE}${BASE.includes('?') ? '&' : '?'}dev=1`;
 const PASTA = process.argv[4] && process.argv[4] !== '-' ? process.argv[4] : null;
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+const CAPTURAS11 = process.env.CAPTURAS11 || null;
+if (CAPTURAS11) mkdirSync(CAPTURAS11, { recursive: true });
+const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
 let falhas = 0;
@@ -164,6 +171,43 @@ async function abrirContexto(toque) {
     nota(`captura ${PASTA}/${nome}.png`);
   };
   g.esperarSim = () => page.waitForFunction(() => window.sim, null, { timeout: 20000 });
+  g.foto11 = async (nome) => {
+    if (!CAPTURAS11) return;
+    await espera(450);
+    await page.screenshot({ path: `${CAPTURAS11}/${nome}.png` });
+    nota(`captura ${CAPTURAS11}/${nome}.png`);
+  };
+  /** Mira na ponta de fio desenhada ('F4@quadro'): olha para ela de frente (normal do quadro/caixa). */
+  g.mirarPonta = async (id, normal) => {
+    for (const d of [40, 32, 50, 26]) {
+      const p = await sim((i) => window.sim.posPonta(i), id);
+      if (!p) return false;
+      await g.olharPara(p, normal, d);
+      for (let i = 0; i < 3; i++) {
+        const it = await sim(() => window.sim.itemMirado());
+        if (it?.tipo === 'fio' && it.id === id) return true;
+        await espera(150);
+      }
+    }
+    return false;
+  };
+  /** Rota boa de obra: trecho vertical saindo/chegando na parede, sem diagonal na parede, curvas <= MAX_CURVAS. */
+  g.conferirRota = async (tag, id) => {
+    const r = await sim((i) => window.sim.rota(i), id);
+    if (!ok(!!r, `${tag}: ${id} existe`)) return;
+    const pe = await sim(() => window.sim.fase.peDireitoCm);
+    const c = r.caminho;
+    let vertical = false, diagonalParede = false;
+    for (let i = 1; i < c.length; i++) {
+      const a = c[i - 1], b = c[i];
+      const naParede = !(a.y >= pe - 0.5 && b.y >= pe - 0.5) && !(a.y < 0 && b.y < 0);
+      const h = Math.hypot(b.x - a.x, b.z - a.z), v = Math.abs(b.y - a.y);
+      if (naParede && h < 0.5 && v > 5) vertical = true;
+      if (naParede && h > 0.5 && v > 5) diagonalParede = true;
+    }
+    ok(vertical && !diagonalParede && r.curvas.curvas <= MAX_CURVAS && !r.curvas.excede,
+      `${tag}: ${id} sobe/desce vertical na parede, sem diagonal na parede, ${r.curvas.curvas} curvas (${r.curvas.graus}°) ≤ ${MAX_CURVAS} · ${r.comprimentoM} m`);
+  };
   return g;
 }
 
@@ -208,7 +252,7 @@ async function cenarioPc(g) {
   await abrirLivre(g, { saveAntigo: true });
   const msg = await sim(() => document.querySelector('.livre-mensagem, .livre-dica')?.textContent ?? '');
   ok(/reiniciada do zero/.test(msg), `${tag}: save antigo (v1) → aviso "a casa foi reiniciada do zero" (${msg.slice(0, 80)})`);
-  ok(await sim(() => !localStorage.getItem('simulador-eletricista:livre:banheiro') || JSON.parse(localStorage.getItem('simulador-eletricista:livre:banheiro')).versao === 2), `${tag}: o save v1 foi apagado`);
+  ok(await sim(() => !localStorage.getItem('simulador-eletricista:livre:banheiro') || JSON.parse(localStorage.getItem('simulador-eletricista:livre:banheiro')).versao >= 2), `${tag}: o save v1 foi apagado`);
 
   // Do zero: sem quadro, sem caixas, sem lampada de obra; so o padrao de entrada.
   const zero = await sim(() => {
@@ -277,9 +321,17 @@ async function cenarioPc(g) {
   await g.clicar();
   await g.clicar(); // comeca na mesma luz
   await g.olharPara(INT.pos, INT.normal);
+  const previa = await sim(() => window.sim.dica());
+  ok(/termina .* · [\d,]+ m · \d+ curvas?/.test(previa), `${tag}: prévia ao vivo com comprimento e curvas (${previa})`);
   await g.clicar();
   const els = await sim(() => window.sim.estado().instalacao.eletrodutos.map((e) => `${e.id}:${e.de}>${e.ate}`));
   ok(els.join(',') === 'E1:PD>QD,E2:QD>cx-luz-1,E3:cx-luz-1>cx-interruptor-1', `${tag}: três conduítes pela mira (${els.join(', ')})`);
+  // Rodada 11 (a): rota como na obra.
+  await g.conferirRota(tag, 'E2'); // quadro -> laje -> luz
+  await g.conferirRota(tag, 'E3'); // luz -> laje -> desce na caixa do interruptor
+  await g.conferirRota(tag, 'E1'); // padrao -> quadro
+  await g.olharPara({ x: INT.pos.x - 20, y: 215, z: INT.pos.z }, INT.normal, 110);
+  await g.foto11('1-conduite-sobe-da-caixa');
 
   const passar = async (de, ate) => {
     await g.olharPara(de.pos, de.normal, de.dist ?? 75);
@@ -373,6 +425,55 @@ async function cenarioPc(g) {
   const insp = await sim(() => window.sim.inspecao().map((i) => i.texto));
   ok(insp.some((t) => /DR/.test(t)) && !insp.some((t) => /cabo de entrada|Falta o quadro|Sem terra/.test(t)), `${tag}: inspeção: banheiro sem DR, mas quadro, cabo de entrada e terra ok (${insp.length} itens)`);
 
+  // Rodada 11 (b): etiqueta "FAS" na fase do circuito (F4: quadro -> interruptor) pela mira, com a ferramenta Etiqueta.
+  await sim(() => window.sim.item('ferr:etiqueta', 8));
+  await page.keyboard.press('Digit9');
+  ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira na ponta F4 no quadro`);
+  await g.clicar();
+  ok(await sim(() => window.sim.editorEtiqueta.aberto()), `${tag}: Etiqueta + clique no fio abre o campo de texto`);
+  await espera(200);
+  await page.keyboard.type('fas');
+  await page.keyboard.press('Enter');
+  await espera(250);
+  const etq = await sim(() => [window.sim.etiqueta({ tipo: 'fio', id: 'F4@quadro' }), window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' })]);
+  ok(etq.join(',') === 'FAS,FAS', `${tag}: as duas pontas do F4 com a etiqueta FAS (${etq.join(',')})`);
+  await page.keyboard.press('Digit1'); // Mao: a dica da mira mostra a etiqueta
+  ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira de novo na ponta F4 no quadro (na anilha)`);
+  await espera(150);
+  const dicaQ = await sim(() => window.sim.dica());
+  ok(/Fio 1,5 mm² preto · FAS/.test(dicaQ), `${tag}: mirando a ponta no quadro, a dica mostra "FAS" (${dicaQ})`);
+  await g.foto11('2-dica-fas-na-mira');
+  // Close: passar o mouse na ponta, no quadro e na caixa do interruptor.
+  const dicaNoClose = async (fioId) => {
+    const a = (await g.estadoClose()).alvos.find((k) => k.id === fioId && (k.tipo === 'ponta' || k.tipo === 'fio'));
+    if (!a) return `(sem alvo ${fioId})`;
+    const x = a.x1 != null ? (a.x1 + a.x2) / 2 : a.x, y = a.y1 != null ? (a.y1 + a.y2) / 2 : a.y;
+    await page.mouse.move(x - 3, y - 3);
+    await page.mouse.move(x, y);
+    await espera(250);
+    return (await g.estadoClose()).dica ?? '';
+  };
+  await g.abrirClose(q.pos, q.normal);
+  const dq = await dicaNoClose('F4@quadro');
+  ok(/FAS/.test(dq), `${tag}: no close do quadro, o mouse na ponta mostra "FAS" (${dq})`);
+  await g.foto11('3-anilha-no-quadro');
+  await g.sairDoClose();
+  await g.abrirClose(INT.pos, INT.normal);
+  await g.botao('.close-ui [data-acao="soltar-modulo"]');
+  const dc = await dicaNoClose('F4@cx-interruptor-1');
+  ok(/FAS/.test(dc), `${tag}: no close da caixa do interruptor, a mesma ponta mostra "FAS" (${dc})`);
+  await g.botao('.close-ui [data-acao="fixar"]');
+  await espera(300);
+  await g.sairDoClose();
+  // Ctrl+Z desfaz a etiqueta; Ctrl+Z de novo nao (refaz pelo codigo para seguir).
+  await page.keyboard.press('Control+KeyZ');
+  await espera(200);
+  const desfeita = await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4' }));
+  ok(desfeita === '', `${tag}: Ctrl+Z desfaz a etiqueta (${desfeita || 'vazia'})`);
+  await sim(() => window.sim.etiquetar({ tipo: 'fio', id: 'F4' }, 'FAS'));
+  const inspAcab = await sim(() => window.sim.inspecao().filter((i) => i.tipo === 'acabamento').map((i) => i.texto));
+  ok(inspAcab.some((t) => /Q2 ficou sem etiqueta/.test(t)), `${tag}: inspeção: Q2 sem etiqueta é acabamento (${inspAcab.length})`);
+
   // Curto de proposito: fio preto do Q2 ate o neutro do bocal.
   await sim(() => window.sim.item('fio:1.5:preto', 8));
   await page.keyboard.press('Digit9');
@@ -401,6 +502,7 @@ async function cenarioPc(g) {
   await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 });
   ok((await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]))) === antes, `${tag}: o save do Livre volta igual`);
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: depois de recarregar a lâmpada continua acesa`);
+  ok((await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' }))) === 'FAS', `${tag}: a etiqueta FAS volta com o save`);
 }
 
 // ---------------------------------------------------------------- toque (844x390, resumido)
@@ -475,6 +577,24 @@ async function cenarioToque(g) {
   await sim(() => { window.sim.fio(1.5, 'preto', 'quadro', 'cx-luz-1'); window.sim.ligarPonta('F7@cx-luz-1', 'mod:cx-luz-1:N'); window.sim.ligarPonta('F7@quadro', 'dj:Q2:out'); });
   await espera(300);
   ok((await sim(() => window.sim.energia().componentes.Q2)) === 'desarmado', `${tag}: curto desarma o Q2`);
+  // Rodada 11: rota e etiqueta pelo toque (campo grande).
+  await g.conferirRota(tag, 'E2');
+  await g.conferirRota(tag, 'E3');
+  const q = await g.quadro();
+  await sim(() => window.sim.item('ferr:etiqueta', 8));
+  await g.botao('.livre-slot[data-slot="8"]');
+  ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira na ponta F4 no quadro`);
+  await g.usar();
+  const grande = await sim(() => window.sim.editorEtiqueta.aberto() && document.querySelector('.etq-editor').classList.contains('grande'));
+  ok(grande, `${tag}: Etiqueta + Usar no fio abre o campo grande`);
+  await espera(200);
+  await page.keyboard.type('fas');
+  await g.botao('.etq-editor .etq-botoes .botao:not(.secundario)');
+  const etq = await sim(() => [window.sim.etiqueta({ tipo: 'fio', id: 'F4@quadro' }), window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' })]);
+  ok(etq.join(',') === 'FAS,FAS', `${tag}: as duas pontas do F4 com FAS pelo toque (${etq.join(',')})`);
+  ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira de novo na ponta (anilha)`);
+  const dica = await sim(() => window.sim.dica());
+  ok(/FAS/.test(dica), `${tag}: a dica da mira mostra "FAS" (${dica})`);
 }
 
 try {
