@@ -431,6 +431,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const sel = ui.selecionado;
     const f = ui.ferramenta;
     const fechada = ui.onde === QUADRO && d.tampa;
+    const barrasRotuladas = new Set();
     for (const c of cands) {
       if (fechada && c.tipo !== 'componente') continue;
       if (c.tipo === 'ponta') {
@@ -441,7 +442,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         const quer = sel && livre;
         if (ui.onde === QUADRO && !quer && c.id.startsWith('barra-')) continue; // furos da barra: so com fio na mao
         if (ui.onde === QUADRO && !quer && !c.id.includes(':out') && !c.id.endsWith(':pe')) continue;
-        lista.push({ x: c.x, y: c.y, classe: `borne${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: quer || ui.onde !== QUADRO ? c.rotulo : '' });
+        // Furos da barra lado a lado: so o primeiro livre de cada barra leva o rotulo (sem rotulos encavalados).
+        const barra = c.id.startsWith('barra-') ? c.id.split(':')[0] : null;
+        const rotular = (quer || ui.onde !== QUADRO) && !(barra && barrasRotuladas.has(barra));
+        if (barra && rotular) barrasRotuladas.add(barra);
+        lista.push({ x: c.x, y: c.y, classe: `borne${barra ? ' barra' : ''}${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: rotular ? c.rotulo : '' });
       } else if (c.tipo === 'parafuso' && f === 'chave') {
         lista.push({ x: c.x, y: c.y, classe: `parafuso${c.apertado ? ' ok' : ' alvo'}`, texto: '' });
       } else if (c.tipo === 'componente' && f === 'etiqueta') {

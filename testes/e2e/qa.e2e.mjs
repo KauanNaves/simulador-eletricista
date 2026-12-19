@@ -523,13 +523,12 @@ const PONTOS_CASA = [ // id esperado, tecla, alvo, normal, comodo
   { id: 'interruptor-1', tecla: 'Digit2', pos: { x: 192.5, y: 120, z: 350 }, normal: { x: -1, y: 0, z: 0 }, comodo: 'sala' },
   { id: 'luz-2', tecla: 'Digit3', pos: { x: 500, y: 270, z: 190 }, normal: { x: 0, y: -1, z: 0 }, comodo: 'banheiro' },
   { id: 'interruptor-2', tecla: 'Digit2', pos: { x: 440, y: 120, z: 292.5 }, normal: { x: 0, y: 0, z: -1 }, comodo: 'banheiro' },
-  // atras do rack da TV (mobilia automatica): bug conhecido, ver docs/QA.md; a alternativa e a parede livre
-  { id: 'tomada-1', tecla: 'Digit1', pos: { x: 100, y: 30, z: 7.5 }, normal: { x: 0, y: 0, z: 1 }, comodo: 'sala',
-    alternativas: [[{ x: 7.5, y: 30, z: 60 }, { x: 1, y: 0, z: 0 }]] },
+  // atras do rack da TV (mobilia automatica): a mira atravessa o movel ate a parede (bug 2 do docs/QA.md)
+  { id: 'tomada-1', tecla: 'Digit1', pos: { x: 100, y: 30, z: 7.5 }, normal: { x: 0, y: 0, z: 1 }, comodo: 'sala', atras: 'rackTv' },
   { id: 'tomada-2', tecla: 'Digit1', pos: { x: 7.5, y: 30, z: 250 }, normal: { x: 1, y: 0, z: 0 }, comodo: 'sala' },
   { id: 'tomada-3', tecla: 'Digit1', pos: { x: 592.5, y: 120, z: 260 }, normal: { x: -1, y: 0, z: 0 }, comodo: 'banheiro' },
-  { id: 'chuveiro-1', tecla: 'Digit4', pos: { x: 592.5, y: 220, z: 52.5 }, normal: { x: -1, y: 0, z: 0 }, comodo: 'banheiro',
-    alternativas: [[{ x: 592.5, y: 220, z: 25 }, { x: -1, y: 0, z: 0 }], [{ x: 550, y: 220, z: 7.5 }, { x: 0, y: 0, z: 1 }]] },
+  // no meio da parede do box, onde fica a ducha da mobilia automatica
+  { id: 'chuveiro-1', tecla: 'Digit4', pos: { x: 592.5, y: 220, z: 52.5 }, normal: { x: -1, y: 0, z: 0 }, comodo: 'banheiro', atras: 'chuveiro' },
 ];
 
 async function marcarCasa(g, tag, pontos) {
@@ -549,10 +548,18 @@ async function marcarCasa(g, tag, pontos) {
       nota(`${p.id}: mira em ${JSON.stringify(pos)} bate num móvel (${alvo}); móveis perto: ${bloqueio.join(', ')}; clique: "${msg}"`);
       ok(false, `${tag}: ${p.id} não dá para marcar na parede atrás de ${bloqueio[0] ?? 'um móvel'} (mira em "outro")`);
     }
+    if (p.atras) {
+      const movel = await sim(({ pos, tipo }) => (window.sim.jogo.fase.geometria.moveis ?? []).find((m) => m.tipo === tipo && Math.hypot(m.x - pos.x, m.z - pos.z) < 120), { pos: p.pos, tipo: p.atras });
+      ok(!!movel, `${tag}: ${p.id}: há um ${p.atras} da mobília automática na frente da mira (${movel ? `${Math.round(movel.x)},${Math.round(movel.z)}` : 'nenhum'})`);
+    }
     await sim(() => window.sim.clicar());
     await g.espera(200);
     const pt = await sim((id) => window.sim.jogo.estado.instalacao.pontos.find((k) => k.id === id), p.id);
     ok(pt && pt.comodo === p.comodo, `${tag}: ${p.id} marcado pela mira em ${pt?.comodo ?? `nada (alvo ${alvo})`}`);
+    if (p.atras && pt) {
+      const d = Math.hypot(pt.posicao.x - p.pos.x, pt.posicao.y - p.pos.y, pt.posicao.z - p.pos.z);
+      ok(d < 2, `${tag}: ${p.id} ficou na parede atrás do ${p.atras}, no ponto mirado (${d.toFixed(1)} cm)`);
+    }
   }
 }
 
@@ -775,8 +782,8 @@ async function cenarioToque(g) {
   const ped = await sim(() => { const b = document.querySelector('#hud .modal .modal-rodape .botao:not(.secundario)'); const r = b.getBoundingClientRect(); return { y2: r.bottom, x2: r.right, h: r.height }; });
   ok(ped.y2 <= H && ped.x2 <= W, `${tag}: botão "Começar" do pedido visível (${JSON.stringify(ped)})`);
   await g.botao('#hud .modal .modal-rodape .botao:not(.secundario)');
-  // sim.exemplo() parte de uma obra vazia: guarda o estado inicial e volta a ele antes de cada exemplo
-  await sim(() => { window.__s0 = structuredClone(window.sim.jogo.estado); window.__ex = (ex, et) => { window.sim.jogo.aplicar(() => structuredClone(window.__s0)); if (ex) window.sim.exemplo(ex); window.sim.etapa(et); }; });
+  // sim.exemplo() sempre parte de uma obra limpa (aplicado um por cima do outro aqui); sem exemplo, volta ao estado inicial
+  await sim(() => { window.__s0 = structuredClone(window.sim.jogo.estado); window.__ex = (ex, et) => { if (ex) window.sim.exemplo(ex); else window.sim.jogo.aplicar(() => structuredClone(window.__s0)); window.sim.etapa(et); }; });
 
   const botoesHud = () => sim(({ W, H }) => [...document.querySelectorAll('#hud button, #hud [role="button"]')]
     .filter((b) => { const s = getComputedStyle(b); const r = b.getBoundingClientRect(); return b.offsetParent && s.visibility !== 'hidden' && r.width > 0 && !b.closest('[hidden]'); })
@@ -815,7 +822,22 @@ async function cenarioToque(g) {
       }, { W, H });
       ok(p && !p.foraRodape.length && !p.scrollPagina, `${tag}: ${et === 'dimensionar' ? 'prancheta' : 'bancada'} com o rodapé (Concluir) alcançável (${JSON.stringify(p?.foraRodape)}; rolagens ${p?.rolagens?.join(' ')})`);
       ok(p && p.pequenos === 0, `${tag}: ${et === 'dimensionar' ? 'prancheta' : 'bancada'}: controles com altura ≥ 36 px (${p?.pequenos} menores)`);
-      if (PASTA && et === 'dimensionar') await page.screenshot({ path: `${PASTA}/qa-prancheta-844.png` });
+      if (et === 'dimensionar') {
+        // "+ Iluminação / + TUG / + TUE" sempre na tela: ao abrir e com a lista rolada até o fim
+        const novos = () => sim(({ W, H }) => [...document.querySelectorAll('.prancheta [data-chave^="novo-"]')].map((b) => {
+          const r = b.getBoundingClientRect();
+          const topo = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return { t: b.textContent.trim(), y: Math.round(r.y), y2: Math.round(r.bottom), dentro: r.y >= 0 && r.bottom <= H && r.x >= 0 && r.right <= W && r.height >= 44, visivel: b === topo || b.contains(topo) };
+        }), { W, H });
+        const n0 = await novos();
+        await sim(() => { const c = document.querySelector('.prancheta .pc-corpo'); c.scrollTop = c.scrollHeight; });
+        await espera(150);
+        const n1 = await novos();
+        const ruim = [...n0, ...n1].filter((b) => !b.dentro || !b.visivel);
+        ok(n0.length === 3 && !ruim.length, `${tag}: prancheta: botões "+ Iluminação/TUG/TUE" na tela ao abrir e com a lista rolada (${JSON.stringify(n0.map((b) => b.y))} → ${JSON.stringify(n1.map((b) => b.y))}; ${JSON.stringify(ruim)})`);
+        await sim(() => { document.querySelector('.prancheta .pc-corpo').scrollTop = 0; });
+        if (PASTA) await page.screenshot({ path: `${PASTA}/prancheta-844.png` });
+      }
       await sim(() => window.sim.painel(false));
     }
   }
@@ -830,6 +852,8 @@ async function cenarioToque(g) {
     .map((b) => { const r = b.getBoundingClientRect(); const sc = b.closest('.cl-itens, .cl-inventario, [class*="rolagem"], [class*="itens"]'); return { t: (b.dataset.item || b.dataset.ferramenta || b.dataset.acao || b.textContent).trim().slice(0, 20), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), rola: !!sc && sc.scrollWidth > sc.clientWidth }; })
     .filter((b) => (b.x < 0 || b.y < 0 || b.x + b.w > W + 1 || b.y + b.h > H + 1) && !b.rola || b.h < 44 || b.w < 44), { W, H });
   ok(!barra.length, `${tag}: botões do close da caixa dentro da tela e ≥ 44 px (${JSON.stringify(barra)})`);
+  const vaza = await sim(() => [...document.querySelectorAll('.close-ui .cl-ferramenta')].map((b) => { const r = b.getBoundingClientRect(), t = b.querySelector('span').getBoundingClientRect(); return { f: b.dataset.ferramenta, fora: Math.round(Math.max(r.left - t.left, t.right - r.right, r.top - t.top, t.bottom - r.bottom)) }; }).filter((k) => k.fora > 0));
+  ok(!vaza.length, `${tag}: rótulos das ferramentas cabem nos botões (${JSON.stringify(vaza)})`);
   await g.botao('.close-ui [data-item="tomada-20"]');
   // pinca (zoom) com dois dedos e arraste de um dedo no vazio (orbita)
   const c0 = await sim(() => window.sim.close.estado());
@@ -869,6 +893,22 @@ async function cenarioToque(g) {
   await g.irEUsar(q.pos, q.normal, 70);
   ok((await g.estadoClose()).onde === 'quadro', `${tag}: Usar entra no close do quadro`);
   const tr = await g.estadoClose();
+  // pontas soltas espalhadas: >= 44 px CSS entre elas, dentro da tela e acima da barra, rotulos sem se encostar
+  const pq = await sim(() => {
+    const pts = window.sim.montagemClose.estado().alvos.filter((a) => a.tipo === 'ponta');
+    let min = Infinity;
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) min = Math.min(min, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    const base = document.querySelector('.close-ui .cl-barra').getBoundingClientRect().top;
+    const rot = [...document.querySelectorAll('.cl-marca:not([hidden]) > span')].filter((e) => e.textContent && getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect());
+    const sob = [];
+    for (let i = 0; i < rot.length; i++) for (let j = i + 1; j < rot.length; j++) {
+      const a = rot[i], b = rot[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) sob.push(`${i}x${j}`);
+    }
+    return { n: pts.length, min: Math.round(min), fora: pts.filter((p) => p.x < 22 || p.x > innerWidth - 22 || p.y < 22 || p.y > base - 22).length, rotulos: rot.length, rotBase: Math.round(Math.max(...rot.map((r) => r.bottom))), base: Math.round(base), sob };
+  });
+  ok(pq.n === 9 && pq.min >= 44 && !pq.fora, `${tag}: as 9 pontas soltas do quadro a ≥ 44 px umas das outras, na tela (${pq.n} pontas, mín ${pq.min} px, ${pq.fora} fora)`);
+  ok(!pq.sob.length && pq.rotBase <= pq.base, `${tag}: rótulos das pontas sem sobreposição e acima da barra (${pq.rotulos} rótulos, ${pq.sob.length} pares sobrepostos, fundo ${pq.rotBase}/${pq.base})`);
   const trFora = tr.trilho.filter((p) => p.x < 0 || p.x > W || p.y < 0 || p.y > H);
   ok(tr.trilho.length === 12 && !trFora.length, `${tag}: as 12 posições do trilho na tela (${trFora.length} fora)`);
   await g.botao('.close-ui [data-categoria="disjuntor"]');
@@ -882,7 +922,19 @@ async function cenarioToque(g) {
     return rs;
   }, { W, H });
   nota(`blocos do close-ui no quadro: ${JSON.stringify(ocupacao)}`);
-  if (PASTA) await page.screenshot({ path: `${PASTA}/qa-close-quadro-844.png` });
+  // inventario que nao cabe: a lista mostra que rola (classe/seta) e, rolada ate o fim, o ultimo item aparece inteiro
+  const inv0 = await sim(() => { const l = document.querySelector('.close-ui .cl-itens'); return { rola: l.scrollWidth > l.clientWidth + 2, seta: l.parentElement.classList.contains('mais-dir') }; });
+  await sim(() => { const l = document.querySelector('.close-ui .cl-itens'); l.scrollLeft = l.scrollWidth; });
+  await espera(200);
+  const inv1 = await sim(() => {
+    const l = document.querySelector('.close-ui .cl-itens'), rl = l.getBoundingClientRect();
+    const u = [...l.querySelectorAll('.cl-item')].pop().getBoundingClientRect();
+    const ac = document.querySelector('.close-ui .cl-acoes').getBoundingClientRect();
+    return { inteiro: u.left >= rl.left - 1 && u.right <= rl.right + 1 && u.right <= ac.left, seta: l.parentElement.classList.contains('mais-dir') };
+  });
+  await sim(() => { document.querySelector('.close-ui .cl-itens').scrollLeft = 0; });
+  ok(!inv0.rola || (inv0.seta && inv1.inteiro && !inv1.seta), `${tag}: inventário do quadro indica que rola e o último item aparece inteiro no fim (${JSON.stringify({ inv0, inv1 })})`);
+  if (PASTA) await page.screenshot({ path: `${PASTA}/close-quadro-844.png` });
   await g.sairDoClose();
 
   // ---------- editor no toque ----------

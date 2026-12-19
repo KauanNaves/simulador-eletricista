@@ -340,6 +340,14 @@ kbd {
 
 @media (max-width: 900px) {
   .pc-corpo, .resultado-corpo { grid-template-columns: 1fr; }
+  /* Uma coluna so: a barra "Circuitos + Iluminacao/TUG/TUE" vai para o topo da rolagem e fica presa la
+     (os cartoes dos circuitos continuam depois da tabela de pontos). */
+  .pc-corpo { grid-auto-rows: max-content; }
+  .pc-corpo .pc-circuitos { display: contents; }
+  /* top negativo = o padding de cima de .pc-corpo: presa rente a borda, sem texto aparecendo por cima */
+  .pc-corpo .pc-circuitos > h3 { order: -1; position: sticky; top: -16px; z-index: 2; padding: 6px 0; background: var(--painel-solido); box-shadow: 0 0 0 6px var(--painel-solido), 0 7px 0 0 var(--borda); }
+  html.toque .pc-corpo .pc-circuitos > h3 { top: -12px; }
+  .pc-corpo .pc-circuitos > .grade-circ { order: 1; }
   .notas { grid-template-columns: repeat(2, 1fr); width: 100%; }
 }
 .inicial-botoes { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -701,11 +709,19 @@ html.em-close #cena canvas { cursor: default; }
 .cl-barra { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: linear-gradient(to top, rgba(14, 15, 18, 0.95), rgba(14, 15, 18, 0.82)); border-top: 1px solid var(--borda); pointer-events: auto; display: grid; gap: 6px; }
 .cl-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cl-ferramentas { display: flex; gap: 5px; flex: none; }
-.cl-ferramenta { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; height: 52px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); color: var(--texto-2); font-size: 0.66rem; font-weight: 650; cursor: pointer; }
+.cl-ferramenta { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; height: 52px; padding: 0 3px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); color: var(--texto-2); font-size: 0.66rem; font-weight: 650; cursor: pointer; }
+.cl-ferramenta > span { max-width: 100%; line-height: 1.05; text-align: center; hyphens: manual; }
 .cl-ferramenta kbd { position: absolute; top: 2px; right: 3px; min-width: 0; padding: 0 3px; font-size: 0.58rem; border-bottom-width: 1px; opacity: 0.7; }
 .cl-ferramenta.ativa { background: var(--amarelo); color: #17140a; border-color: transparent; box-shadow: 0 2px 0 var(--amarelo-escuro); }
 .cl-ferramenta.ativa kbd { color: #17140a; border-color: rgba(0, 0, 0, 0.3); }
 .cl-itens { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; touch-action: pan-x; }
+.cl-itens-caixa { position: relative; flex: 1; min-width: 0; display: flex; }
+.cl-itens-caixa > .cl-itens { flex: 1; }
+.cl-itens-caixa.mais-dir > .cl-itens { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa.mais-esq > .cl-itens { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa.mais-esq.mais-dir > .cl-itens { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa::after { content: '›'; display: none; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--amarelo); color: #17140a; font: 800 18px/1 var(--fonte); padding-bottom: 2px; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.cl-itens-caixa.mais-dir::after { display: grid; }
 .cl-item { appearance: none; flex: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 86px; min-height: 52px; padding: 4px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.16); background: #f4f3ef; color: #1b1d21; cursor: grab; text-align: left; touch-action: none; }
 .cl-item-nome { font-weight: 750; font-size: 0.82rem; white-space: nowrap; }
 .cl-item-preco { font-family: var(--mono); font-size: 0.72rem; color: #5b5a55; }
@@ -737,6 +753,7 @@ html.toque .cl-filtro { min-height: 44px; }
 .cl-marca.borne > span { left: 8px; top: -18px; font-size: 10px; background: rgba(12, 13, 15, 0.62); }
 .cl-marca.borne.alvo::before { left: -10px; top: -10px; width: 20px; height: 20px; border: 2.5px solid var(--amarelo); animation: cl-pulso 1.1s ease-in-out infinite; }
 .cl-marca.borne.alvo > span { background: var(--amarelo); color: #17140a; }
+.cl-marca.borne.barra > span { left: auto; right: 12px; top: -8px; } /* barras uma em cima da outra: rotulo ao lado */
 .cl-marca.parafuso.alvo::before { left: -11px; top: -11px; width: 22px; height: 22px; border: 3px solid #ff9f1a; animation: cl-pulso 1s ease-in-out infinite; }
 .cl-marca.parafuso.ok::before { left: -6px; top: -6px; width: 12px; height: 12px; border: 0; background: #3fbf63; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4); }
 .cl-marca.componente.alvo::before { left: -14px; top: -14px; width: 28px; height: 28px; border: 3px solid var(--amarelo); animation: cl-pulso 1.1s ease-in-out infinite; }
