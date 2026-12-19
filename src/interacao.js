@@ -606,6 +606,7 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     /** Recebe a cada quadro o resumo da etapa (o mesmo que vai ao HUD). */
     aoVm: (fn) => ouvintesVm.push(fn),
     redesenhar,
+    avisar,
     definirTracado(t) {
       ui.tracado = t;
       redesenhar();
