@@ -229,7 +229,7 @@ export function criarEletrica(fase, obra) {
     const deitado = n.y !== 0;
     const dx = deitado ? 0 : n.x * o;
     const dz = deitado ? 0 : n.z * o;
-    const y = p.y < 0 ? o - o / 0.6 : p.y - (naLaje ? o + extraLaje : 0);
+    const y = p.y < 0 ? -0.25 * (o / 0.6) : p.y - (naLaje ? o + extraLaje : 0);
     return new THREE.Vector3((p.x + dx) * CM, y * CM, (p.z + dz) * CM);
   }
 

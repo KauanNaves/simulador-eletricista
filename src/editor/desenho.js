@@ -168,8 +168,9 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
     ctx.stroke();
     for (const s of balcoes) {
       if (s.tipo !== 'parede' || (s.ate - s.de) * v.escala < 70) continue;
-      const m = paraTela(v, (s.x1 + s.x2) / 2, (s.z1 + s.z2) / 2);
-      texto(ctx, `Balcão ${s.alturaCm}`, m.x, m.y - (s.eixo === 'x' ? 14 : 0), { tam: 10, peso: 700, cor: '#4a3f33', fundo: 'rgba(242,240,234,0.85)' });
+      // a 1/4 do comprimento: no meio ficam as cotas dos comodos
+      const m = s.eixo === 'x' ? paraTela(v, s.x1 + (s.x2 - s.x1) / 4, (s.z1 + s.z2) / 2) : paraTela(v, (s.x1 + s.x2) / 2, s.z1 + (s.z2 - s.z1) / 4);
+      texto(ctx, `Balcão ${s.alturaCm}`, m.x, m.y, { tam: 10, peso: 700, cor: '#4a3f33', fundo: 'rgba(242,240,234,0.9)' });
     }
   }
   for (const s of analise.segmentos) {

@@ -210,7 +210,7 @@ export function criarMateriais() {
     // ---- acabamentos e moveis ----
     granito: pbr('granito', { envMapIntensity: 0.6 }),
     // Tampo do balcao (rodada 9): granito escuro simples (o mesmo granito, tingido).
-    granitoEscuro: pbr('granito', { color: 0x4a4a52, envMapIntensity: 0.7 }),
+    granitoEscuro: pbr('granito', { color: 0xa8a8b0, envMapIntensity: 0.7 }),
     madeira: pbr('madeira'),
     madeiraEscura: pbr('madeira', { color: 0x8a6a55 }),
     tecido: pbr('tecido', { color: 0x6f7378 }),
