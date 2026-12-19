@@ -3,17 +3,88 @@
 // Reaproveita o formato da Obra guiada (instalacao + montagem) para a cena e o close funcionarem iguais; os fios
 // do sandbox ficam em estado.livre.fios e montagem.fiosDaObra devolve as pontas deles (estado.modo === 'livre').
 import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO } from './obra.js';
-import { QUADRO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, adicionarPassagem, concluirTracado } from './tracado.js';
+import { QUADRO_ID, PADRAO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, adicionarPassagem, concluirTracado } from './tracado.js';
 import {
   QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDaCaixa, bornesDoQuadro, encaixarComponente,
-  removerComponente, ondeDoBorne, funcaoDaCor,
+  removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho,
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
 
 export const MODO_LIVRE = 'livre';
-export const GERAL_LIVRE = 'GERAL';
+/** Disjuntor do padrao de entrada (acionavel com a mao no padrao). Nao ha geral automatico: o geral e do jogador. */
+export const PADRAO_LIVRE = 'PADRAO';
+/** Lugar dos fios que chegam no padrao de entrada (no do conduite: PADRAO_ID = 'PD'). */
+export const LUGAR_PADRAO = 'padrao';
 export const ehLivre = (estado) => estado?.modo === MODO_LIVRE;
+
+// ---------- casa do zero: padrao de entrada e quadro do jogador ----------
+const NORMAL_LADO = { '+z': { x: 0, y: 0, z: 1 }, '-z': { x: 0, y: 0, z: -1 }, '+x': { x: 1, y: 0, z: 0 }, '-x': { x: -1, y: 0, z: 0 } };
+const ladoDaNormal = (n) => (n.z === 1 ? '+z' : n.z === -1 ? '-z' : n.x === 1 ? '+x' : '-x');
+const foraDasAreas = (fase, x, z) => !fase.geometria.areas.some((a) => x >= a.x && x <= a.x + a.larguraCm && z >= a.z && z <= a.z + a.profundidadeCm);
+
+/** Entrada do padrao na face interna (x, z) com a normal para dentro, se a parede for externa. */
+function entradaEm(fase, x, z, normal, P, origem) {
+  const esp = fase.geometria.espessuraParedeCm ?? 15;
+  const y = Math.min(P.alturaEntradaCm, fase.peDireitoCm - 20);
+  const sup = superficieEm(fase, { x, y, z });
+  if (!sup || sup.tipo !== 'parede' || sup.normal.x !== normal.x || sup.normal.z !== normal.z) return null;
+  if (!foraDasAreas(fase, x - normal.x * (esp + 6), z - normal.z * (esp + 6))) return null; // parede interna
+  const p = encaixar(fase, { x, y, z }, sup);
+  return { ...p, normal: { ...normal }, comodo: sup.comodo, origem, fora: { x: p.x - normal.x * esp, z: p.z - normal.z * esp, normal: { x: -normal.x || 0, y: 0, z: -normal.z || 0 } } };
+}
+
+/**
+ * Padrao de entrada da casa: { x, y, z, normal (para dentro), comodo, origem, fora: { x, z, normal } } ou null.
+ * 1o: onde a planta tinha o quadro (sugestao do editor / banheiro), se a parede for externa; 2o: parede externa ao
+ * lado da porta de entrada (afastamentoPortaCm da porta). A caixa de medicao fica do lado de fora (fora).
+ */
+export function padraoDaFase(fase, P) {
+  const q = fase.geometria.quadroSugerido ?? fase.geometria.quadro;
+  if (q && NORMAL_LADO[q.voltadoPara]) {
+    const r = entradaEm(fase, q.x, q.z, NORMAL_LADO[q.voltadoPara], P, 'quadro-da-planta');
+    if (r) return r;
+  }
+  const aberturas = fase.geometria.aberturas ?? [];
+  const portas = [aberturas.find((a) => a.id === fase.entrada?.portaId), ...aberturas.filter((a) => a.tipo === 'porta' && a.externa)].filter(Boolean);
+  for (const a of portas) {
+    const esp = a.espessuraCm ?? fase.geometria.espessuraParedeCm ?? 15;
+    for (const d of [a.fim + P.afastamentoPortaCm, a.inicio - P.afastamentoPortaCm, a.fim + 2 * P.afastamentoPortaCm, a.inicio - 2 * P.afastamentoPortaCm]) {
+      for (const s of [1, -1]) {
+        const face = a.linha + (s * esp) / 2;
+        const r = a.eixo === 'x' ? entradaEm(fase, d, face, { x: 0, y: 0, z: s }, P, 'porta-de-entrada') : entradaEm(fase, face, d, { x: s, y: 0, z: 0 }, P, 'porta-de-entrada');
+        if (r) return r;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Fase do Livre "do zero": sem quadro (o jogador instala), com o padrao de entrada (geometria.padrao) e a
+ * sugestao da planta guardada em geometria.quadroSugerido. Chamar uma vez por partida (idempotente).
+ */
+export function prepararFaseLivre(fase, regras) {
+  if (fase.livreDoZero) return fase;
+  const g = fase.geometria;
+  const base = { ...fase, geometria: { ...g, quadroSugerido: g.quadro ?? null } };
+  return { ...base, livreDoZero: true, geometria: { ...base.geometria, quadro: null, padrao: padraoDaFase(base, regras.livre.padrao) } };
+}
+
+/** Quadro instalado pelo jogador no formato de fase.geometria.quadro (o 3D e o tracado leem esse formato). */
+export function geometriaQuadro(q) {
+  return { comodo: q.comodo, paredeId: null, x: q.posicao.x, z: q.posicao.z, yCentroCm: q.posicao.y, larguraCm: q.larguraCm, alturaCm: q.alturaCm, profundidadeCm: q.profundidadeCm, voltadoPara: ladoDaNormal(q.normal), modulos: q.modulos, livre: true };
+}
+const memoFase = new WeakMap();
+/** A fase com o quadro do jogador (ou sem quadro). Mesmo objeto enquanto o quadro nao muda. */
+export function faseDoLivre(fase, estado) {
+  const q = estado?.livre?.quadro ?? null;
+  const m = memoFase.get(fase);
+  if (m && m.q === q) return m.valor;
+  const valor = { ...fase, geometria: { ...fase.geometria, quadro: q ? geometriaQuadro(q) : null } };
+  memoFase.set(fase, { q, valor });
+  return valor;
+}
 
 // ---------- catalogo (menu de equipamentos) ----------
 /** Pontos: o que nasce ao clicar na parede/laje (caixa chumbada + modulo parafusado). */
@@ -66,14 +137,17 @@ function precoPonto(p, regras) {
 }
 
 /**
- * Itens do menu: [{ id, categoria: 'quadro'|'pontos'|'infra'|'fios'|'ferramentas', tipo: 'componente'|'ponto'|
- * 'eletroduto'|'fio'|'ferramenta', nome, preco, precoTexto, dados }]. Ids: 'dj:1:C:16', 'dr:40', 'idr:20', 'dps',
- * 'ponto:tomada-10', 'eletroduto:25', 'fio:2.5:preto', 'ferr:mao'.
+ * Itens do menu: [{ id, categoria: 'quadro'|'pontos'|'infra'|'fios'|'ferramentas', tipo: 'quadro'|'componente'|'ponto'|
+ * 'eletroduto'|'fio'|'ferramenta', nome, preco, precoTexto, dados }]. Ids: 'quadro:12', 'dj:1:C:16', 'dr:40', 'idr:20',
+ * 'dps', 'ponto:tomada-10', 'eletroduto:25', 'fio:2.5:preto', 'ferr:mao'.
  */
 export function catalogoLivre(regras) {
   const L = regras.livre;
   const itens = [];
   const add = (i) => itens.push({ ...i, precoTexto: i.preco != null ? real(i.preco) : '' });
+  for (const q of L.quadros) {
+    add({ id: `quadro:${q.modulos}`, categoria: 'quadro', grupo: 'Quadro de distribuição (barramentos N e terra inclusos)', tipo: 'quadro', nome: `QDC ${q.modulos} módulos`, preco: q.preco, dados: { ...q } });
+  }
   for (const polos of [1, 2]) {
     for (const curva of ['B', 'C']) {
       for (const a of L.disjuntoresA) {
@@ -114,11 +188,12 @@ export const CATEGORIAS_LIVRES = Object.freeze([
   { id: 'ferramentas', nome: 'Ferramentas' },
 ]);
 /** Barra inicial (teclas 1 a 9). */
-export const BARRA_PADRAO = Object.freeze(['ferr:mao', 'ponto:tomada-10', 'ponto:interruptor-simples', 'ponto:luz-teto', 'eletroduto:25', 'fio:2.5:preto', 'fio:2.5:azul-claro', 'dj:1:C:10', 'ferr:remover']);
+export const BARRA_PADRAO = Object.freeze(['ferr:mao', 'quadro:12', 'dj:2:C:40', 'eletroduto:25', 'fio:10:preto', 'dj:1:C:10', 'ponto:luz-teto', 'ponto:interruptor-simples', 'ferr:remover']);
 
 // ---------- estado ----------
 export function criarEnergia() {
-  return { geral: 'desligado', componentes: {}, interruptores: {}, aparelhos: {}, eventos: 0, ultimo: null };
+  // padrao: disjuntor do padrao de entrada (a concessionaria entrega ligado). O geral do quadro e um componente.
+  return { padrao: 'ligado', componentes: {}, interruptores: {}, aparelhos: {}, eventos: 0, ultimo: null };
 }
 export function criarEstadoLivre(fase) {
   return {
@@ -129,10 +204,10 @@ export function criarEstadoLivre(fase) {
     instalacao: { pontos: [], caixas: [], circuitos: [], eletrodutos: [] },
     montagem: criarMontagem(),
     teste: null,
-    livre: { fios: [], energia: criarEnergia() },
+    livre: { fios: [], energia: criarEnergia(), quadro: null },
   };
 }
-const livreDe = (estado) => estado.livre ?? { fios: [], energia: criarEnergia() };
+const livreDe = (estado) => estado.livre ?? { fios: [], energia: criarEnergia(), quadro: null };
 const comLivre = (estado, fn) => ({ ...estado, livre: fn(livreDe(estado)) });
 const comEnergia = (estado, fn) => comLivre(estado, (l) => ({ ...l, energia: fn(l.energia ?? criarEnergia()) }));
 
@@ -247,16 +322,79 @@ export function removerPontoLivre(estado, pontoId) {
   return comEnergia(e, () => ({ ...energia, interruptores: limpar(energia.interruptores), aparelhos: limpar(energia.aparelhos) }));
 }
 
+// ---------- quadro de distribuicao (o jogador instala) ----------
+const tipoQuadro = (regras, modulos) => regras.livre.quadros.find((q) => q.modulos === Number(modulos)) ?? null;
+/** Onde fica o quadro mirando `pos`: { posicao (centro na face), normal, comodo, sup } ou null. */
+function lugarDoQuadro(fase, tipo, pos) {
+  const sup = pos && superficieEm(fase, pos);
+  if (!sup || sup.tipo !== 'parede') return null;
+  const H = tipo.alturaCm;
+  const c = encaixar(fase, pos, sup);
+  c.y = Math.round(Math.max(H / 2 + 30, Math.min(fase.peDireitoCm - H / 2 - 20, c.y)));
+  return { posicao: c, normal: { x: sup.normal.x, y: 0, z: sup.normal.z }, comodo: sup.comodo, sup };
+}
+/** Pode instalar o quadro aqui? Mensagem do problema ou null. */
+export function validarQuadro(estado, fase, regras, modulos, pos) {
+  const tipo = tipoQuadro(regras, modulos);
+  if (!tipo) return 'Quadro desconhecido.';
+  if (livreDe(estado).quadro) return 'Já tem um quadro instalado: tire com Remover para trocar.';
+  const l = lugarDoQuadro(fase, tipo, pos);
+  if (!l) return 'O quadro vai embutido numa parede.';
+  const { posicao: c, normal: n, sup } = l;
+  const t = { x: n.z, z: -n.x }; // ao longo da parede
+  const L = tipo.larguraCm, H = tipo.alturaCm;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const q = { x: c.x + t.x * a * (L / 2), y: c.y + b * (H / 2), z: c.z + t.z * a * (L / 2) };
+    const s2 = superficieEm(fase, q);
+    if (!s2 || s2.tipo !== 'parede' || s2.normal.x !== n.x || s2.normal.z !== n.z || s2.plano?.valor !== sup.plano?.valor) return `Não cabe aqui: o quadro tem ${L} × ${H} cm.`;
+  }
+  const perto = (p, folga) => Math.abs((p.x - c.x) * n.x + (p.z - c.z) * n.z) < 3 && Math.abs((p.x - c.x) * t.x + (p.z - c.z) * t.z) < L / 2 + folga && Math.abs(p.y - c.y) < H / 2 + folga;
+  if (estado.instalacao.pontos.some((p) => perto(p.posicao, 8))) return 'Muito perto de uma caixa.';
+  const pd = fase.geometria.padrao;
+  if (pd && perto(pd, regras.livre.padrao.distanciaMinimaCm)) return 'Muito perto da entrada do padrão: deixe espaço para o conduíte.';
+  return null;
+}
+/** Instala o quadro (vazio: barramentos de neutro e terra, trilho sem nada). Devolve { estado, erro }. */
+export function colocarQuadro(estado, fase, regras, modulos, pos) {
+  const erro = validarQuadro(estado, fase, regras, modulos, pos);
+  if (erro) return { estado, erro };
+  const tipo = tipoQuadro(regras, modulos);
+  const l = lugarDoQuadro(fase, tipo, pos);
+  const quadro = { modulos: tipo.modulos, larguraCm: tipo.larguraCm, alturaCm: tipo.alturaCm, profundidadeCm: tipo.profundidadeCm, comodo: l.comodo, posicao: l.posicao, normal: l.normal };
+  const m = montagemDe(estado);
+  const novo = { ...estado, montagem: { ...m, quadro: { ...criarMontagem().quadro, modulosDin: tipo.modulos } } };
+  return { estado: comLivre(novo, (lv) => ({ ...lv, quadro })) };
+}
+/** Previa do quadro na mira: { posicao, normal, larguraCm, alturaCm, profundidadeCm, valido } ou null. */
+export function previaQuadro(estado, fase, regras, modulos, pos) {
+  const tipo = tipoQuadro(regras, modulos);
+  const l = tipo && lugarDoQuadro(fase, tipo, pos);
+  if (!l) return null;
+  return { posicao: l.posicao, normal: l.normal, larguraCm: tipo.larguraCm, alturaCm: tipo.alturaCm, profundidadeCm: tipo.profundidadeCm, valido: !validarQuadro(estado, fase, regras, modulos, pos) };
+}
+/** Tira o quadro: componentes, ligacoes, conduites que chegam nele e os fios que passam por eles. */
+export function removerQuadroLivre(estado) {
+  if (!livreDe(estado).quadro) return estado;
+  let e = estado;
+  for (const el of estado.instalacao.eletrodutos.filter((k) => k.de === QUADRO_ID || k.ate === QUADRO_ID)) e = removerEletrodutoLivre(e, el.id);
+  e = removerFios(e, livreDe(e).fios.filter((f) => f.de === QUADRO || f.ate === QUADRO).map((f) => f.id));
+  const m = montagemDe(e);
+  e = { ...e, montagem: { ...m, quadro: criarMontagem().quadro } };
+  return comLivre(e, (lv) => ({ ...lv, quadro: null, energia: { ...(lv.energia ?? criarEnergia()), componentes: {} } }));
+}
+
 /** Componente no primeiro espaco livre do trilho. Devolve { estado, componenteId, erro }. */
 export function colocarComponente(estado, componente) {
-  for (let p = 0; p < QUADRO_PADRAO.modulosDin; p++) {
+  if (ehLivre(estado) && !livreDe(estado).quadro) return { estado, erro: 'Instale um quadro de distribuição antes (Material → Quadro e proteção).' };
+  const n = montagemDe(estado).quadro.modulosDin ?? QUADRO_PADRAO.modulosDin;
+  for (let p = 0; p < n; p++) {
     const novo = encaixarComponente(estado, componente, p);
     if (novo !== estado) {
       const t = montagemDe(novo).quadro.trilho;
       return { estado: novo, componenteId: t[t.length - 1].componente.id };
     }
   }
-  return { estado, erro: `O trilho do quadro está cheio (${QUADRO_PADRAO.modulosDin} módulos): tire um componente com Remover.` };
+  return { estado, erro: `O trilho do quadro está cheio (${n} módulos): tire um componente com Remover.` };
 }
 
 export function removerComponenteLivre(estado, componenteId) {
@@ -270,8 +408,9 @@ export function removerComponenteLivre(estado, componenteId) {
 }
 
 // ---------- eletroduto ----------
-/** Atalho (testes e sim): eletroduto de um no a outro ('QD' ou 'cx-...') passando pelos pontos dados. */
-export function tracarEletrodutoLivre(estado, fase, de, passagens, ate, diametroMm = 25) {
+/** Atalho (testes e sim): eletroduto de um no a outro ('QD', 'PD' ou 'cx-...') passando pelos pontos dados. */
+export function tracarEletrodutoLivre(estado, fase0, de, passagens, ate, diametroMm = 25) {
+  const fase = faseDoLivre(fase0, estado);
   let t = iniciarTracado(estado, fase, de, diametroMm);
   if (!t) return estado;
   for (const p of passagens) t = adicionarPassagem(t, fase, p);
@@ -279,14 +418,14 @@ export function tracarEletrodutoLivre(estado, fase, de, passagens, ate, diametro
 }
 
 // ---------- fios ----------
-const noDoGrafo = (onde) => (onde === QUADRO ? QUADRO_ID : onde);
-const ondeDoNo = (no) => (no === QUADRO_ID ? QUADRO : no);
-/** Lugar ('quadro' | 'cx-...') a partir de um no do grafo ou do proprio lugar. */
-export const lugar = (x) => ondeDoNo(x === QUADRO ? QUADRO_ID : x);
+const noDoGrafo = (onde) => (onde === QUADRO ? QUADRO_ID : onde === LUGAR_PADRAO ? PADRAO_ID : onde);
+const ondeDoNo = (no) => (no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no);
+/** Lugar ('quadro' | 'padrao' | 'cx-...') a partir de um no do grafo ou do proprio lugar. */
+export const lugar = (x) => ondeDoNo(noDoGrafo(x));
 
 /** Caminho mais curto (Dijkstra) pelos eletrodutos entre dois lugares: [ids] ou null. */
 export function caminhoEletrodutos(estado, fase, de, ate) {
-  const adj = grafoEletrodutos(estado, fase);
+  const adj = grafoEletrodutos(estado, faseDoLivre(fase, estado));
   const a = noDoGrafo(de), b = noDoGrafo(ate);
   if (!adj.has(a) || !adj.has(b) || a === b) return null;
   const dist = new Map([[a, 0]]);
@@ -331,6 +470,8 @@ export function ocupacaoEletroduto(estado, regras, eletrodutoId, extra = []) {
 export function passarFio(estado, fase, regras, { secaoMm2, cor }, de, ate) {
   const a = lugar(de), b = lugar(ate);
   if (a === b) return { estado, erro: 'Escolha outra caixa (ou o quadro) para o fim do fio.' };
+  if ((a === QUADRO || b === QUADRO) && ehLivre(estado) && !livreDe(estado).quadro) return { estado, erro: 'Ainda não tem quadro: instale um antes (Material → Quadro e proteção).' };
+  if ((a === LUGAR_PADRAO || b === LUGAR_PADRAO) && (a !== QUADRO && b !== QUADRO)) return { estado, erro: 'Do padrão, o cabo de entrada vai direto ao quadro de distribuição.' };
   if (!regras.capacidadeConducaoA[String(secaoMm2)]) return { estado, erro: 'Bitola desconhecida.' };
   const rota = caminhoEletrodutos(estado, fase, a, b);
   if (!rota) return { estado, erro: 'Sem eletroduto ligando esses dois pontos: passe um conduíte antes.' };
@@ -355,15 +496,17 @@ export function comprimentoFio(estado, regras, fio) {
 }
 
 // ---------- energia: comandos ----------
-export const estadoComponente = (estado, id) => (id === GERAL_LIVRE ? livreDe(estado).energia.geral : livreDe(estado).energia.componentes[id]) ?? 'desligado';
+export const estadoComponente = (estado, id) => (id === PADRAO_LIVRE ? livreDe(estado).energia.padrao ?? 'ligado' : livreDe(estado).energia.componentes[id] ?? 'desligado');
 const proximo = (s) => (s === 'ligado' ? 'desligado' : 'ligado'); // desarmado: rearma
 
-/** Liga/desliga (ou rearma) o geral ou um componente do trilho ('GERAL' | 'Q1'...). */
+/** Liga/desliga (ou rearma) o disjuntor do padrao ou um componente do trilho ('PADRAO' | 'Q1'...). */
 export function alternarComponente(estado, id) {
-  if (id !== GERAL_LIVRE && !montagemDe(estado).quadro.trilho.some((t) => t.componente.id === id && t.componente.tipo !== 'dps')) return estado;
+  if (id !== PADRAO_LIVRE && !montagemDe(estado).quadro.trilho.some((t) => t.componente.id === id && t.componente.tipo !== 'dps')) return estado;
   const s = proximo(estadoComponente(estado, id));
-  return comEnergia(estado, (en) => (id === GERAL_LIVRE ? { ...en, geral: s } : { ...en, componentes: { ...en.componentes, [id]: s } }));
+  return comEnergia(estado, (en) => (id === PADRAO_LIVRE ? { ...en, padrao: s } : { ...en, componentes: { ...en.componentes, [id]: s } }));
 }
+/** Id do geral (disjuntor 2P mais a esquerda do trilho) ou null. */
+export const geralDoQuadro = (estado) => penteDoTrilho(montagemDe(estado).quadro.trilho).geral?.componente.id ?? null;
 
 /** Interruptor: simples liga/desliga (comeca desligado); paralelo troca de posicao (1 <-> 2). */
 export function alternarInterruptorLivre(estado, pontoId) {
@@ -404,48 +547,59 @@ export function redeDoLivre(estado, fase, regras) {
   const V = Number(fase.tensaoV) || 220;
   const rede = { fixos: { 'REDE:F': V, 'REDE:N': 0, TERRA: 0 }, condutores: [], chaves: [], cargas: [], protecoes: [] };
   const ponte = (a, b) => rede.condutores.push({ id: `ponte:${a}|${b}`, a, b });
-  // Geral 2P (ja ligado na concessionaria) e barras.
-  const geral = en.geral === 'ligado';
-  rede.chaves.push({ id: 'GERAL:1', a: 'REDE:F', b: 'GERAL:F', fechada: geral }, { id: 'GERAL:2', a: 'REDE:N', b: 'GERAL:N', fechada: geral });
-  rede.protecoes.push({ id: GERAL_LIVRE, correnteA: L.geralA, chaves: ['GERAL:1', 'GERAL:2'] });
-  ponte('GERAL:N', 'BARRA:N');
-  ponte('TERRA', 'BARRA:PE');
-  for (let n = 1; n <= QUADRO_PADRAO.furosBarra; n++) {
-    ponte(`barra-neutro:${n}`, 'BARRA:N');
-    ponte(`barra-terra:${n}`, 'BARRA:PE');
+  // Padrao de entrada (concessionaria): disjuntor do padrao na fase; neutro e terra (haste) direto. E a UNICA fonte:
+  // sem fio do padrao ate o quadro, nada energiza.
+  rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: (en.padrao ?? 'ligado') === 'ligado' });
+  rede.protecoes.push({ id: PADRAO_LIVRE, correnteA: L.padrao.disjuntorA, chaves: ['PADRAO:1'] });
+  ponte('REDE:N', 'PADRAO:N');
+  const temQuadro = !!livreDe(estado).quadro;
+  if (temQuadro) {
+    // Barramentos de neutro e terra do QDC: cada um liga os furos dele (o terra NAO vem pronto: so pelo fio da haste).
+    for (let n = 1; n <= QUADRO_PADRAO.furosBarra; n++) {
+      ponte(`barra-neutro:${n}`, 'BARRA:N');
+      ponte(`barra-terra:${n}`, 'BARRA:PE');
+    }
   }
-  // Pente: na ordem do trilho; o DR alimenta os componentes a direita dele ate o proximo DR.
-  let fonteF = 'GERAL:F', fonteN = 'GERAL:N';
+  // Pente: sai da saida do geral (2P mais a esquerda) e encaixa nos componentes encostados a direita dele;
+  // um DR alimenta os encostados a direita dele (ate o proximo DR). O polo 2 do geral vai ao barramento de neutro.
+  const { geral, alimentados } = penteDoTrilho(m.quadro.trilho);
+  const pelo = new Map(); // componenteId -> { F, N } (o que o pente leva nas entradas)
+  if (geral) {
+    const g = geral.componente.id;
+    ponte(`dj:${g}:out:2`, 'BARRA:N');
+    let fonte = { F: `dj:${g}:out:1`, N: `dj:${g}:out:2` };
+    for (const t of alimentados) {
+      const c = t.componente;
+      if (c.tipo === 'dr') fonte = { F: `dj:${g}:out:1`, N: `dj:${g}:out:2` };
+      pelo.set(c.id, fonte);
+      if (c.tipo === 'dr') fonte = { F: `dj:${c.id}:out:1`, N: `dj:${c.id}:out:2` };
+    }
+  }
   for (const t of [...m.quadro.trilho].sort((a, b) => a.posicao - b.posicao)) {
     const c = t.componente;
     const id = c.id;
     const ligado = en.componentes[id] === 'ligado';
     const b = (s) => `dj:${id}:${s}`;
+    const f = pelo.get(id);
     if (c.tipo === 'dps') {
-      ponte(b('in'), fonteF);
+      if (f) ponte(b('in'), f.F);
       continue;
     }
-    if (c.tipo === 'dr') {
-      fonteF = 'GERAL:F';
-      fonteN = 'GERAL:N';
-    }
     if (c.tipo === 'disjuntor' && c.polos === 1) {
-      ponte(b('in'), fonteF);
+      if (f) ponte(b('in'), f.F);
       rede.chaves.push({ id: `${id}:1`, a: b('in'), b: b('out'), fechada: ligado });
       rede.protecoes.push({ id, correnteA: c.correnteA, chaves: [`${id}:1`] });
       continue;
     }
-    ponte(b('in:1'), fonteF);
-    ponte(b('in:2'), fonteN);
+    if (f) {
+      ponte(b('in:1'), f.F);
+      ponte(b('in:2'), f.N);
+    }
     rede.chaves.push({ id: `${id}:1`, a: b('in:1'), b: b('out:1'), fechada: ligado }, { id: `${id}:2`, a: b('in:2'), b: b('out:2'), fechada: ligado });
     const p = { id, chaves: [`${id}:1`, `${id}:2`] };
     if (c.tipo !== 'dr') p.correnteA = c.correnteA;
     if (c.tipo === 'dr' || c.tipo === 'idr') p.sensibilidadeMa = c.sensibilidadeMa;
     rede.protecoes.push(p);
-    if (c.tipo === 'dr') {
-      fonteF = b('out:1');
-      fonteN = b('out:2');
-    }
   }
   // Modulos das caixas.
   for (const p of estado.instalacao.pontos) {
@@ -469,7 +623,7 @@ export function redeDoLivre(estado, fase, regras) {
     return validos.get(onde);
   };
   const pontaEm = new Map();
-  for (const onde of [QUADRO, ...Object.keys(m.caixas)]) {
+  for (const onde of [...(temQuadro ? [QUADRO] : []), ...Object.keys(m.caixas)]) {
     const local = onde === QUADRO ? m.quadro : m.caixas[onde];
     for (const l of local.ligacoes) {
       if (!bornesOk(onde).has(l.borne)) continue;
@@ -479,8 +633,11 @@ export function redeDoLivre(estado, fase, regras) {
       if (decapeMm > 0) pontaEm.set(l.fio, l.borne);
     }
   }
+  // No padrao a ponta liga sozinha pela cor: azul-claro no neutro, verde-amarelo na haste de terra, o resto na fase.
+  const noPadrao = (f) => ({ neutro: 'PADRAO:N', terra: 'TERRA' })[funcaoDaCor(f.cor)] ?? 'PADRAO:F';
+  const ponta = (f, onde) => (onde === LUGAR_PADRAO ? noPadrao(f) : pontaEm.get(`${f.id}@${onde}`));
   for (const f of livreDe(estado).fios) {
-    const a = pontaEm.get(`${f.id}@${f.de}`), b = pontaEm.get(`${f.id}@${f.ate}`);
+    const a = ponta(f, f.de), b = ponta(f, f.ate);
     if (a && b) rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
   }
   const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga };
@@ -500,6 +657,7 @@ export function resolverLivre(estado, fase, regras) {
 
 /** Onde aconteceu um desarme (caixas do caminho do curto ou o quadro): ['cx-...' | 'quadro']. */
 function lugaresDoDesarme(d) {
+  if (d.protecaoId === PADRAO_LIVRE) return [LUGAR_PADRAO];
   if (d.motivo !== 'curto') return [QUADRO];
   const caixas = [...new Set((d.caminho ?? []).map(ondeDoBorne).filter((o) => o && o !== QUADRO))];
   return caixas.length ? caixas : [QUADRO];
@@ -516,19 +674,20 @@ export function energizar(estado, fase, regras) {
   if (!r.desarmes.length) return estado;
   return comEnergia(estado, (en) => {
     const componentes = { ...en.componentes };
-    let geral = en.geral;
+    let padrao = en.padrao ?? 'ligado';
     for (const d of r.desarmes) {
-      if (d.protecaoId === GERAL_LIVRE) geral = 'desarmado';
+      if (d.protecaoId === PADRAO_LIVRE) padrao = 'desarmado';
       else componentes[d.protecaoId] = 'desarmado';
     }
     const d = r.desarmes[r.desarmes.length - 1];
-    return { ...en, geral, componentes, eventos: (en.eventos ?? 0) + r.desarmes.length, ultimo: { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) } };
+    return { ...en, padrao, componentes, eventos: (en.eventos ?? 0) + r.desarmes.length, ultimo: { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) } };
   });
 }
 
 /**
  * O que a cena e o HUD mostram: {
- *   componentes: { GERAL|Qn: 'ligado'|'desligado'|'desarmado' }, luzes: [pontoId acesos], tomadas: { pontoId: V },
+ *   componentes: { PADRAO|Qn: 'ligado'|'desligado'|'desarmado' }, geral: Qn|null, luzes: [pontoId acesos], tomadas: { pontoId: V },
+ *   entrada: { quadro: bool, fios: [ids do padrao ao quadro], tensaoQuadroV },
  *   interruptores: { pontoId: pos }, chuveiros: { pontoId: { ligado, aquecendo } }, fiosQuentes, eletrodutosQuentes,
  *   avisos: [{ tipo: 'choque'|'aquecimento', onde, pontoId?, texto }], cargaTotalW
  * }
@@ -539,7 +698,7 @@ export function energiaLivre(estado, fase, regras) {
   const m = montagemDe(estado);
   const L = regras.livre;
   const V = (n) => r.nos[n] ?? null;
-  const componentes = { [GERAL_LIVRE]: en.geral };
+  const componentes = { [PADRAO_LIVRE]: en.padrao ?? 'ligado' };
   for (const t of m.quadro.trilho) if (t.componente.tipo !== 'dps') componentes[t.componente.id] = en.componentes[t.componente.id] ?? 'desligado';
   const luzes = [];
   const tomadas = {};
@@ -569,7 +728,7 @@ export function energiaLivre(estado, fase, regras) {
   // Pontas: cobre exposto energizado (choque) e borne frouxo / pouco cobre com corrente (mau contato).
   const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
   const corrente = (fio) => r.condutores[String(fio).split('@')[0]]?.correnteA ?? 0;
-  const nomeLugar = (onde) => (onde === QUADRO ? 'Quadro' : NOME_PONTO[estado.instalacao.pontos.find((p) => idCaixa(p.id) === onde)?.tipo] ?? 'Caixa');
+  const nomeLugar = (onde) => (onde === QUADRO ? 'Quadro' : onde === LUGAR_PADRAO ? 'Padrão' : NOME_PONTO[estado.instalacao.pontos.find((p) => idCaixa(p.id) === onde)?.tipo] ?? 'Caixa');
   for (const l of r.ligacoes) {
     const v = V(l.borne);
     const fioId = String(l.fio).split('@')[0];
@@ -585,7 +744,10 @@ export function energiaLivre(estado, fase, regras) {
   }
   const eletrodutosQuentes = [...new Set(fios.filter((f) => quentes.has(f.id)).flatMap((f) => f.eletrodutos))];
   const cargaTotalW = Object.values(r.cargas).reduce((s, c) => s + c.correnteA * c.tensaoV, 0);
-  return { componentes, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
+  const temQuadro = !!livreDe(estado).quadro;
+  const vq = temQuadro ? Math.max(0, ...bornesDoQuadro(estado).map((b) => Math.abs(V(b.id) ?? 0))) : 0;
+  const entrada = { quadro: temQuadro, fios: fios.filter((f) => (f.de === LUGAR_PADRAO && f.ate === QUADRO) || (f.ate === LUGAR_PADRAO && f.de === QUADRO)).map((f) => f.id), tensaoQuadroV: Math.round(vq) };
+  return { componentes, geral: geralDoQuadro(estado), entrada, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
 }
 
 // ---------- circuitos (o que esta ligado em cada disjuntor) ----------
@@ -657,6 +819,8 @@ export function circuitosLivres(estado, fase, regras) {
 export function orcamentoLivre(estado, fase, regras) {
   const m = montagemDe(estado);
   const itens = { pontos: 0, quadro: 0, eletrodutos: 0, fios: 0 };
+  const q = livreDe(estado).quadro;
+  if (q) itens.quadro += tipoQuadro(regras, q.modulos)?.preco ?? 0; // o padrao de entrada e da concessionaria: fora
   for (const c of estado.instalacao.caixas || []) {
     const mod = m.caixas[c.id]?.modulo ?? null;
     itens.pontos += precoPonto({ caixa: c.tipo, modulo: mod }, regras);
@@ -670,7 +834,9 @@ export function orcamentoLivre(estado, fase, regras) {
 
 // ---------- save (um por casa) ----------
 export const CHAVE_LIVRE = 'simulador-eletricista:livre';
-export const VERSAO_LIVRE = 1;
+// v2 (rodada 7): casa do zero (quadro do jogador em livre.quadro, padrao de entrada como fonte, sem geral automatico).
+// Save v1 (quadro e geral automaticos) e descartado: carregarLivre devolve { reiniciado: true } e o jogo avisa.
+export const VERSAO_LIVRE = 2;
 export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -686,22 +852,28 @@ export function salvarLivre(storage, faseId, estado, extra = {}) {
   }
 }
 
-/** { estado, barra, salvoEm } ou null (sem save, outra casa, versao desconhecida ou corrompido). */
+/**
+ * { estado, barra, salvoEm } ou null (sem save, outra casa, versao desconhecida ou corrompido).
+ * Save de versao antiga desta casa: { reiniciado: true } (sem estado: a casa recomeca do zero e o jogo avisa).
+ */
 export function carregarLivre(storage, faseId) {
   if (!storage) return null;
   try {
     const txt = storage.getItem(chaveLivre(faseId));
     if (!txt) return null;
     const s = JSON.parse(txt);
+    if (s?.faseId === faseId && Number.isInteger(s.versao) && s.versao < VERSAO_LIVRE) return { reiniciado: true, versaoAntiga: s.versao };
     if (s?.versao !== VERSAO_LIVRE || s.faseId !== faseId) return null;
     const e = s.estado;
     if (!obj(e) || e.modo !== MODO_LIVRE || !obj(e.instalacao) || !obj(e.montagem) || !obj(e.livre)) return null;
     if (!['pontos', 'caixas', 'eletrodutos'].every((k) => lista(e.instalacao[k]))) return null;
     if (!lista(e.livre.fios) || !e.livre.fios.every((f) => typeof f.id === 'string' && Array.isArray(f.eletrodutos))) return null;
     if (!obj(e.montagem.caixas) || !obj(e.montagem.quadro) || !lista(e.montagem.quadro.trilho)) return null;
+    const q = e.livre.quadro ?? null;
+    if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, livre: { ...e.livre, energia } }, barra, salvoEm: s.salvoEm };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, livre: { ...e.livre, quadro: q, energia } }, barra, salvoEm: s.salvoEm };
   } catch {
     return null;
   }

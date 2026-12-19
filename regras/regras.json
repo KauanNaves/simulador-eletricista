@@ -173,7 +173,6 @@
     "cargas": { "luzW": 100, "tugVA": 600, "chuveiroW": 5500 },
     "tensaoAcesaFrac": 0.85,
     "fatorSobrecarga": 1,
-    "geralA": 40,
     "limiteChoqueV": 50,
     "disjuntoresA": [6, 10, 16, 20, 25, 32, 40, 50, 63],
     "drA": [25, 40, 63],
@@ -186,6 +185,19 @@
       "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
       "lampada": 12,
       "chuveiro": 95
+    },
+    "quadros": [
+      { "modulos": 12, "nome": "Quadro QDC de embutir 12 módulos", "larguraCm": 30, "alturaCm": 40, "profundidadeCm": 9, "preco": 89 },
+      { "modulos": 24, "nome": "Quadro QDC de embutir 24 módulos", "larguraCm": 54, "alturaCm": 40, "profundidadeCm": 9, "preco": 169 }
+    ],
+    "quadroNota": "Rodada 7: QDC de embutir com barramentos de neutro e terra inclusos (8 furos cada) e trilho DIN numa fileira so (o de 24 e mais largo, simplificacao). Precos a validar (VALIDACAO.md 78).",
+    "padrao": {
+      "descricao": "Padrao de entrada da concessionaria (rodada 7): unica coisa eletrica que vem pronta no Livre. Caixa de medicao com medidor e disjuntor do padrao na fachada; a entrada do cabo chega na face interna da parede. Fase e neutro na tensao da fase; terra pela haste. A validar (VALIDACAO.md 79-81).",
+      "disjuntorA": 63,
+      "alturaEntradaCm": 220,
+      "afastamentoPortaCm": 60,
+      "distanciaMinimaCm": 25,
+      "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra ideal, a resistencia de aterramento nao e calculada" }
     }
   }
 }

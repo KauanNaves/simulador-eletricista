@@ -159,3 +159,44 @@ describe('resolverRede', () => {
     expect(resolverRede(rede).cargas.L1.ligada).toBe(false);
   });
 });
+
+// Rodada 7: no Livre a casa comeca do zero e a unica fonte e o padrao de entrada (redeDoLivre -> resolverRede).
+import regras from '../regras/regras.json';
+import { redeDoLivre, criarEstadoLivre } from '../src/jogo/livre.js';
+import { fase, montarLuz, ligarTudo, colocar, POS } from './fixtures/livreDoZero.js';
+
+describe('rede do Livre: o padrao de entrada e a unica fonte', () => {
+  const resolver = (e) => {
+    const { rede, opcoes } = redeDoLivre(e, fase, regras);
+    return { rede, r: resolverRede(rede, opcoes) };
+  };
+  it('fixos so no padrao (fase, neutro e terra da haste); nada de geral automatico', () => {
+    const { rede } = resolver(criarEstadoLivre(fase));
+    expect(Object.keys(rede.fixos).sort()).toEqual(['REDE:F', 'REDE:N', 'TERRA']);
+    expect(rede.protecoes.map((p) => p.id)).toEqual(['PADRAO']);
+    expect(rede.protecoes[0].correnteA).toBe(regras.livre.padrao.disjuntorA);
+    expect(rede.condutores.some((c) => /BARRA|barra/.test(c.a + c.b))).toBe(false); // sem quadro, sem barramento
+  });
+  it('sem quadro, nada liga (a lampada colocada fica sem tensao)', () => {
+    const [e, cx, p] = colocar(criarEstadoLivre(fase), 'luz-teto', POS.luz);
+    const { r } = resolver(e);
+    expect(r.cargas[`carga:${p}`].ligada).toBe(false);
+    expect(r.nos[`mod:${cx}:F`] ?? null).toBeNull();
+  });
+  it('quadro sem cabo de entrada, nada liga: o trilho e os barramentos ficam sem tensao', () => {
+    const { e, q, pI, pL, geral } = montarLuz({ entrada: false });
+    const { rede, r } = resolver(ligarTudo(e, q, pI));
+    expect(r.cargas[`carga:${pL}`].ligada).toBe(false);
+    expect(r.nos[`dj:${geral}:in:1`] ?? null).toBeNull();
+    // O barramento de terra nao e ligado na haste pelo jogo: so pelo fio verde-amarelo do padrao.
+    expect(rede.condutores.some((c) => c.a === 'TERRA' || c.b === 'TERRA')).toBe(false);
+  });
+  it('geral instalado pelo jogador e cabo de entrada: a lampada acende com 220 V', () => {
+    const { e, q, pI, pL, geral } = montarLuz();
+    const { r } = resolver(ligarTudo(e, q, pI));
+    expect(r.cargas[`carga:${pL}`]).toMatchObject({ ligada: true });
+    expect(r.cargas[`carga:${pL}`].tensaoV).toBeCloseTo(220);
+    expect(r.nos[`dj:${geral}:out:1`]).toBeCloseTo(220);
+    expect(r.desarmes).toEqual([]);
+  });
+});

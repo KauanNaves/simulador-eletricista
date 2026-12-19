@@ -1,53 +1,19 @@
-// Modelo do modo Livre (src/jogo/livre.js): colocar, remover, eletroduto, fio, energia ao vivo, desfazer e save.
+// Modelo do modo Livre (src/jogo/livre.js): casa do zero (padrao de entrada, quadro e geral do jogador), colocar,
+// remover, eletroduto, fio, energia ao vivo, desfazer e save.
 import { describe, it, expect } from 'vitest';
-import fase from '../fases/banheiro.json';
+import banheiro from '../fases/banheiro.json';
 import regras from '../regras/regras.json';
 import {
   criarEstadoLivre, colocarPonto, colocarComponente, tracarEletrodutoLivre, passarFio, removerPontoLivre, removerEletrodutoLivre,
   removerFio, alternarComponente, alternarInterruptorLivre, alternarAparelho, energizar, energiaLivre, circuitosLivres,
-  orcamentoLivre, salvarLivre, carregarLivre, catalogoLivre, validarColocacao, GERAL_LIVRE, BARRA_PADRAO, removerComponenteLivre,
+  orcamentoLivre, salvarLivre, carregarLivre, catalogoLivre, validarColocacao, BARRA_PADRAO, removerComponenteLivre,
+  prepararFaseLivre, colocarQuadro, validarQuadro, removerQuadroLivre, faseDoLivre, precoComponente, PADRAO_LIVRE,
 } from '../src/jogo/livre.js';
 import { decapar, ligar, apertar, fiosDaObra, montagemDe, colocarModulo, bornesDaCaixa } from '../src/jogo/montagem.js';
 import { criarJogo } from '../src/jogo/estado.js';
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 
-const POS = { int: { x: 185, y: 120, z: 250 }, luz: { x: 100, y: 270, z: 125 }, tomada: { x: 200, y: 120, z: 170 }, chuveiro: { x: 45, y: 220, z: 0 } };
-
-function colocar(e, chave, pos) {
-  const r = colocarPonto(e, fase, chave, pos);
-  expect(r.erro).toBeUndefined();
-  return [r.estado, `cx-${r.pontoId}`, r.pontoId];
-}
-function fio(e, de, ate, secaoMm2, cor) {
-  const r = passarFio(e, fase, regras, { secaoMm2, cor }, de, ate);
-  expect(r.erro).toBeUndefined();
-  return [r.estado, r.fioId];
-}
-// Ponta descascada 11 mm, ligada e apertada (como no close).
-const ligarPonta = (e, ponta, borne) => apertar(ligar(decapar(e, fase, ponta, 11), fase, ponta, borne), borne);
-
-/** Luz no teto comandada por interruptor simples, num disjuntor C10 (fase preta, retorno branco, neutro azul). */
-function montarLuz() {
-  let e = criarEstadoLivre(fase);
-  let cxI, cxL, pI, pL, q;
-  [e, cxI, pI] = colocar(e, 'interruptor-simples', POS.int);
-  [e, cxL, pL] = colocar(e, 'luz-teto', POS.luz);
-  e = tracarEletrodutoLivre(e, fase, 'QD', [], cxL, 25);
-  e = tracarEletrodutoLivre(e, fase, cxL, [], cxI, 25);
-  ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
-  let fF, fR, fN;
-  [e, fF] = fio(e, 'quadro', cxI, 1.5, 'preto');
-  [e, fR] = fio(e, cxI, cxL, 1.5, 'branco');
-  [e, fN] = fio(e, 'quadro', cxL, 1.5, 'azul-claro');
-  e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
-  e = ligarPonta(e, `${fF}@${cxI}`, `mod:${cxI}:L`);
-  e = ligarPonta(e, `${fR}@${cxI}`, `mod:${cxI}:R`);
-  e = ligarPonta(e, `${fR}@${cxL}`, `mod:${cxL}:F`);
-  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
-  e = ligarPonta(e, `${fN}@${cxL}`, `mod:${cxL}:N`);
-  return { e, cxI, cxL, pI, pL, q, fF, fR, fN };
-}
-const ligarTudo = (e, q, pI) => energizar(alternarInterruptorLivre(alternarComponente(alternarComponente(e, GERAL_LIVRE), q), pI), fase, regras);
+import { fase, POS, GERAL_2P, colocar, fio, ligarPonta, comQuadro, caboDeEntrada, montarLuz, ligarTudo } from './fixtures/livreDoZero.js';
 
 describe('modo Livre: modelo', () => {
   it('catalogo tem as categorias pedidas e a barra padrao so tem itens do catalogo', () => {
@@ -80,7 +46,7 @@ describe('modo Livre: modelo', () => {
   });
 
   it('fio: precisa de eletroduto, passa pelo caminho mais curto e respeita a ocupacao', () => {
-    let e = criarEstadoLivre(fase);
+    let e = comQuadro();
     let cxL, cxI;
     [e, cxL] = colocar(e, 'luz-teto', POS.luz);
     [e, cxI] = colocar(e, 'interruptor-simples', POS.int);
@@ -107,7 +73,10 @@ describe('modo Livre: modelo', () => {
     const ligado = ligarTudo(e, q, pI);
     const en = energiaLivre(ligado, fase, regras);
     expect(en.luzes).toEqual([pL]);
-    expect(en.componentes).toEqual({ [GERAL_LIVRE]: 'ligado', [q]: 'ligado' });
+    expect(en.componentes).toEqual({ [PADRAO_LIVRE]: 'ligado', Q1: 'ligado', [q]: 'ligado' });
+    expect(en.geral).toBe('Q1');
+    expect(en.entrada).toMatchObject({ quadro: true, fios: ['F1', 'F2', 'F3'] });
+    expect(en.entrada.tensaoQuadroV).toBe(220);
     expect(en.desarmes).toEqual([]);
     expect(energiaLivre(alternarInterruptorLivre(ligado, pI), fase, regras).luzes).toEqual([]);
     const c = circuitosLivres(ligado, fase, regras);
@@ -124,7 +93,8 @@ describe('modo Livre: modelo', () => {
     e = ligarPonta(e, `${f}@${cxL}`, `mod:${cxL}:N`);
     const depois = ligarTudo(e, q, pI);
     expect(depois.livre.energia.componentes[q]).toBe('desarmado');
-    expect(depois.livre.energia.geral).toBe('ligado');
+    expect(depois.livre.energia.componentes.Q1).toBe('ligado');
+    expect(depois.livre.energia.padrao).toBe('ligado');
     expect(depois.livre.energia.ultimo).toMatchObject({ protecaoId: q, motivo: 'curto', entre: 'neutro' });
     expect(depois.livre.energia.ultimo.lugares).toContain(cxL);
     expect(energiaLivre(depois, fase, regras).luzes).toEqual([]);
@@ -138,9 +108,9 @@ describe('modo Livre: modelo', () => {
   });
 
   it('borne frouxo e cobre exposto avisam ao energizar; sem descascar nao faz contato', () => {
-    let { e, q, pI, fN, cxL } = montarLuz();
+    let { e, q, pI, fN, fF, cxL } = montarLuz();
     e = decapar(e, fase, `${fN}@${cxL}`, 25); // cobre exposto no neutro: nao e fase, nao avisa choque
-    e = decapar(e, fase, `${e.livre.fios[0].id}@quadro`, 25); // fase com 25 mm descascados
+    e = decapar(e, fase, `${fF}@quadro`, 25); // fase com 25 mm descascados
     const en = energiaLivre(ligarTudo(e, q, pI), fase, regras);
     expect(en.avisos.some((a) => a.tipo === 'choque' && a.onde === 'quadro')).toBe(true);
     const semDecape = decapar(montarLuz().e, fase, `${fN}@${cxL}`, 0);
@@ -149,8 +119,10 @@ describe('modo Livre: modelo', () => {
 
   it('chuveiro: 2,5 mm2 num disjuntor de 40 A esquenta o fio; num de 16 A desarma por sobrecarga', () => {
     const montar = (correnteA) => {
-      let e = criarEstadoLivre(fase);
+      let e = comQuadro();
       let cx, p, q, fF, fN;
+      e = colocarComponente(e, GERAL_2P).estado;
+      e = caboDeEntrada(e, 'Q1').e;
       [e, cx, p] = colocar(e, 'chuveiro', POS.chuveiro);
       e = tracarEletrodutoLivre(e, fase, 'QD', [{ x: 45, y: 270, z: 60 }], cx, 32);
       ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA }));
@@ -160,13 +132,13 @@ describe('modo Livre: modelo', () => {
       e = ligarPonta(e, `${fF}@${cx}`, `mod:${cx}:F`);
       e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
       e = ligarPonta(e, `${fN}@${cx}`, `mod:${cx}:N`);
-      return { e: energizar(alternarComponente(alternarComponente(e, GERAL_LIVRE), q), fase, regras), p, q, fF };
+      return { e: energizar(alternarComponente(alternarComponente(e, 'Q1'), q), fase, regras), p, q, fF };
     };
     const grande = montar(40);
     const en = energiaLivre(grande.e, fase, regras);
     expect(en.chuveiros[grande.p]).toMatchObject({ ligado: true, aquecendo: true });
     expect(en.fiosQuentes).toContain(grande.fF);
-    expect(en.eletrodutosQuentes).toEqual(['E1']);
+    expect(en.eletrodutosQuentes).toEqual(['E2']); // E1 e o conduite do cabo de entrada (10 mm2: nao esquenta)
     // Desligar o chuveiro: o fio esfria.
     expect(energiaLivre(alternarAparelho(grande.e, grande.p), fase, regras).fiosQuentes).toEqual([]);
     const pequeno = montar(16);
@@ -175,14 +147,14 @@ describe('modo Livre: modelo', () => {
   });
 
   it('DR no trilho: o neutro na barra geral (por fora do DR) desarma o DR', () => {
-    let { e, q, pI, fN } = montarLuz();
+    let { e, q, pI, fN, fF } = montarLuz();
     // Tira o disjuntor e poe DR + disjuntor a direita dele (o DR alimenta pelo pente).
     e = removerComponenteLivre(e, q);
     let dr, q2;
     ({ estado: e, componenteId: dr } = colocarComponente(e, { tipo: 'dr', correnteA: 40, sensibilidadeMa: 30 }));
     ({ estado: e, componenteId: q2 } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
-    e = ligarPonta(e, `${e.livre.fios[0].id}@quadro`, `dj:${q2}:out`);
-    const ligar3 = (x) => energizar(alternarInterruptorLivre(alternarComponente(alternarComponente(alternarComponente(x, GERAL_LIVRE), dr), q2), pI), fase, regras);
+    e = ligarPonta(e, `${fF}@quadro`, `dj:${q2}:out`);
+    const ligar3 = (x) => energizar(alternarInterruptorLivre(alternarComponente(alternarComponente(alternarComponente(x, 'Q1'), dr), q2), pI), fase, regras);
     const porFora = ligar3(e);
     expect(porFora.livre.energia.componentes[dr]).toBe('desarmado');
     expect(porFora.livre.energia.ultimo.motivo).toBe('fuga');
@@ -196,19 +168,19 @@ describe('modo Livre: modelo', () => {
     const { e, pI, cxI } = montarLuz();
     const sem = removerPontoLivre(e, pI);
     expect(sem.instalacao.pontos.map((p) => p.id)).not.toContain(pI);
-    expect(sem.instalacao.eletrodutos.map((k) => k.id)).toEqual(['E1']);
-    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F3']); // so o neutro quadro -> luz fica
+    expect(sem.instalacao.eletrodutos.map((k) => k.id)).toEqual(['E1', 'E2']);
+    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F6']); // entrada + o neutro quadro -> luz
     expect(montagemDe(sem).caixas[cxI]).toBeUndefined();
-    expect(montagemDe(sem).quadro.ligacoes.map((l) => l.fio)).toEqual(['F3@quadro']);
-    const semE1 = removerEletrodutoLivre(e, 'E1');
-    expect(semE1.livre.fios.map((f) => f.id)).toEqual(['F2']);
+    expect(montagemDe(sem).quadro.ligacoes.map((l) => l.fio)).toEqual(['F1@quadro', 'F2@quadro', 'F3@quadro', 'F6@quadro']);
+    const semE2 = removerEletrodutoLivre(e, 'E2');
+    expect(semE2.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F5']);
   });
 
   it('orcamento soma caixas, modulos, quadro, eletroduto e fio', () => {
     const { e } = montarLuz();
     const o = orcamentoLivre(e, fase, regras);
     expect(o.pontos).toBeGreaterThan(0);
-    expect(o.quadro).toBe(16);
+    expect(o.quadro).toBe(89 + precoComponente(GERAL_2P, regras) + 16); // QDC 12 + geral 2P C40 + C10
     expect(o.eletrodutos).toBeGreaterThan(0);
     expect(o.fios).toBeGreaterThan(0);
     expect(o.total).toBeCloseTo(o.pontos + o.quadro + o.eletrodutos + o.fios, 1);
@@ -228,8 +200,11 @@ describe('modo Livre: modelo', () => {
     expect(s.barra).toEqual(barra);
     expect(energiaLivre(s.estado, fase, regras).luzes).toHaveLength(1);
     expect(carregarLivre(storage, 'outra')).toBeNull();
-    dados.set(`simulador-eletricista:livre:${fase.id}`, '{"versao":1,"faseId":"banheiro","estado":{"modo":"livre"}}');
+    dados.set(`simulador-eletricista:livre:${fase.id}`, '{"versao":2,"faseId":"banheiro","estado":{"modo":"livre"}}');
     expect(carregarLivre(storage, fase.id)).toBeNull();
+    // Save da rodada 6 (v1: quadro e geral automaticos): a casa recomeca do zero, com aviso.
+    dados.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify({ versao: 1, faseId: 'banheiro', estado: { modo: 'livre' } }));
+    expect(carregarLivre(storage, fase.id)).toEqual({ reiniciado: true, versaoAntiga: 1 });
     expect(carregarLivre(null, fase.id)).toBeNull();
   });
 
@@ -240,7 +215,7 @@ describe('modo Livre: modelo', () => {
     [e, f] = fio(e, 'quadro', cxL, 1.5, 'preto');
     e = ligarPonta(e, `${f}@quadro`, `dj:${q}:out`);
     e = ligarPonta(e, `${f}@${cxL}`, `mod:${cxL}:N`);
-    jogo.aplicar(() => alternarInterruptorLivre(alternarComponente(e, GERAL_LIVRE), pI));
+    jogo.aplicar(() => alternarInterruptorLivre(alternarComponente(e, 'Q1'), pI));
     jogo.aplicar(alternarComponente, q);
     expect(jogo.estado.livre.energia.componentes[q]).toBe('desarmado');
     // Desfazer = voltar a um estado anterior (a pilha fica na interface).
@@ -253,7 +228,7 @@ describe('modo Livre: modelo', () => {
   });
 
   it('inspecao: lista curta pela NBR 5410 sem travar (DR no banheiro, cor do neutro, disjuntor maior que o fio)', () => {
-    const { e, q, pI, fN } = montarLuz();
+    const { e, q, pI, fN, fF } = montarLuz();
     const lista = inspecionarLivre(ligarTudo(e, q, pI), fase, regras);
     expect(lista.some((i) => i.tipo === 'choque' && /DR/.test(i.texto))).toBe(true);
     expect(lista.every((i) => typeof i.texto === 'string' && i.tipo)).toBe(true);
@@ -264,7 +239,106 @@ describe('modo Livre: modelo', () => {
     let e2 = removerComponenteLivre(e, q);
     let q2;
     ({ estado: e2, componenteId: q2 } = colocarComponente(e2, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 32 }));
-    e2 = ligarPonta(e2, `${e2.livre.fios[0].id}@quadro`, `dj:${q2}:out`);
+    e2 = ligarPonta(e2, `${fF}@quadro`, `dj:${q2}:out`);
     expect(inspecionarLivre(e2, fase, regras).some((i) => i.tipo === 'aquecimento' && /maior do que o fio/.test(i.texto))).toBe(true);
+  });
+});
+
+describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
+  it('so obra civil: sem quadro, sem caixa, sem lampada; o padrao de entrada fica na parede externa', () => {
+    const e = criarEstadoLivre(fase);
+    expect(e.livre.quadro).toBeNull();
+    expect(e.instalacao.pontos).toEqual([]);
+    expect(e.montagem.quadro.trilho).toEqual([]);
+    expect(fase.geometria.quadro).toBeNull();
+    // A sugestao da planta (o antigo quadro) vira a entrada do padrao: face interna da parede do fundo do corredor.
+    expect(fase.geometria.padrao).toMatchObject({ x: 50, z: 365, y: regras.livre.padrao.alturaEntradaCm, normal: { x: 0, y: 0, z: -1 }, origem: 'quadro-da-planta', comodo: 'corredor' });
+    expect(fase.geometria.padrao.fora).toMatchObject({ x: 50, z: 380, normal: { x: 0, y: 0, z: 1 } });
+    expect(prepararFaseLivre(fase, regras)).toBe(fase);
+    const en = energiaLivre(e, fase, regras);
+    expect(en).toMatchObject({ luzes: [], geral: null, entrada: { quadro: false, fios: [], tensaoQuadroV: 0 } });
+    expect(en.componentes).toEqual({ [PADRAO_LIVRE]: 'ligado' });
+    expect(inspecionarLivre(e, fase, regras).map((i) => i.texto)).toContain('Falta o quadro de distribuição: Material → Quadro e proteção, e embuta numa parede.');
+    const semEntrada = inspecionarLivre(comQuadro(), fase, regras).map((i) => i.texto);
+    expect(semEntrada.some((t) => /cabo de entrada/.test(t))).toBe(true);
+  });
+
+  it('sem quadro, nada liga: nao da para por disjuntor nem puxar fio do padrao para uma caixa', () => {
+    let e = criarEstadoLivre(fase);
+    let cxL;
+    [e, cxL] = colocar(e, 'luz-teto', POS.luz);
+    expect(colocarComponente(e, GERAL_2P).erro).toMatch(/quadro/);
+    e = tracarEletrodutoLivre(e, fase, 'PD', [], cxL, 25);
+    expect(e.instalacao.eletrodutos).toHaveLength(1);
+    expect(passarFio(e, fase, regras, { secaoMm2: 2.5, cor: 'preto' }, 'padrao', cxL).erro).toMatch(/direto ao quadro/);
+    expect(passarFio(e, fase, regras, { secaoMm2: 2.5, cor: 'preto' }, 'quadro', cxL).erro).toMatch(/quadro/);
+    expect(energiaLivre(e, fase, regras).luzes).toEqual([]);
+  });
+
+  it('quadro sem cabo de entrada: tudo montado e ligado, mas nada acende', () => {
+    const { e, q, pI } = montarLuz({ entrada: false });
+    const en = energiaLivre(ligarTudo(e, q, pI), fase, regras);
+    expect(en.luzes).toEqual([]);
+    expect(en.entrada).toMatchObject({ quadro: true, fios: [], tensaoQuadroV: 0 });
+    expect(en.componentes).toMatchObject({ Q1: 'ligado', [q]: 'ligado' });
+  });
+
+  it('geral instalado pelo jogador: com o cabo de entrada tudo funciona; geral ou padrao desligado apaga', () => {
+    const { e, q, pI, pL } = montarLuz();
+    const ligado = ligarTudo(e, q, pI);
+    expect(energiaLivre(ligado, fase, regras).luzes).toEqual([pL]);
+    expect(energiaLivre(alternarComponente(ligado, 'Q1'), fase, regras).luzes).toEqual([]); // geral desligado
+    expect(energiaLivre(alternarComponente(ligado, PADRAO_LIVRE), fase, regras).luzes).toEqual([]); // padrao desligado
+    expect(energiaLivre(ligado, fase, regras).entrada.tensaoQuadroV).toBe(220);
+  });
+
+  it('pente: so alimenta os componentes encostados a direita do geral (modulo vago interrompe)', () => {
+    const encostado = montarLuz({ posicaoC10: 2 });
+    expect(energiaLivre(ligarTudo(encostado.e, encostado.q, encostado.pI), fase, regras).luzes).toEqual([encostado.pL]);
+    const separado = montarLuz({ posicaoC10: 4 });
+    expect(energiaLivre(ligarTudo(separado.e, separado.q, separado.pI), fase, regras).luzes).toEqual([]);
+  });
+
+  it('curto no cabo de entrada (fase na barra de terra): so com o terra da haste ligado; desarma o disjuntor do padrao', () => {
+    let e = comQuadro();
+    e = tracarEletrodutoLivre(e, fase, 'PD', [], 'QD', 32);
+    let f, t;
+    [e, f] = fio(e, 'padrao', 'quadro', 10, 'preto');
+    e = energizar(ligarPonta(e, `${f}@quadro`, 'barra-terra:1'), fase, regras);
+    expect(e.livre.energia.padrao).toBe('ligado'); // a barra de terra nao vem ligada na haste: fase solta
+    [e, t] = fio(e, 'padrao', 'quadro', 10, 'verde-amarelo');
+    e = energizar(ligarPonta(e, `${t}@quadro`, 'barra-terra:8'), fase, regras);
+    expect(e.livre.energia.padrao).toBe('desarmado');
+    expect(e.livre.energia.ultimo).toMatchObject({ protecaoId: PADRAO_LIVRE, motivo: 'curto', entre: 'terra', lugares: ['padrao'] });
+  });
+
+  it('quadro: so na parede, inteiro na parede, um por casa, longe das caixas e da entrada do padrao; 24 modulos cabe mais', () => {
+    let e = criarEstadoLivre(fase);
+    expect(validarQuadro(e, fase, regras, 12, POS.luz)).toMatch(/parede/);
+    expect(validarQuadro(e, fase, regras, 12, { x: 5, y: 150, z: 365 })).toMatch(/Não cabe/);
+    expect(validarQuadro(e, fase, regras, 12, { x: 60, y: 200, z: 365 })).toMatch(/padrão/);
+    e = comQuadro(e);
+    expect(validarQuadro(e, fase, regras, 12, POS.tomada)).toMatch(/Já tem/);
+    expect(faseDoLivre(fase, e).geometria.quadro).toMatchObject({ x: 120, z: 365, yCentroCm: 150, voltadoPara: '-z', modulos: 12, larguraCm: 30 });
+    expect(faseDoLivre(fase, e)).toBe(faseDoLivre(fase, e));
+    let n = 0;
+    while (!colocarComponente(e, GERAL_2P).erro) {
+      e = colocarComponente(e, GERAL_2P).estado;
+      n++;
+    }
+    expect(n).toBe(6); // 12 modulos / 2P
+    let g = comQuadro(criarEstadoLivre(fase), 24);
+    for (let i = 0; i < 12; i++) g = colocarComponente(g, GERAL_2P).estado;
+    expect(g.montagem.quadro.trilho).toHaveLength(12);
+  });
+
+  it('remover o quadro leva componentes, conduites que chegam nele e os fios', () => {
+    const { e } = montarLuz();
+    const sem = removerQuadroLivre(e);
+    expect(sem.livre.quadro).toBeNull();
+    expect(sem.montagem.quadro.trilho).toEqual([]);
+    expect(sem.instalacao.eletrodutos.map((k) => k.id)).toEqual(['E3']); // so luz -> interruptor
+    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F5']);
+    expect(energiaLivre(sem, fase, regras).entrada.quadro).toBe(false);
   });
 });
