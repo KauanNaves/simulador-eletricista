@@ -309,8 +309,11 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   let versaoAbert = -1;
   const est = { desenhados: 0, pulados: 0 };
   const infoQuadro = { renderizou: false };
-  function quadro() {
-    relogio.update();
+  const camAnterior = { p: new THREE.Vector3(NaN, 0, 0), q: new THREE.Quaternion() };
+  function quadro(tempo) {
+    // Hora do quadro de animacao (rAF), nao a hora em que o callback rodou: o dt segue o ritmo da tela e o
+    // movimento nao "tropeca" quando uma tarefa atrasa o callback.
+    relogio.update(tempo);
     const dt = relogio.getDelta();
     // Caixas mudaram: recorta a boca na malha da parede (e refaz a sombra).
     if (versaoDasAberturas() !== versaoAbert) {
@@ -328,8 +331,12 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     const emPlanta = vista === 'planta';
     if (emPlanta) planta.atualizar(camFP.position, controles.yaw(), largura, altura);
     const cam = emPlanta ? planta.camera : camFP;
-    // Jogador andando, olhando ou close em transicao: desenha todo quadro (ritmo constante, sem quadro pulado).
-    const ocupado = controles.ocupado() || close.emTransicao;
+    // Jogador andando, olhando, camera se mexendo (close, debug) ou close em transicao: desenha todo quadro
+    // (ritmo constante, sem quadro pulado) e a resolucao nao muda.
+    const camMexeu = !camAnterior.p.equals(camFP.position) || !camAnterior.q.equals(camFP.quaternion);
+    camAnterior.p.copy(camFP.position);
+    camAnterior.q.copy(camFP.quaternion);
+    const ocupado = controles.ocupado() || camMexeu || close.emTransicao;
     segurarTrocasDeTextura(ocupado); // textura completa entra com o jogador parado (sem "pulo" de nitidez andando)
     // Resolucao nova so com o jogador parado, ANTES de desenhar: o canvas realocado ja sai desenhado neste quadro.
     if (!fixo) {
