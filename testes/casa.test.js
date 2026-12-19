@@ -134,3 +134,20 @@ describe('salvamento da casa (planta + eletrica)', () => {
     expect(conferirPlanta(e, fase).mudou).toBe(false);
   });
 });
+
+import { modulosMinimosNoTrilho } from '../src/jogo/montagem.js';
+import { criarCircuito, atualizarCircuito } from '../src/jogo/circuitos.js';
+
+describe('quadro da casa: trilho de 12 modulos', () => {
+  it('circuitos que nao cabem no trilho viram pendencia da etapa 5 (com o motivo)', () => {
+    let e = irParaEtapa(obraSimples(), 'dimensionar');
+    for (let i = 0; i < 11; i++) e = criarCircuito(e, 'tug');
+    expect(modulosMinimosNoTrilho(e.instalacao)).toBe(11);
+    expect(progressoEtapa(e, fase).pendencias.some((p) => p.id === 'trilho')).toBe(false);
+    e = atualizarCircuito(e, 'C1', { temDR: true });
+    expect(modulosMinimosNoTrilho(e.instalacao)).toBe(12);
+    e = atualizarCircuito(e, 'C2', { temDR: true, drGeral: true });
+    expect(modulosMinimosNoTrilho(e.instalacao)).toBe(14);
+    expect(progressoEtapa(e, fase).pendencias.find((p) => p.id === 'trilho').texto).toMatch(/12 posições.*14/);
+  });
+});

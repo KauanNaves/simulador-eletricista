@@ -7,7 +7,7 @@ import { caixasDesconectadas } from './tracado.js';
 import { pendenciasDimensionar } from './circuitos.js';
 import { pendenciasFios } from './fios.js';
 import { pendenciasTeste } from './teste.js';
-import { criarMontagem, pendenciasModulos, pendenciasQuadro, caixasComFios, circuitosNoQuadro } from './montagem.js';
+import { criarMontagem, pendenciasModulos, pendenciasQuadro, caixasComFios, circuitosNoQuadro, modulosMinimosNoTrilho, QUADRO_PADRAO } from './montagem.js';
 import { ehModoLivre } from './normaComodos.js';
 
 export { ehModoLivre };
@@ -114,6 +114,11 @@ export function progressoEtapa(estado, fase) {
     }
     case 'dimensionar': {
       const pend = pendenciasDimensionar(estado);
+      // O quadro tem um trilho so (12 modulos DIN): circuitos demais nao cabem na etapa 8. Avisa ja aqui.
+      const modulos = modulosMinimosNoTrilho(inst);
+      if (modulos > QUADRO_PADRAO.modulosDin) {
+        pend.push({ id: 'trilho', texto: `O trilho do quadro tem ${QUADRO_PADRAO.modulosDin} posições e estes circuitos ocupam ${modulos}: junte circuitos (ex.: TUGs do mesmo cômodo) ou use o DR geral em vez de DR próprio` });
+      }
       const ligados = inst.pontos.filter((p) => p.circuitoId).length;
       return { feitos: ligados, total: inst.pontos.length, pendencias: pend };
     }
