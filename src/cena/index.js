@@ -9,7 +9,7 @@ import { criarEletrica } from './eletrica.js';
 import { criarTeste3d } from './teste3d.js';
 import { escolherQualidade, ESCALA_MIN } from './qualidade.js';
 import { criarMateriais, definirAmbiente, aplicarAberturas, versaoDasAberturas } from './materiais.js';
-import { configurarTexturas, progressoTexturas, aoProgressoTexturas } from './texturas.js';
+import { configurarTexturas, progressoTexturas, aoProgressoTexturas, segurarTrocasDeTextura } from './texturas.js';
 import { criarEscalonador } from './resolucao.js';
 import { assinaturaCena } from './sobDemanda.js';
 import { lampadaPendente, colocar } from './moveis.js';
@@ -154,7 +154,8 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   const renderer = new THREE.WebGLRenderer({ antialias: !!qualidade.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   // Resolucao: pixelRatio entre ESCALA_MIN e o maximo do perfil, guiado pelo tempo de quadro (resolucao.js).
   const prMax = () => Math.max(ESCALA_MIN, Math.min(window.devicePixelRatio || 1, qualidade.pixelRatioMax ?? 1));
-  const escalonador = criarEscalonador({ min: ESCALA_MIN, max: prMax(), alvoFps: qualidade.alvoFps ?? 60 });
+  // Muda raramente e nunca com o jogador andando/olhando (cada setPixelRatio realoca o canvas: ver resolucao.js).
+  const escalonador = criarEscalonador({ min: ESCALA_MIN, max: prMax(), alvoFps: qualidade.alvoFps ?? 60, intervaloS: qualidade.escalaIntervaloS ?? 10 });
   renderer.setPixelRatio(escalonador.escala);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -224,16 +225,29 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   let altura = 1;
 
   let forcarQuadro = true; // proximo quadro desenha mesmo sem mudanca (resize, sombra, textura)
+  let rodando = false;
+  const camAtual = () => (vista === 'planta' ? planta.camera : camFP);
+  // Redimensionar o canvas limpa o quadro: so quando o tamanho (ou o dpr) mudou de verdade, e redesenha na hora
+  // (o ResizeObserver roda antes da pintura: a tela nunca mostra o canvas limpo).
+  let tamAplicado = '';
   function redimensionar() {
     largura = container.clientWidth || window.innerWidth;
     altura = container.clientHeight || window.innerHeight;
-    if (!fixo) renderer.setPixelRatio(escalonador.limites(ESCALA_MIN, prMax()));
+    const chave = `${largura}x${altura}@${prMax()}`;
+    if (chave === tamAplicado) return;
+    tamAplicado = chave;
+    const pr = fixo ? prMax() : escalonador.limites(ESCALA_MIN, prMax());
+    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     renderer.setSize(largura, altura);
     forcarQuadro = true;
     camFP.aspect = largura / altura;
     camFP.fov = fovVertical(camFP.aspect);
     camFP.updateProjectionMatrix();
     planta.ajustar(largura / altura);
+    if (rodando) {
+      if (vista === 'planta') planta.atualizar(camFP.position, controles.yaw(), largura, altura);
+      renderer.render(cena, camAtual());
+    }
   }
   const aoGirar = () => setTimeout(redimensionar, 250); // iOS mede tarde
   window.addEventListener('resize', redimensionar);
@@ -295,8 +309,11 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   let versaoAbert = -1;
   const est = { desenhados: 0, pulados: 0 };
   const infoQuadro = { renderizou: false };
-  function quadro() {
-    relogio.update();
+  const camAnterior = { p: new THREE.Vector3(NaN, 0, 0), q: new THREE.Quaternion() };
+  function quadro(tempo) {
+    // Hora do quadro de animacao (rAF), nao a hora em que o callback rodou: o dt segue o ritmo da tela e o
+    // movimento nao "tropeca" quando uma tarefa atrasa o callback.
+    relogio.update(tempo);
     const dt = relogio.getDelta();
     // Caixas mudaram: recorta a boca na malha da parede (e refaz a sombra).
     if (versaoDasAberturas() !== versaoAbert) {
@@ -314,9 +331,24 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     const emPlanta = vista === 'planta';
     if (emPlanta) planta.atualizar(camFP.position, controles.yaw(), largura, altura);
     const cam = emPlanta ? planta.camera : camFP;
+    // Jogador andando, olhando, camera se mexendo (close, debug) ou close em transicao: desenha todo quadro
+    // (ritmo constante, sem quadro pulado) e a resolucao nao muda.
+    const camMexeu = !camAnterior.p.equals(camFP.position) || !camAnterior.q.equals(camFP.quaternion);
+    camAnterior.p.copy(camFP.position);
+    camAnterior.q.copy(camFP.quaternion);
+    const ocupado = controles.ocupado() || camMexeu || close.emTransicao;
+    segurarTrocasDeTextura(ocupado); // textura completa entra com o jogador parado (sem "pulo" de nitidez andando)
+    // Resolucao nova so com o jogador parado, ANTES de desenhar: o canvas realocado ja sai desenhado neste quadro.
+    if (!fixo) {
+      const pr = escalonador.tomar(ocupado);
+      if (pr != null) {
+        renderer.setPixelRatio(pr);
+        forcarQuadro = true;
+      }
+    }
     const nova = assinaturaCena(cena, cam);
     semDesenhar += dt;
-    const desenhar = fixo || forcarQuadro || (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) || nova[0] !== assinatura[0] || nova[1] !== assinatura[1] || semDesenhar >= BATIMENTO_S;
+    const desenhar = fixo || ocupado || forcarQuadro || (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) || nova[0] !== assinatura[0] || nova[1] !== assinatura[1] || semDesenhar >= BATIMENTO_S;
     infoQuadro.renderizou = desenhar;
     if (desenhar) {
       renderer.render(cena, cam);
@@ -324,21 +356,22 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
       forcarQuadro = false;
       semDesenhar = 0;
       est.desenhados++;
-      // Tempo de quadro so entre dois quadros desenhados seguidos (parado nao conta).
-      if (desenhouAntes && !fixo) {
-        const pr = escalonador.amostra(dt * 1000);
-        if (pr != null) renderer.setPixelRatio(pr);
-      }
+      // Tempo de quadro so entre dois quadros desenhados seguidos (parado nao conta). Nunca muda aqui (depois de
+      // desenhar): a decisao fica pendente e entra no comeco de um quadro com o jogador parado.
+      if (desenhouAntes && !fixo) escalonador.amostra(dt * 1000, true);
     } else est.pulados++;
     desenhouAntes = desenhar;
     for (const fn of aoQuadro) fn(dt, infoQuadro);
   }
   renderer.setAnimationLoop(quadro);
+  rodando = true;
   ilum.atualizar?.(camFP.position, 0, true);
 
   /** Para o laco e libera a GPU (trocar de casa ou voltar ao editor). */
   function destruir() {
     renderer.setAnimationLoop(null);
+    rodando = false;
+    segurarTrocasDeTextura(false);
     desligarProgresso?.();
     aviso.remove();
     window.removeEventListener('resize', redimensionar);
@@ -375,7 +408,8 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
       /** fixar(true): desenha todo quadro na resolucao maxima (medir); fixar(false): sob demanda + escala dinamica. */
       fixar(v = true) {
         fixo = !!v;
-        renderer.setPixelRatio(fixo ? prMax() : escalonador.limites(ESCALA_MIN, prMax()));
+        const pr = fixo ? prMax() : escalonador.limites(ESCALA_MIN, prMax());
+        if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
         escalonador.reiniciar();
         forcarQuadro = true;
       },
@@ -383,6 +417,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
       redesenhar: () => (forcarQuadro = true),
       info: () => ({
         perfil: qualidade.nome, motivo: qualidade.motivo, gpu: qualidade.gpu, pixelRatio: renderer.getPixelRatio(), escala: escalonador.escala,
+        mudancasEscala: escalonador.mudancas,
         antialias: !!qualidade.antialias, fixo, ...est, texturas: progressoTexturas(),
       }),
     },

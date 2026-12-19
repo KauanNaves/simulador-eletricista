@@ -158,8 +158,20 @@ function terminou(w, dados) {
   bombear();
 }
 
+// Troca da previa pela completa: com o jogador andando/olhando (segurar = true) a troca espera e entra toda de uma
+// vez quando ele para. Varias texturas mudando de nitidez uma a uma, no meio do movimento, parecia "piscar".
+let segurar = false;
+const trocasPendentes = [];
+/** true: guarda as texturas completas que chegarem; false: aplica as guardadas (todas no mesmo quadro). */
+export function segurarTrocasDeTextura(v) {
+  segurar = !!v;
+  if (segurar || !trocasPendentes.length) return;
+  for (const [res, dados] of trocasPendentes.splice(0)) aplicar(res, dados);
+}
+
 function concluir(pedido, dados) {
-  aplicar(pedido.res, dados);
+  if (segurar) trocasPendentes.push([pedido.res, dados]);
+  else aplicar(pedido.res, dados);
   estat.prontas++;
   estat.porTipo[pedido.tipo] = { ms: Math.round(performance.now() - pedido.t0), w: dados.w, h: dados.h };
   if (estat.prontas >= estat.pedidas) estat.fim = performance.now();

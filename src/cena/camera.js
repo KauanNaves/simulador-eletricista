@@ -21,10 +21,11 @@ export function fovHorizontal(fovVerticalGraus, aspecto) {
   return (2 * Math.atan(Math.tan((fovVerticalGraus / 2) * RAD) * aspecto)) / RAD;
 }
 
-// Balanco de caminhada (head bob): sobe e desce ±1 cm, um ciclo por passo (~70 cm).
+// Balanco de caminhada (head bob): sutil, sobe e desce ±0,6 cm, um ciclo por passada (~150 cm: andando a
+// 320 cm/s da ~2 ciclos por segundo; com 70 cm e a velocidade nova tremia a 4,6 Hz). Desliga no menu ☰.
 // Parado, volta suave ao zero e fica em zero.
-export const BALANCO_CM = 1;
-export const PASSO_CM = 70;
+export const BALANCO_CM = 0.6;
+export const PASSO_CM = 150;
 const ENTRADA_POR_S = 6; // quanto rapido o balanco entra/sai (1/s)
 
 export function criarBalanco() {

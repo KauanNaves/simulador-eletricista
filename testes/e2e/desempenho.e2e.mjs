@@ -3,12 +3,17 @@
 //      node testes/e2e/desempenho.e2e.mjs [url] [saida.json] [pasta-capturas] [rotulo]
 // Variaveis: MODOS=swiftshader,padrao  PERFIS=alta,baixa  TELAS=1366,844  SEGUNDOS=4  CENAS=parede,teste,close,casa
 //           DINAMICA=0 (sem a medida com escala dinamica)  CAPTURAS=perfil-cena-tela,...
+//           PISCA_S=20 (segundos da medida "pisca": casa, escala dinamica, andando; 0 desliga)
 //
 // Abre o banheiro em cenas fixas e mede, por perfil (?qualidade=alta|baixa) e tela (1366x768 mouse; 844x390 toque, dpr 2):
 //   parede: etapa 3, olhando a parede com a caixa da tomada (caixas chumbadas)
 //   teste:  etapa 9 com tudo ligado (luz acesa, chuveiro com agua)
 //   close:  close do quadro (sim.close.demo('quadro'))
 //   casa:   casa modelo 2 quartos, andando em circulo na sala
+//   pisca:  (com casa) PISCA_S segundos andando com a escala dinamica: conta setPixelRatio/setSize (cada um
+//           realoca o drawing buffer do canvas e pode piscar; o esperado e 0)
+// Fluidez: variacao do tempo de quadro (p95 - mediana, ms) e mudancas de escala por minuto (setPixelRatio que
+// mudou o valor), em toda medida.
 // Numeros: quadros renderizados por segundo (renderer.render chamado), tempo de quadro (intervalo medio e p95),
 // tempo de GPU (EXT_disjoint_timer_query_webgl2, quando existe), chamadas de desenho, triangulos, programas de
 // shader, memoria de textura estimada (cor/normal/ORM/ambiente + sombra + framebuffer) e tempo ate o primeiro
@@ -38,6 +43,7 @@ const TELAS = lista(process.env.TELAS, '1366,844');
 const CENAS = lista(process.env.CENAS, 'parede,teste,close,casa');
 const SEGUNDOS = Number(process.env.SEGUNDOS || 4);
 const DINAMICA = process.env.DINAMICA !== '0';
+const PISCA_S = Number(process.env.PISCA_S ?? 20);
 // CAPTURAS=baixa-parede-1366,baixa-casa-1366: so essas capturas (perfil-cena-tela).
 const SO_CAPTURAS = process.env.CAPTURAS ? lista(process.env.CAPTURAS, '') : null;
 const ARGS = {
@@ -85,6 +91,19 @@ async function medir(page, seg, { andar = false } = {}) {
     const gl = r.getContext();
     const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     const orig = r.render;
+    // Cada setPixelRatio/setSize realoca o drawing buffer (o canvas e limpo): conta, e conta as mudancas de escala.
+    const origPr = r.setPixelRatio;
+    const origTam = r.setSize;
+    const contas = { setPixelRatio: 0, setSize: 0, mudancasEscala: 0 };
+    r.setPixelRatio = function (v) {
+      contas.setPixelRatio++;
+      if (v !== this.getPixelRatio()) contas.mudancasEscala++;
+      return origPr.call(this, v);
+    };
+    r.setSize = function (...a) {
+      contas.setSize++;
+      return origTam.apply(this, a);
+    };
     const intervalos = [];
     const cpu = [];
     const gpu = [];
@@ -147,6 +166,8 @@ async function medir(page, seg, { andar = false } = {}) {
       lerGpu();
     }
     r.render = orig;
+    r.setPixelRatio = origPr;
+    r.setSize = origTam;
     // Memoria de textura (estimada): texturas unicas dos materiais visiveis + sombras + framebuffer.
     const vistas = new Set();
     let bytes = 0;
@@ -181,12 +202,17 @@ async function medir(page, seg, { andar = false } = {}) {
     const ordenar = (v) => [...v].sort((a, b) => a - b);
     const media = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
     const p95 = (v) => (v.length ? ordenar(v)[Math.floor(v.length * 0.95)] : null);
+    const mediana = (v) => (v.length ? ordenar(v)[Math.floor(v.length / 2)] : null);
     const extra = api.desempenho?.info?.() ?? null;
     return {
       quadros: cpu.length,
       fps: intervalos.length ? 1000 / media(intervalos) : null,
       quadroMs: media(intervalos),
       quadroP95Ms: p95(intervalos),
+      quadroMedianaMs: mediana(intervalos),
+      variacaoMs: intervalos.length ? p95(intervalos) - mediana(intervalos) : null,
+      ...contas,
+      mudancasEscalaMin: (contas.mudancasEscala * 60) / seg,
       cpuRenderMs: media(cpu),
       gpuMs: media(gpu),
       gpuP95Ms: p95(gpu),
@@ -220,7 +246,7 @@ async function rodar(modo, perfil, tela) {
     const r = { rotulo: ROTULO, modo, perfil, tela, cena, ...m };
     resultados.push(r);
     const f = (v, d = 1) => (v == null ? '-' : v.toFixed(d));
-    console.log(`${modo} ${perfil} ${tela} ${cena.padEnd(16)} fps ${f(m.fps)} quadro ${f(m.quadroMs)} ms gpu ${f(m.gpuMs)} ms draws ${m.chamadas} tri ${m.triangulos} prog ${m.programas} tex ${f(m.texturaMB)} MB pr ${f(m.pixelRatio, 2)}`);
+    console.log(`${modo} ${perfil} ${tela} ${cena.padEnd(16)} fps ${f(m.fps)} quadro ${f(m.quadroMs)} ms var ${f(m.variacaoMs)} ms gpu ${f(m.gpuMs)} ms draws ${m.chamadas} tri ${m.triangulos} prog ${m.programas} tex ${f(m.texturaMB)} MB pr ${f(m.pixelRatio, 2)} escala/min ${f(m.mudancasEscalaMin)} setPR ${m.setPixelRatio ?? '-'} setSize ${m.setSize ?? '-'}`);
   };
   try {
     await page.goto(url);
@@ -313,6 +339,12 @@ async function rodar(modo, perfil, tela) {
       await cap('casa');
       linha('casa', m);
       await dinamica('casa', { andar: true });
+      if (PISCA_S > 0 && DINAMICA) {
+        await fixar(false);
+        await espera(page, 500);
+        linha(`casa+pisca${PISCA_S}s`, await medir(page, PISCA_S, { andar: true }));
+        await fixar(true);
+      }
     }
   } catch (e) {
     console.log(`FALHA ${modo} ${perfil} ${tela}: ${e.message}`);
