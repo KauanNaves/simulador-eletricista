@@ -136,6 +136,10 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     if (novo.etapa !== anterior.etapa) salvarAgora();
   });
   const intervalo = setInterval(salvarAgora, 30000);
+  // Recarregar, fechar a aba ou mandar o app para o fundo (celular) nao perde o que foi feito desde o ultimo autosave.
+  const salvarAoEsconder = () => document.visibilityState === 'hidden' && salvarAgora();
+  window.addEventListener('pagehide', salvarAgora);
+  document.addEventListener('visibilitychange', salvarAoEsconder);
   let tComodo = 0;
   cena.aoQuadro((dt) => {
     if (iniciado && !finalizado && jogo.estado.etapa >= 1) tempoS += dt;
@@ -256,6 +260,8 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     vivo = false;
     iniciado = false;
     clearInterval(intervalo);
+    window.removeEventListener('pagehide', salvarAgora);
+    document.removeEventListener('visibilitychange', salvarAoEsconder);
     document.removeEventListener('keydown', teclas);
     window.removeEventListener('touchstart', ativarToque, { capture: true });
     toque?.zerar();
