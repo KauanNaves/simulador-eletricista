@@ -303,6 +303,15 @@ async function cenarioPc(g) {
   await espera(300);
   ok(await sim(() => window.sim.hud.materialAberto), `${tag}: Tab abre o menu de equipamentos`);
   await g.botao('.livre-material [data-categoria="fios"]');
+  const icones = await sim(() => {
+    const cards = [...document.querySelectorAll('.livre-material .livre-card')];
+    const barra = [...document.querySelectorAll('.livre-slot:not(.vazio) .livre-slot-icone')];
+    const tam = (e) => Math.round(e?.getBoundingClientRect().width ?? 0);
+    return { cards: cards.length, comSvg: cards.filter((c) => c.querySelector('.livre-card-icone svg[viewBox]')).length, barra: barra.length, barraSvg: barra.filter((e) => e.querySelector('svg')).length,
+      card: tam(cards[0]?.querySelector('.livre-card-icone')), slot: tam(barra[0]) };
+  });
+  ok(icones.cards > 0 && icones.comSvg === icones.cards && icones.barraSvg === icones.barra && icones.card >= 48 && icones.slot >= 28,
+    `${tag}: ícones SVG no menu e na barra (${JSON.stringify(icones)})`);
   await g.botao('.livre-material [data-item="fio:1.5:preto"]');
   ok((await sim(() => window.sim.barra())).barra[8] === 'fio:1.5:preto', `${tag}: item do menu foi para a posição 9 da barra`);
   await passar(QD, INT); // fase
