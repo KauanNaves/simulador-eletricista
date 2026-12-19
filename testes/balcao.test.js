@@ -146,13 +146,12 @@ describe('tracado: eletroduto pelo contrapiso', () => {
   const quadro = { x: 7.5, y: 170, z: 100, normal: { x: 1, y: 0, z: 0 } };
   const tomadaBalcao = { x: 307.5, y: 90, z: 200, normal: { x: 1, y: 0, z: 0 } };
 
-  it('parede -> balcao: desce ao piso, anda no contrapiso por eixos e sobe no balcao (nao vai pela laje)', () => {
+  it('parede -> balcao: desce vertical ao piso, anda reto no contrapiso e sobe vertical no balcao (nao vai pela laje)', () => {
     const r = rotaOrtogonal(quadro, tomadaBalcao, fase);
-    expect(r.map((p) => [p.x, p.y, p.z])).toEqual([[7.5, PISO_Y, 100], [307.5, PISO_Y, 100], [307.5, PISO_Y, 200], [307.5, 90, 200]]);
+    expect(r.map((p) => [p.x, p.y, p.z])).toEqual([[7.5, PISO_Y, 100], [307.5, PISO_Y, 200], [307.5, 90, 200]]);
     expect(r.every((p) => p.y < fase.peDireitoCm)).toBe(true);
-    expect(r[1].normal).toEqual({ x: 0, y: 1, z: 0 }); // quina no contrapiso
-    expect(r[2].normal).toEqual(tomadaBalcao.normal); // pe do balcao: rasgo da face ate o piso
-    expect(comprimentoCm([quadro, ...r])).toBeCloseTo(170 + 3 + 300 + 100 + 93, 5);
+    expect(r[1].normal).toEqual(tomadaBalcao.normal); // pe do balcao: rasgo da face ate o piso
+    expect(comprimentoCm([quadro, ...r])).toBeCloseTo(170 + 3 + Math.hypot(300, 100) + 93, 5);
   });
 
   it('balcao -> laje nao tem rota; parede comum -> piso (passagem) -> parede comum vale', () => {
@@ -177,7 +176,7 @@ describe('tracado: eletroduto pelo contrapiso', () => {
     e = tracarEletroduto(e, fase, 'QD', [], `cx-${p.id}`, 25);
     const el = e.instalacao.eletrodutos.at(-1);
     expect(el).toBeTruthy();
-    expect(el.caminho.some((q) => q.normal.y === 1 && q.y === PISO_Y)).toBe(true);
+    expect(el.caminho.some((q) => q.y === PISO_Y)).toBe(true);
     expect(el.caminho.some((q) => q.y >= fase.peDireitoCm)).toBe(false);
   });
 
@@ -211,7 +210,7 @@ describe('tracado: eletroduto pelo contrapiso', () => {
     e = tracarEletrodutoLivre(e, fl, 'QD', [], cx, 25);
     const el = e.instalacao.eletrodutos.at(-1);
     expect(el.ate).toBe(cx);
-    expect(el.caminho.some((p) => p.normal.y === 1)).toBe(true);
+    expect(el.caminho.some((p) => p.y === PISO_Y)).toBe(true);
     let tF, tN;
     [e, tF] = fio(e, 'quadro', cx, 2.5, 'preto');
     [e, tN] = fio(e, 'quadro', cx, 2.5, 'azul-claro');

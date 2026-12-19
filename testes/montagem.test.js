@@ -610,7 +610,7 @@ describe('salvamento com montagem (versao 2) e migracao da versao 1', () => {
     expect(migrarSave(null)).toBeNull();
     const ja = { versao: VERSAO_SAVE, estado: {} };
     expect(migrarSave(ja)).toBe(ja);
-    expect(migrarSave({ versao: 2, estado: { etapa: 3 } })).toEqual({ versao: VERSAO_SAVE, assinaturaFase: null, estado: { etapa: 3 } });
+    expect(migrarSave({ versao: 2, estado: { etapa: 3 } })).toEqual({ versao: VERSAO_SAVE, assinaturaFase: null, estado: { etapa: 3, etiquetas: {} } }); // v2 -> v3 -> v4 (rodada 11: etiquetas)
   });
 
   it('save v2 sem montagem ganha uma vazia; montagem estragada vira null', () => {

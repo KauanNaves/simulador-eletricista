@@ -9,7 +9,7 @@ import {
   pontoProximo, chumbarCaixa, removerCaixa, idCaixa, rotuloPonto, superficieEm,
 } from './jogo/obra.js';
 import {
-  DIAMETROS, QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, removerEletroduto,
+  DIAMETROS, QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, removerEletroduto, resumoTracado, textoResumo, curvasDoEletroduto,
   noProximo, comprimentoCm, comprimentoM,
 } from './jogo/tracado.js';
 import { NOME_TIPO_CIRCUITO } from './jogo/circuitos.js';
@@ -18,6 +18,8 @@ import { resultadoDoTeste, efeitosDoTeste, alternarDisjuntor, alternarInterrupto
 import { modoAcao, botoesContextuais } from './ui/toqueLogica.js';
 import { modulosExemplo, quadroExemplo } from './jogo/exemplo.js';
 import { caixasComFios, pendenciasModulos, QUADRO } from './jogo/montagem.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const TEMPO_CHUMBAR_S = 1;
 const TEMPO_PUXAR_S = 1.5;
@@ -29,7 +31,7 @@ const ETAPAS_MONTAGEM = new Set(['modulos', 'quadro']);
 /**
  * montagem(): o controlador do close da montagem ({ entrar(onde), onde }) ou null. dev: liga a montagem automatica.
  */
-export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {}, montagem = () => null, dev = false }) {
+export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {}, montagem = () => null, dev = false, etiquetas = null }) {
   const ui = {
     ferramenta: 'tomada',
     caixa: '4x2',
@@ -132,6 +134,34 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
   });
 
   // ---------- o que esta sob a mira ----------
+  // ---------- etiquetas (rodada 11): T etiqueta o item mirado ----------
+  function itemMirado() {
+    if (!alvo) return null;
+    if (alvo.fioPonta) return { tipo: 'fio', id: alvo.fioPonta };
+    if (alvo.tipo === 'eletroduto') return { tipo: 'eletroduto', id: alvo.id };
+    const no = noMirado();
+    if (no === QUADRO_ID) return { tipo: 'quadro' };
+    if (no) return { tipo: 'caixa', id: no };
+    return null;
+  }
+  function abrirEtiqueta(item = itemMirado()) {
+    if (!etiquetas) return false;
+    if (!item) return avisar('Etiqueta (T): mire numa caixa, num conduíte, num fio ou no quadro.', 2000);
+    const nome = nomeItem(estado(), item);
+    etiquetas.abrir({
+      titulo: `Etiqueta · ${nome}`,
+      valor: etiquetaDe(estado(), item),
+      sugestoes: sugestoesEtiqueta(estado(), item, { ...contextoEtiqueta(estado(), fase, item), recentes: etiquetasRecentes() }),
+      toque: ui.toque,
+    }, (texto) => {
+      jogo.aplicar(etiquetarItem, item, texto);
+      avisar(texto ? `${nome} · ${texto}` : `Etiqueta tirada: ${nome}.`, 1600);
+    }, () => {
+      if (!ui.toque && !cena.close.ativo) cena.controles.travar?.();
+    });
+    return true;
+  }
+
   function pontoMirado() {
     if (!alvo) return null;
     if (alvo.tipo === 'ponto' || alvo.tipo === 'caixa') return alvo.pontoId ?? alvo.id;
@@ -206,7 +236,10 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         return;
       }
       if (no && no !== ui.tracado.de) {
+        const antes = estado();
         jogo.aplicar(concluirTracado, fase, ui.tracado, no);
+        const novoEl = estado() !== antes ? estado().instalacao.eletrodutos.at(-1) : null;
+        if (novoEl && curvasDoEletroduto(novoEl).excede) avisar(`Eletroduto ${novoEl.id}: ${textoResumo(resumoTracado({ caminho: novoEl.caminho }))}.`, 3600);
         ui.tracado = null;
         ui.historico = [];
         redesenhar();
@@ -241,6 +274,18 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         avisar(`Eletroduto ${alvo.id} removido.`, 1400);
       }
     }
+  }
+
+  // Previa do proximo trecho ate a mira (cache por tracado + no/ponto mirado: roda a cada quadro).
+  let cachePrevia = null;
+  function previaAgora() {
+    if (!ui.tracado || !alvo) return null;
+    const no = noMirado();
+    const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
+    if (!opc) return null;
+    const chave = opc.noId ?? `${Math.round(opc.pos.x)},${Math.round(opc.pos.y)},${Math.round(opc.pos.z)}`;
+    if (cachePrevia?.t !== ui.tracado || cachePrevia.chave !== chave || cachePrevia.e !== estado()) cachePrevia = { t: ui.tracado, chave, e: estado(), v: previaTracado(ui.tracado, estado(), fase, opc) };
+    return cachePrevia.v;
   }
 
   /** Etapa 4: desfaz o ultimo ponto de passagem (sem passagem, desiste do tracado). */
@@ -382,6 +427,11 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       if (painelDaEtapa()) e.preventDefault();
       return;
     }
+    if (e.code === 'KeyT' && ativo() && !cena.close.ativo) {
+      e.preventDefault();
+      abrirEtiqueta();
+      return;
+    }
     if (painelAberto() && /^(Digit|Numpad)/.test(e.code)) return;
     const m = e.code.match(/^(?:Digit|Numpad)([0-9])$/);
     if (m) escolher(Number(m[1]));
@@ -445,11 +495,13 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       vm.contador = `Caixas ligadas ao quadro: ${prog.feitos}/${prog.total}`;
       const no = noMirado();
       if (ui.tracado) {
-        const m = (comprimentoCm(ui.tracado.caminho) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-        vm.alvo = `Traçando desde ${ui.tracado.de === QUADRO_ID ? 'o quadro' : rotuloPonto(ponto(ui.tracado.de.slice(3)))} · ${m} m`;
+        // Previa ao vivo: o eletroduto inteiro ate a mira (comprimento e curvas).
+        const r = resumoTracado(ui.tracado, previaAgora());
+        vm.alvo = `Traçando desde ${ui.tracado.de === QUADRO_ID ? 'o quadro' : rotuloPonto(ponto(ui.tracado.de.slice(3)))} · ${textoResumo(r)}`;
+        if (r.excede) vm.mira = 'erro';
       } else if (no) vm.alvo = `Mirando: ${no === QUADRO_ID ? 'quadro (QD)' : rotuloPonto(ponto(no.slice(3)))}`;
       else if (alvo?.tipo === 'eletroduto') vm.alvo = `Mirando: eletroduto ${alvo.id}`;
-      vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
+      if (vm.mira !== 'erro') vm.mira = no || (ui.tracado && naSuperficie()) ? 'ok' : 'neutra';
     } else if (id === 'dimensionar') {
       vm.titulo = 'Prancheta: dimensionar circuitos';
       vm.instrucoes = [[tx('Q', 'Prancheta'), 'abre a prancheta'], [tx('M', 'Planta'), 'planta baixa para conferir os trajetos']];
@@ -500,6 +552,13 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         vm.mira = 'ok';
       }
     }
+    // Etiqueta do item mirado (fio, caixa, conduite, quadro) junto do que a mira mostra.
+    const item = itemMirado();
+    if (item) {
+      const t = etiquetaDe(estado(), item);
+      if (item.tipo === 'fio') vm.alvo = dicaComEtiqueta(estado(), item);
+      else if (t) vm.alvo = `${vm.alvo ?? nomeItem(estado(), item)} · ${t}`;
+    }
     vm.completo = prog.total > 0 && !prog.pendencias.length;
     // Lista para conferir na planta baixa: id, diametro, comprimento e de onde a onde.
     const nomeNo = (no) => (no === QUADRO_ID ? 'QD' : NOME_PONTO[ponto(no.slice(3))?.tipo] ?? no);
@@ -528,11 +587,8 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       cena.definirFita(p ? p.posicao : alvo.pos, sup?.normal);
     } else cena.definirFita(null);
     // Previa do proximo trecho do eletroduto.
-    if (id === 'eletrodutos' && ui.tracado && alvo) {
-      const no = noMirado();
-      const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
-      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), fase, opc) : null);
-    } else cena.definirPrevia(null);
+    if (id === 'eletrodutos' && ui.tracado && alvo) cena.definirPrevia(previaAgora());
+    else cena.definirPrevia(null);
     // Segurar E para chumbar.
     if (ui.segurar && id === 'caixinhas') {
       const pid = pontoMirado();
@@ -584,6 +640,8 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     },
     painelAberto,
     painelDaEtapa,
+    abrirEtiqueta: (item) => abrirEtiqueta(item ?? itemMirado()),
+    itemMirado: () => itemMirado(),
     fecharPaineis,
     resultado,
     primaria,

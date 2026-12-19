@@ -18,13 +18,16 @@ import {
   nomeComponente, nomeFuncao,
 } from './ui/closeLogica.js';
 import { criarCloseUi } from './ui/closeUi.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { fiosDaObra } from './jogo/montagem.js';
+import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const GIZMO = { mao: 'mao', desencapador: 'desencapador', chave: 'chave', etiqueta: 'mao' };
 const LETRA_FUNCAO = { fase: 'F', neutro: 'N', retorno: 'R', terra: '⏚' };
 const LIMIAR_ARRASTO_PX = 8;
 
 /** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
-export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {} }) {
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase }) {
   const close = cena.close;
   const m3d = cena.montagem3d;
   const ui = {
@@ -54,8 +57,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
 
   /** Aplica uma funcao pura da montagem guardando o estado anterior para desfazer. Devolve se mudou. */
   function aplicar(fn, ...args) {
-    const antes = estado().montagem;
     const e0 = estado();
+    const antes = { montagem: e0.montagem, etiquetas: e0.etiquetas };
     jogo.aplicar(fn, ...args);
     if (estado() === e0) return false;
     ui.historico = empilhar(ui.historico, antes);
@@ -65,7 +68,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const m = ui.historico[ui.historico.length - 1];
     if (!m) return avisar('Nada para desfazer.', 1200);
     ui.historico = ui.historico.slice(0, -1);
-    jogo.aplicar((e) => ({ ...e, montagem: m }));
+    jogo.aplicar((e) => ({ ...e, montagem: m.montagem, ...(m.etiquetas !== undefined || e.etiquetas !== undefined ? { etiquetas: m.etiquetas ?? {} } : {}) }));
     selecionar(null);
     som.tocar('encaixe');
   }
@@ -162,10 +165,36 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         selecionar(acao.fio);
       }
     } else if (acao.tipo === 'etiquetar') {
-      ui.etiquetando = acao.componenteId;
-      tela.abrirEtiquetas(opcoesEtiqueta(estado()), montagemDe(estado()).quadro.etiquetas[acao.componenteId] ?? null);
+      if (!etiquetas) {
+        ui.etiquetando = acao.componenteId;
+        return void tela.abrirEtiquetas(opcoesEtiqueta(estado()), montagemDe(estado()).quadro.etiquetas[acao.componenteId] ?? null);
+      }
+      abrirEtiqueta(acao.alvo ?? { tipo: 'componente', id: acao.componenteId });
     } else if (acao.tipo === 'aviso') avisar(acao.texto);
   }
+
+  // ---------- etiquetas (rodada 11): campo de texto; a dica mostra o nome do fio e a etiqueta ----------
+  const pontaDe = (id) => fiosDaObra(estado(), faseAgora()).find((p) => p.id === id) ?? null;
+  const dicaDoItem = (item) => dicaComEtiqueta(estado(), item, item.tipo === 'fio' ? { fio: pontaDe(item.id) } : undefined);
+  function abrirEtiqueta(item) {
+    const nome = nomeItem(estado(), item, item.tipo === 'fio' ? { fio: pontaDe(item.id) } : undefined);
+    etiquetas.abrir({
+      titulo: `Etiqueta · ${nome}`,
+      valor: etiquetaDe(estado(), item),
+      sugestoes: sugestoesEtiqueta(estado(), item, { ...contextoEtiqueta(estado(), faseAgora(), item), recentes: etiquetasRecentes() }),
+      toque: ui.toque,
+    }, (texto) => {
+      const mudou = aplicar(etiquetarItem, item, texto);
+      if (!mudou && texto !== etiquetaDe(estado(), item)) return avisar(item.tipo === 'componente' ? 'Na obra, a etiqueta do disjuntor é o circuito: escolha uma das sugestões.' : 'Essa etiqueta não vale aqui.', 2600);
+      som.tocar('encaixe');
+      mostrarDicaItem(item, 2200);
+    });
+  }
+  /** Dica temporaria do close (passar o mouse ou tocar numa ponta de fio). */
+  function mostrarDicaItem(item, ms = 1600) {
+    ui.dicaItem = { texto: dicaDoItem(item), ate: performance.now() + ms };
+  }
+  const dicaAtual = (d) => (ui.dicaItem && performance.now() < ui.dicaItem.ate ? ui.dicaItem.texto : (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui));
 
   function botao(id) {
     const d = desc();
@@ -240,6 +269,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     const g = ui.gesto;
+    if (!g && ui.onde && close.ativo && !close.emTransicao && e.pointerType === 'mouse') {
+      // Passar o mouse numa ponta de fio: nome do fio e etiqueta (as duas pontas mostram a mesma).
+      const c = escolherAlvo(m3d.naTela(ui.onde), e.clientX, e.clientY, { ferramenta: 'desencapador', raioPx: raioPx() });
+      if (c) mostrarDicaItem({ tipo: 'fio', id: c.id }, 1200);
+    }
     if (!g || !ui.onde) return;
     if (!close.arrastar.ativo) return cancelarGesto();
     if (!g.movido && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > LIMIAR_ARRASTO_PX) g.movido = true;
@@ -280,7 +314,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
 
   // ---------- eventos do close ----------
   close.ao('pressionar', ({ x, y, t, evento }) => {
-    if (!ui.onde || tela.etiquetasAbertas) return;
+    if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
@@ -381,7 +415,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   });
 
   close.ao('toque', ({ x, y, evento }) => {
-    if (!ui.onde || tela.etiquetasAbertas) return;
+    if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
     if (ui.onde === QUADRO && ui.armado) {
       const q = montagemDe(estado()).quadro;
@@ -390,11 +424,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     }
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
-    executar(acaoDoToque(escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() }), ctx));
+    const alvoToque = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
+    if (alvoToque && (alvoToque.tipo === 'ponta' || alvoToque.tipo === 'fio')) mostrarDicaItem({ tipo: 'fio', id: alvoToque.id }, 2200);
+    executar(acaoDoToque(alvoToque, ctx));
   });
 
   close.ao('tecla', (e) => {
-    if (e.type !== 'keydown' || e.repeat || !ui.onde) return;
+    if (e.type !== 'keydown' || e.repeat || !ui.onde || etiquetas?.aberto) return;
     const n = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
     if (n) return ferramenta(FERRAMENTAS[Number(n[1]) - 1].id);
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
@@ -411,7 +447,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const itens = itensDoInventario().map((i) => ({ ...i, ativo: ui.onde !== QUADRO && d.modulo && i.modulo.tipo === d.modulo.tipo && (i.modulo.correnteA ?? null) === (d.modulo.correnteA ?? null), armado: ui.armado?.chave === i.chave }));
     const vm = {
       titulo: tituloDoLugar(d),
-      dica: (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui),
+      dica: dicaAtual(d),
       pendencias: d.pendencias.map((p) => p.texto),
       ferramenta: ui.ferramenta,
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
@@ -437,7 +473,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     for (const c of cands) {
       if (fechada && c.tipo !== 'componente') continue;
       if (c.tipo === 'ponta') {
-        const classe = `ponta${c.id === sel ? ' sel' : ''}${c.decapeMm > 0 ? ' decapada' : ''}${f === 'mao' || f === 'desencapador' ? ' alvo' : ''}`;
+        const classe = `ponta${c.id === sel ? ' sel' : ''}${c.decapeMm > 0 ? ' decapada' : ''}${f === 'mao' || f === 'desencapador' || f === 'etiqueta' ? ' alvo' : ''}`;
         lista.push({ x: c.x, y: c.y, classe, texto: ui.onde === QUADRO ? `${c.circuitoId} ${LETRA_FUNCAO[c.funcao] ?? ''}` : (LETRA_FUNCAO[c.funcao] ?? '') });
       } else if (c.tipo === 'borne') {
         const livre = !c.cheio;
@@ -508,8 +544,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       armado: ui.armado?.chave ?? null,
       alvos: ui.onde ? m3d.naTela(ui.onde) : [],
       trilho: ui.onde === QUADRO ? m3d.centrosTrilho() : [],
-      dica: ui.onde ? (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(desc(), ui) : null,
+      dica: ui.onde ? dicaAtual(desc()) : null,
     }),
     nomeFuncao,
+    /** e2e: dica de um item como se o mouse estivesse em cima ({ tipo: 'fio', id }). */
+    dicaDe: (item) => dicaDoItem(item),
+    passarMouse: (item) => mostrarDicaItem(item, 4000),
   };
 }

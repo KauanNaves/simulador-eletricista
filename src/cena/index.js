@@ -202,7 +202,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   // Pontos, caixas e eletrodutos do jogador (3D) e o mesmo tracado projetado na planta.
   // Casa (rodada do editor): sem eletrica ainda.
   const vazio = { grupo: new THREE.Group(), grupoPlanta: new THREE.Group(), animar() {}, mirar: () => null, desenhar: () => [], definirPrevia() {}, definirFita() {}, alvos: [] };
-  const eletrica = comEletrica ? criarEletrica(fase, obra) : vazio;
+  const eletrica = comEletrica ? criarEletrica(fase, obra, { qualidade }) : vazio;
   cena.add(eletrica.grupo);
   eletrica.grupoPlanta.position.y = planta.Y_PLANTA - 0.02;
   // Etapas 6 e 7: disjuntores, pontas de fio, espelhos, lampada e efeitos do teste.

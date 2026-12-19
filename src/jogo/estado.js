@@ -9,6 +9,7 @@ import { pendenciasFios } from './fios.js';
 import { pendenciasTeste } from './teste.js';
 import { criarMontagem, pendenciasModulos, pendenciasQuadro, caixasComFios, circuitosNoQuadro, modulosMinimosNoTrilho, QUADRO_PADRAO } from './montagem.js';
 import { ehModoLivre } from './normaComodos.js';
+import { podarEtiquetas } from './etiquetas.js';
 
 export { ehModoLivre };
 
@@ -172,6 +173,7 @@ export function criarJogo(fase, { depois = null } = {}) {
     aplicar(transicao, ...args) {
       let novo = transicao(estado, ...args);
       if (depois && novo !== estado) novo = depois(novo, estado);
+      if (novo !== estado && novo?.etiquetas) novo = podarEtiquetas(novo); // item que saiu leva a etiqueta junto
       if (novo === estado) return estado;
       const anterior = estado;
       estado = novo;

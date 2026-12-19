@@ -32,6 +32,8 @@ const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 import { ligarSonsDoJogo } from './somDoJogo.js';
 import { criarDemoClose } from './cena/closeDemo.js';
 import { criarMontagemClose } from './montagemClose.js';
+import { criarEditorEtiqueta } from './ui/etiquetaUi.js';
+import { etiquetarItem, etiquetaDe } from './jogo/etiquetas.js';
 
 /**
  * fase, regras, storage (ou null), raizHud (#hud), container (#cena), rotulos (#rotulos), dev, telaDeToque.
@@ -72,7 +74,10 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     aoVoltar: () => interacao.voltar(),
     aoFechar: () => interacao.painelDaEtapa(false) && cena.controles.travar(),
   };
+  // Campo da etiqueta (rodada 11): tecla T no mundo e a ferramenta Etiqueta no close.
+  const editorEtiqueta = criarEditorEtiqueta(raizHud);
   const paineis = {
+    etiqueta: editorEtiqueta,
     prancheta: criarPrancheta(raizHud, { jogo, fase, regras, ...acoesPainel }),
     bancada: criarBancada(raizHud, { jogo, fase, regras, ...acoesPainel }),
     resultado: criarResultado(raizHud, {
@@ -96,9 +101,9 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     sincronizar(jogo.estado);
   }
   let montagemClose = null; // criado logo abaixo (precisa da interacao para pedir redesenho)
-  const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado && vivo, paineis, aoFinalizar: finalizar, aoPainel, montagem: () => montagemClose, dev });
+  const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado && vivo, paineis, aoFinalizar: finalizar, aoPainel, montagem: () => montagemClose, dev, etiquetas: editorEtiqueta });
   // Etapas 7 e 8: montagem em close (Usar numa caixa com fios ou no quadro).
-  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
+  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta });
   // Tela limpa: som, ajuda, pedido, instrucoes, planta, editar planta e sair ficam no menu ☰ do canto.
   const menu = criarMenuJogo(raizHud, {
     som,
@@ -320,6 +325,8 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
   // Debug (modo dev): posicionar a camera, trocar de vista e ler o estado pelo console (ou pelo Playwright).
   const sim = {
     jogo,
+    etiquetar: (item, texto) => jogo.aplicar(etiquetarItem, item, texto),
+    etiqueta: (item) => etiquetaDe(jogo.estado, item),
     cena,
     hud,
     fase,

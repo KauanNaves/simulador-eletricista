@@ -148,7 +148,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
 
   /** Fio: cria (ou reaproveita a ponta anterior para animar a curva ate o novo destino). */
   function desenharFio(est, f, { de, dirDe, ate, dirAte, descanso = ate }, anterior) {
-    const params = { de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), cor: f.cor, secaoMm2: f.secaoMm2, decapeMm: f.decapeMm };
+    const params = { de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), cor: f.cor, secaoMm2: f.secaoMm2, decapeMm: f.decapeMm, etiqueta: f.etiqueta || '' };
     const ant = anterior?.get(f.id);
     const mudou = ant && (ant.ate.distanceTo(ate) > 0.001 || ant.dirAte.angleTo(dirAte) > 0.05);
     const obj = fioCurvo({ ...params, ...(mudou ? { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() } : {}) });
@@ -785,5 +785,16 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     /** Debug/QA: estacoes desenhadas e o que tem em cada uma. */
     info: () => [...estacoes.values()].map((e) => ({ onde: e.onde, fios: e.fios.size, bornes: e.bornes.size, componentes: e.componentes.size, modulo: e.chaveMod || null })),
     estacao: (onde) => estacoes.get(onde) ?? null,
+    /** e2e: posicao (cm, mundo) da ponta de fio desenhada: a anilha (se tiver) ou 1,5 cm antes do cobre. */
+    posPonta: (id) => {
+      const onde = String(id).split('@')[1];
+      const est = estacoes.get(onde);
+      const reg = est?.fios.get(id);
+      if (!reg) return null;
+      reg.obj.updateMatrixWorld(true);
+      const an = reg.obj.userData.anilha?.();
+      const v = an ? an.getWorldPosition(new THREE.Vector3()) : reg.obj.localToWorld(reg.atual.ate.clone().addScaledVector(reg.atual.dirAte, (reg.decapeMm || 0) / 1000 + 0.015));
+      return { x: v.x * 100, y: v.y * 100, z: v.z * 100 };
+    },
   };
 }
