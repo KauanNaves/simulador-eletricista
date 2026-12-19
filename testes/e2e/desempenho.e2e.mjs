@@ -2,6 +2,7 @@
 // Uso: npx vite build && npx vite preview --port 4173 &
 //      node testes/e2e/desempenho.e2e.mjs [url] [saida.json] [pasta-capturas] [rotulo]
 // Variaveis: MODOS=swiftshader,padrao  PERFIS=alta,baixa  TELAS=1366,844  SEGUNDOS=4  CENAS=parede,teste,close,casa
+//           DINAMICA=0 (sem a medida com escala dinamica)  CAPTURAS=perfil-cena-tela,...
 //
 // Abre o banheiro em cenas fixas e mede, por perfil (?qualidade=alta|baixa) e tela (1366x768 mouse; 844x390 toque, dpr 2):
 //   parede: etapa 3, olhando a parede com a caixa da tomada (caixas chumbadas)
@@ -37,6 +38,8 @@ const TELAS = lista(process.env.TELAS, '1366,844');
 const CENAS = lista(process.env.CENAS, 'parede,teste,close,casa');
 const SEGUNDOS = Number(process.env.SEGUNDOS || 4);
 const DINAMICA = process.env.DINAMICA !== '0';
+// CAPTURAS=baixa-parede-1366,baixa-casa-1366: so essas capturas (perfil-cena-tela).
+const SO_CAPTURAS = process.env.CAPTURAS ? lista(process.env.CAPTURAS, '') : null;
 const ARGS = {
   swiftshader: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   padrao: ['--ignore-gpu-blocklist'],
@@ -247,7 +250,7 @@ async function rodar(modo, perfil, tela) {
     await page.evaluate(() => window.sim.fecharPedido());
     await fixar(true);
     const cap = async (nome) => {
-      if (PASTA && modo === MODOS[0]) await page.screenshot({ path: `${PASTA}/${ROTULO}-${perfil}-${nome}-${tela}.png` });
+      if (PASTA && modo === MODOS[0] && (!SO_CAPTURAS || SO_CAPTURAS.includes(`${perfil}-${nome}-${tela}`))) await page.screenshot({ path: `${PASTA}/${ROTULO}-${perfil}-${nome}-${tela}.png` });
     };
     const dinamica = async (nome, opcoes) => {
       if (!DINAMICA) return;

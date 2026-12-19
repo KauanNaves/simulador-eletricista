@@ -302,7 +302,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     const cam = emPlanta ? planta.camera : camFP;
     const nova = assinaturaCena(cena, cam);
     semDesenhar += dt;
-    const desenhar = fixo || forcarQuadro || renderer.shadowMap.needsUpdate || nova[0] !== assinatura[0] || nova[1] !== assinatura[1] || semDesenhar >= BATIMENTO_S;
+    const desenhar = fixo || forcarQuadro || (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) || nova[0] !== assinatura[0] || nova[1] !== assinatura[1] || semDesenhar >= BATIMENTO_S;
     infoQuadro.renderizou = desenhar;
     if (desenhar) {
       renderer.render(cena, cam);
