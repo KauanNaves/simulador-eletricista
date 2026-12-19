@@ -1,0 +1,4352 @@
+[
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1538,
+  "contextoMs": 42.5,
+  "maiorTarefaMs": 1422,
+  "tarefasLongasMs": 2806,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "alta",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 156.60000000009313,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 204.39999999990687,
+   "worker": true,
+   "ms": 3224.399999999907,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "parede",
+  "quadros": 70,
+  "fps": 3.258713516576934,
+  "quadroMs": 306.8695652173913,
+  "quadroP95Ms": 325.5,
+  "cpuRenderMs": 1.1071428571628141,
+  "gpuMs": 295.36815255714276,
+  "gpuP95Ms": 309.325166,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 39,
+  "texturaMB": 40.83333333333336,
+  "sombraMB": 2,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 80,
+   "pulados": 11,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.5,
+  "quadroMs": 2000,
+  "quadroP95Ms": 2000,
+  "cpuRenderMs": 0.9999999997671694,
+  "gpuMs": 315.74735599999997,
+  "gpuP95Ms": 316.934887,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 39,
+  "texturaMB": 40.83333333333336,
+  "sombraMB": 2,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 86,
+   "pulados": 330,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "teste",
+  "quadros": 76,
+  "fps": 3.4845633842079584,
+  "quadroMs": 286.98,
+  "quadroP95Ms": 308.8000000002794,
+  "cpuRenderMs": 1.1355263157747686,
+  "gpuMs": 274.3766580933333,
+  "gpuP95Ms": 294.825202,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 66,
+  "texturaMB": 42.28971354166671,
+  "sombraMB": 2,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 167,
+   "pulados": 331,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "teste+dinamica",
+  "quadros": 62,
+  "fps": 8.235897712850598,
+  "quadroMs": 121.41967213114907,
+  "quadroP95Ms": 131.70000000018626,
+  "cpuRenderMs": 1.1048387096774193,
+  "gpuMs": 112.98924241935487,
+  "gpuP95Ms": 119.883426,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 66,
+  "texturaMB": 42.28971354166671,
+  "sombraMB": 2,
+  "framebufferMB": 11.4971923828125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 246,
+   "pulados": 331,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "close",
+  "quadros": 25,
+  "fps": 2.6896783592962006,
+  "quadroMs": 371.7916666666667,
+  "quadroP95Ms": 384.20000000018626,
+  "cpuRenderMs": 2.0800000000186265,
+  "gpuMs": 357.80696456,
+  "gpuP95Ms": 371.920985,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 20,
+  "texturasGl": 50,
+  "geometrias": 229,
+  "texturaMB": 42.8776041666667,
+  "sombraMB": 2,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 280,
+   "pulados": 331,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "casa",
+  "quadros": 18,
+  "fps": 1.8552875695732838,
+  "quadroMs": 539,
+  "quadroP95Ms": 974.7999999998137,
+  "cpuRenderMs": 2.088888888919933,
+  "gpuMs": 520.2861331666667,
+  "gpuP95Ms": 938.765159,
+  "chamadas": 26,
+  "triangulos": 28742,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 34.56770833333334,
+  "sombraMB": 2,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 24,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 4072
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "1366",
+  "cena": "casa+dinamica",
+  "quadros": 35,
+  "fps": 3.8670639885354157,
+  "quadroMs": 258.5941176470506,
+  "quadroP95Ms": 345.09999999962747,
+  "cpuRenderMs": 1.265714285735573,
+  "gpuMs": 248.70281562857141,
+  "gpuP95Ms": 337.719477,
+  "chamadas": 32,
+  "triangulos": 30410,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 34.56770833333334,
+  "sombraMB": 2,
+  "framebufferMB": 11.4971923828125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 71,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 156.60000000009313,
+    "fim": 7509.800000000279,
+    "porTipo": {
+     "reboco": {
+      "ms": 3259,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 507,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 499,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1039,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 313,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 302,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 306,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 331,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 320,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 204.39999999990687,
+    "worker": true,
+    "ms": 7353.200000000186,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1487.7000000001863,
+  "contextoMs": 38.10000000009313,
+  "maiorTarefaMs": 1349,
+  "tarefasLongasMs": 1908,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "alta",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 162.39999999990687,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 189.10000000009313,
+   "worker": true,
+   "ms": 2158.3000000002794,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "parede",
+  "quadros": 31,
+  "fps": 4.298302170642596,
+  "quadroMs": 232.65,
+  "quadroP95Ms": 249.60000000009313,
+  "cpuRenderMs": 1.0774193548056628,
+  "gpuMs": 222.1203962580645,
+  "gpuP95Ms": 236.482466,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 38,
+  "texturaMB": 40.83333333333336,
+  "sombraMB": 2,
+  "framebufferMB": 22.60162353515625,
+  "canvas": [
+   1266,
+   585
+  ],
+  "pixelRatio": 1.5,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1.5,
+   "escala": 1.5,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 43,
+   "pulados": 13,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.5,
+  "quadroMs": 2000,
+  "quadroP95Ms": 2000,
+  "cpuRenderMs": 0.6999999999534339,
+  "gpuMs": 218.64658400000002,
+  "gpuP95Ms": 220.952856,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 38,
+  "texturaMB": 40.83333333333336,
+  "sombraMB": 2,
+  "framebufferMB": 22.60162353515625,
+  "canvas": [
+   1266,
+   585
+  ],
+  "pixelRatio": 1.5,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1.5,
+   "escala": 1.5,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 49,
+   "pulados": 355,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "teste",
+  "quadros": 30,
+  "fps": 4.668834723250867,
+  "quadroMs": 214.18620689654853,
+  "quadroP95Ms": 225.6999999997206,
+  "cpuRenderMs": 1.4933333333892127,
+  "gpuMs": 202.7944897333333,
+  "gpuP95Ms": 214.249009,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 65,
+  "texturaMB": 42.28971354166671,
+  "sombraMB": 2,
+  "framebufferMB": 22.60162353515625,
+  "canvas": [
+   1266,
+   585
+  ],
+  "pixelRatio": 1.5,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1.5,
+   "escala": 1.5,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 86,
+   "pulados": 355,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "teste+dinamica",
+  "quadros": 95,
+  "fps": 22.29019942614544,
+  "quadroMs": 44.8627659574478,
+  "quadroP95Ms": 55.299999999813735,
+  "cpuRenderMs": 0.6915789473458732,
+  "gpuMs": 40.25494163157895,
+  "gpuP95Ms": 49.443511,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 65,
+  "texturaMB": 42.28971354166671,
+  "sombraMB": 2,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 219,
+   "pulados": 355,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "close",
+  "quadros": 44,
+  "fps": 3.8347319700713185,
+  "quadroMs": 260.7744186046468,
+  "quadroP95Ms": 291,
+  "cpuRenderMs": 1.7090909091057256,
+  "gpuMs": 250.37419609090904,
+  "gpuP95Ms": 281.135891,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 20,
+  "texturasGl": 50,
+  "geometrias": 228,
+  "texturaMB": 42.8776041666667,
+  "sombraMB": 2,
+  "framebufferMB": 22.60162353515625,
+  "canvas": [
+   1266,
+   585
+  ],
+  "pixelRatio": 1.5,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1.5,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 273,
+   "pulados": 355,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "casa",
+  "quadros": 22,
+  "fps": 2.243374034547871,
+  "quadroMs": 445.7571428571606,
+  "quadroP95Ms": 601.4000000003725,
+  "cpuRenderMs": 1.1772727272049948,
+  "gpuMs": 433.88765095454545,
+  "gpuP95Ms": 593.582544,
+  "chamadas": 30,
+  "triangulos": 30386,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 34.56770833333334,
+  "sombraMB": 2,
+  "framebufferMB": 22.60162353515625,
+  "canvas": [
+   1266,
+   585
+  ],
+  "pixelRatio": 1.5,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1.5,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 29,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 1643
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "alta",
+  "tela": "844",
+  "cena": "casa+dinamica",
+  "quadros": 95,
+  "fps": 10.60038792909006,
+  "quadroMs": 94.33617021276694,
+  "quadroP95Ms": 136,
+  "cpuRenderMs": 1.113684210494945,
+  "gpuMs": 89.4601431595745,
+  "gpuP95Ms": 132.001435,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 34.56770833333334,
+  "sombraMB": 2,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "alta",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 156,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 162.39999999990687,
+    "fim": 5661,
+    "porTipo": {
+     "reboco": {
+      "ms": 2200,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 348,
+      "w": 960,
+      "h": 640
+     },
+     "contrapiso": {
+      "ms": 334,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 353,
+      "w": 1024,
+      "h": 512
+     },
+     "chapisco": {
+      "ms": 857,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 281,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 243,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 238,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 260,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 253,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.10000000009313,
+    "worker": true,
+    "ms": 5498.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1527.3000000002794,
+  "contextoMs": 45,
+  "maiorTarefaMs": 1385,
+  "tarefasLongasMs": 2230,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "media",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 165.20000000018626,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 192.90000000037253,
+   "worker": true,
+   "ms": 2582.6999999997206,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "parede",
+  "quadros": 49,
+  "fps": 3.3959701154630064,
+  "quadroMs": 294.4666666666647,
+  "quadroP95Ms": 317.5,
+  "cpuRenderMs": 1.461224489797819,
+  "gpuMs": 281.9241953061225,
+  "gpuP95Ms": 305.841653,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 39,
+  "texturaMB": 31.425618489583318,
+  "sombraMB": 0.5,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 59,
+   "pulados": 10,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.4958349861166662,
+  "quadroMs": 2016.7999999998137,
+  "quadroP95Ms": 2016.7999999998137,
+  "cpuRenderMs": 1.0500000000465661,
+  "gpuMs": 126.26295999999999,
+  "gpuP95Ms": 127.337458,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 39,
+  "texturaMB": 31.425618489583318,
+  "sombraMB": 0.5,
+  "framebufferMB": 11.4971923828125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 65,
+   "pulados": 373,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "teste",
+  "quadros": 30,
+  "fps": 3.6733039469018447,
+  "quadroMs": 272.23448275861426,
+  "quadroP95Ms": 287.6999999997206,
+  "cpuRenderMs": 1.323333333355064,
+  "gpuMs": 259.31376156666664,
+  "gpuP95Ms": 271.293431,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 66,
+  "texturaMB": 32.881998697916664,
+  "sombraMB": 0.5,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 101,
+   "pulados": 374,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "teste+dinamica",
+  "quadros": 75,
+  "fps": 8.578019404871203,
+  "quadroMs": 116.57702702702325,
+  "quadroP95Ms": 125.20000000018626,
+  "cpuRenderMs": 1.0906666666455567,
+  "gpuMs": 107.89937865333332,
+  "gpuP95Ms": 114.902727,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 66,
+  "texturaMB": 32.881998697916664,
+  "sombraMB": 0.5,
+  "framebufferMB": 11.4971923828125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 200,
+   "pulados": 374,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "close",
+  "quadros": 24,
+  "fps": 2.788216753545884,
+  "quadroMs": 358.6521739130435,
+  "quadroP95Ms": 363.90000000037253,
+  "cpuRenderMs": 2.1791666667559184,
+  "gpuMs": 345.6726682500001,
+  "gpuP95Ms": 348.091338,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 20,
+  "texturasGl": 50,
+  "geometrias": 229,
+  "texturaMB": 33.46988932291666,
+  "sombraMB": 0.5,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 234,
+   "pulados": 374,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "casa",
+  "quadros": 32,
+  "fps": 2.0091383388962702,
+  "quadroMs": 497.7258064516129,
+  "quadroP95Ms": 731.9000000003725,
+  "cpuRenderMs": 2.025000000023283,
+  "gpuMs": 481.88813271875017,
+  "gpuP95Ms": 718.947999,
+  "chamadas": 29,
+  "triangulos": 29522,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 25.15999348958332,
+  "sombraMB": 0.5,
+  "framebufferMB": 32.015625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 38,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 3269
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "1366",
+  "cena": "casa+dinamica",
+  "quadros": 77,
+  "fps": 5.0725169695715095,
+  "quadroMs": 197.14078947368665,
+  "quadroP95Ms": 296.10000000009313,
+  "cpuRenderMs": 1.1389610389695055,
+  "gpuMs": 189.52198374999998,
+  "gpuP95Ms": 287.230845,
+  "chamadas": 27,
+  "triangulos": 29498,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 25.15999348958332,
+  "sombraMB": 0.5,
+  "framebufferMB": 11.4971923828125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 126,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 165.20000000018626,
+    "fim": 6776.600000000093,
+    "porTipo": {
+     "reboco": {
+      "ms": 2604,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 433,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 496,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 1003,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 332,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 291,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 299,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 293,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 354,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 377,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 192.90000000037253,
+    "worker": true,
+    "ms": 6611.399999999907,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1495.8000000002794,
+  "contextoMs": 39.200000000186265,
+  "maiorTarefaMs": 1363,
+  "tarefasLongasMs": 1809,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "media",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 135.3000000002794,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 198.79999999934807,
+   "worker": true,
+   "ms": 1955.1000000000931,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "parede",
+  "quadros": 75,
+  "fps": 8.585882025339677,
+  "quadroMs": 116.47027027027404,
+  "quadroP95Ms": 139.8000000002794,
+  "cpuRenderMs": 0.9413333333159486,
+  "gpuMs": 109.27019993333334,
+  "gpuP95Ms": 133.076853,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 38,
+  "texturaMB": 31.425618489583318,
+  "sombraMB": 0.5,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 93,
+   "pulados": 11,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.5000250012500858,
+  "quadroMs": 1999.8999999999069,
+  "quadroP95Ms": 1999.8999999999069,
+  "cpuRenderMs": 0.6000000000931323,
+  "gpuMs": 44.7780805,
+  "gpuP95Ms": 44.990413,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 31,
+  "geometrias": 38,
+  "texturaMB": 31.425618489583318,
+  "sombraMB": 0.5,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 99,
+   "pulados": 396,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "teste",
+  "quadros": 57,
+  "fps": 9.67485574098998,
+  "quadroMs": 103.3607142857176,
+  "quadroP95Ms": 117.79999999981374,
+  "cpuRenderMs": 0.9842105263419318,
+  "gpuMs": 95.44005042105263,
+  "gpuP95Ms": 108.393645,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 65,
+  "texturaMB": 32.881998697916664,
+  "sombraMB": 0.5,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 170,
+   "pulados": 396,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "teste+dinamica",
+  "quadros": 102,
+  "fps": 24.01388525642603,
+  "quadroMs": 41.64257425742482,
+  "quadroP95Ms": 45.89999999990687,
+  "cpuRenderMs": 0.8205882352959438,
+  "gpuMs": 37.212601107843135,
+  "gpuP95Ms": 40.598492,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 43,
+  "geometrias": 65,
+  "texturaMB": 32.881998697916664,
+  "sombraMB": 0.5,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 332,
+   "pulados": 396,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "close",
+  "quadros": 90,
+  "fps": 7.230364280375818,
+  "quadroMs": 138.30561797752495,
+  "quadroP95Ms": 142.5,
+  "cpuRenderMs": 2.0777777777932998,
+  "gpuMs": 129.7729402022472,
+  "gpuP95Ms": 133.818373,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 20,
+  "texturasGl": 50,
+  "geometrias": 228,
+  "texturaMB": 33.46988932291666,
+  "sombraMB": 0.5,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 442,
+   "pulados": 396,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "casa",
+  "quadros": 56,
+  "fps": 5.475687945521934,
+  "quadroMs": 182.62545454545284,
+  "quadroP95Ms": 264.5,
+  "cpuRenderMs": 0.9446428571328787,
+  "gpuMs": 176.11174592857145,
+  "gpuP95Ms": 257.528668,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 25.15999348958332,
+  "sombraMB": 0.5,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 67,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 1218
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "media",
+  "tela": "844",
+  "cena": "casa+dinamica",
+  "quadros": 101,
+  "fps": 11.611165296549286,
+  "quadroMs": 86.12399999999907,
+  "quadroP95Ms": 120.10000000009313,
+  "cpuRenderMs": 1.1603960395873625,
+  "gpuMs": 80.73616015,
+  "gpuP95Ms": 114.926607,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 17,
+  "texturasGl": 30,
+  "geometrias": 43,
+  "texturaMB": 25.15999348958332,
+  "sombraMB": 0.5,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "media",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 196,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 135.3000000002794,
+    "fim": 4102.9000000003725,
+    "porTipo": {
+     "reboco": {
+      "ms": 1997,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 209,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 163,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 185,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 195,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 539,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 151,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 130,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 133,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 127,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 198.79999999934807,
+    "worker": true,
+    "ms": 3967.600000000093,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1399.8999999999069,
+  "contextoMs": 30.799999999813735,
+  "maiorTarefaMs": 1293,
+  "tarefasLongasMs": 1701,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "baixa",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 119.29999999981374,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 168.60000000009313,
+   "worker": true,
+   "ms": 1858.8999999999069,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "parede",
+  "quadros": 43,
+  "fps": 9.050358782080833,
+  "quadroMs": 110.4928571428505,
+  "quadroP95Ms": 117.8000000002794,
+  "cpuRenderMs": 0.9813953488198823,
+  "gpuMs": 100.61056448837208,
+  "gpuP95Ms": 105.604072,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 19,
+  "geometrias": 32,
+  "texturaMB": 19.537923177083318,
+  "sombraMB": 0,
+  "framebufferMB": 8.00390625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": false,
+   "fixo": true,
+   "desenhados": 69,
+   "pulados": 15,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.49590875278948676,
+  "quadroMs": 2016.5,
+  "quadroP95Ms": 2016.5,
+  "cpuRenderMs": 0.5500000000465661,
+  "gpuMs": 98.211356,
+  "gpuP95Ms": 99.386771,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 19,
+  "geometrias": 32,
+  "texturaMB": 19.537923177083318,
+  "sombraMB": 0,
+  "framebufferMB": 8.00390625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": false,
+   "fixo": false,
+   "desenhados": 75,
+   "pulados": 385,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "teste",
+  "quadros": 45,
+  "fps": 9.647218750685369,
+  "quadroMs": 103.65681818181606,
+  "quadroP95Ms": 109.70000000018626,
+  "cpuRenderMs": 1.0600000000144871,
+  "gpuMs": 94.3991058,
+  "gpuP95Ms": 99.546625,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 31,
+  "geometrias": 59,
+  "texturaMB": 20.994303385416643,
+  "sombraMB": 0,
+  "framebufferMB": 8.00390625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": false,
+   "fixo": true,
+   "desenhados": 133,
+   "pulados": 385,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "teste+dinamica",
+  "quadros": 126,
+  "fps": 23.055499197669818,
+  "quadroMs": 43.373599999997765,
+  "quadroP95Ms": 47.10000000009313,
+  "cpuRenderMs": 0.832539682531552,
+  "gpuMs": 37.263544880952395,
+  "gpuP95Ms": 39.705264,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 31,
+  "geometrias": 59,
+  "texturaMB": 20.994303385416643,
+  "sombraMB": 0,
+  "framebufferMB": 2.874298095703125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": false,
+   "fixo": false,
+   "desenhados": 308,
+   "pulados": 385,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "close",
+  "quadros": 88,
+  "fps": 6.561877752971516,
+  "quadroMs": 152.39540229885486,
+  "quadroP95Ms": 158.89999999990687,
+  "cpuRenderMs": 1.8534090909048577,
+  "gpuMs": 141.75479263218392,
+  "gpuP95Ms": 147.180456,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 19,
+  "texturasGl": 38,
+  "geometrias": 222,
+  "texturaMB": 21.582194010416647,
+  "sombraMB": 0,
+  "framebufferMB": 8.00390625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": false,
+   "fixo": true,
+   "desenhados": 414,
+   "pulados": 385,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "casa",
+  "quadros": 51,
+  "fps": 7.119261874928619,
+  "quadroMs": 140.46400000000372,
+  "quadroP95Ms": 160.60000000009313,
+  "cpuRenderMs": 1.7470588234855848,
+  "gpuMs": 130.2192797647059,
+  "gpuP95Ms": 148.528795,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 16,
+  "texturasGl": 17,
+  "geometrias": 43,
+  "texturaMB": 13.938964843750005,
+  "sombraMB": 0,
+  "framebufferMB": 8.00390625,
+  "canvas": [
+   1366,
+   768
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": false,
+   "fixo": true,
+   "desenhados": 67,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 1175
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "1366",
+  "cena": "casa+dinamica",
+  "quadros": 132,
+  "fps": 17.926542230006888,
+  "quadroMs": 55.78320610687094,
+  "quadroP95Ms": 64.39999999990687,
+  "cpuRenderMs": 0.8848484848400183,
+  "gpuMs": 49.63466476335877,
+  "gpuP95Ms": 57.586701,
+  "chamadas": 32,
+  "triangulos": 30410,
+  "programas": 16,
+  "texturasGl": 17,
+  "geometrias": 43,
+  "texturaMB": 13.938964843750005,
+  "sombraMB": 0,
+  "framebufferMB": 2.874298095703125,
+  "canvas": [
+   819,
+   460
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": false,
+   "fixo": false,
+   "desenhados": 244,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 119.29999999981374,
+    "fim": 3845.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 1894,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 211,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 185,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 190,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 513,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 138,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 132,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 116,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 114,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 119,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 168.60000000009313,
+    "worker": true,
+    "ms": 3726.5,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "carregamento",
+  "primeiroQuadroMs": 1494.2000000001863,
+  "contextoMs": 43.89999999990687,
+  "maiorTarefaMs": 1359,
+  "tarefasLongasMs": 2170,
+  "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "qualidade": "baixa",
+  "texturas": {
+   "pedidas": 10,
+   "prontas": 0,
+   "inicio": 169.20000000018626,
+   "fim": null,
+   "porTipo": {},
+   "previaMs": 189.79999999981374,
+   "worker": true,
+   "ms": 2227.899999999907,
+   "completas": false
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "parede",
+  "quadros": 169,
+  "fps": 20.898641588297245,
+  "quadroMs": 47.84999999999889,
+  "quadroP95Ms": 51.8000000002794,
+  "cpuRenderMs": 0.546153846152744,
+  "gpuMs": 42.853566726190465,
+  "gpuP95Ms": 46.610509,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 19,
+  "geometrias": 31,
+  "texturaMB": 19.537923177083318,
+  "sombraMB": 0,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 205,
+   "pulados": 16,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "parede+dinamica",
+  "quadros": 2,
+  "fps": 0.49590875278948676,
+  "quadroMs": 2016.5,
+  "quadroP95Ms": 2016.5,
+  "cpuRenderMs": 0.6500000001396984,
+  "gpuMs": 20.6038755,
+  "gpuP95Ms": 20.632499,
+  "chamadas": 30,
+  "triangulos": 8622,
+  "programas": 16,
+  "texturasGl": 19,
+  "geometrias": 31,
+  "texturaMB": 19.537923177083318,
+  "sombraMB": 0,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 211,
+   "pulados": 406,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "teste",
+  "quadros": 84,
+  "fps": 19.95000480723052,
+  "quadroMs": 50.12530120481816,
+  "quadroP95Ms": 53.5,
+  "cpuRenderMs": 0.9630952380830422,
+  "gpuMs": 43.43847548809526,
+  "gpuP95Ms": 45.556113,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 31,
+  "geometrias": 58,
+  "texturaMB": 20.994303385416643,
+  "sombraMB": 0,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 323,
+   "pulados": 406,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "teste+dinamica",
+  "quadros": 163,
+  "fps": 37.3599003735974,
+  "quadroMs": 26.766666666667817,
+  "quadroP95Ms": 30,
+  "cpuRenderMs": 0.9656441717614288,
+  "gpuMs": 21.392298098159504,
+  "gpuP95Ms": 23.512218,
+  "chamadas": 62,
+  "triangulos": 23056,
+  "programas": 20,
+  "texturasGl": 31,
+  "geometrias": 58,
+  "texturaMB": 20.994303385416643,
+  "sombraMB": 0,
+  "framebufferMB": 4.2310791015625,
+  "canvas": [
+   548,
+   253
+  ],
+  "pixelRatio": 0.65,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.65,
+   "escala": 0.65,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 592,
+   "pulados": 406,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "close",
+  "quadros": 40,
+  "fps": 8.980381320807238,
+  "quadroMs": 111.35384615384137,
+  "quadroP95Ms": 117.89999999990687,
+  "cpuRenderMs": 1.7549999999813735,
+  "gpuMs": 103.44495212499996,
+  "gpuP95Ms": 108.567213,
+  "chamadas": 238,
+  "triangulos": 61710,
+  "programas": 19,
+  "texturasGl": 38,
+  "geometrias": 221,
+  "texturaMB": 21.582194010416647,
+  "sombraMB": 0,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 0.65,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 657,
+   "pulados": 406,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "casa",
+  "quadros": 99,
+  "fps": 10.944095772005337,
+  "quadroMs": 91.37346938775605,
+  "quadroP95Ms": 121,
+  "cpuRenderMs": 0.8666666666459706,
+  "gpuMs": 84.77524533673471,
+  "gpuP95Ms": 113.945592,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 16,
+  "texturasGl": 17,
+  "geometrias": 43,
+  "texturaMB": 13.938964843750005,
+  "sombraMB": 0,
+  "framebufferMB": 10.045166015625,
+  "canvas": [
+   844,
+   390
+  ],
+  "pixelRatio": 1,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 1,
+   "escala": 1,
+   "antialias": true,
+   "fixo": true,
+   "desenhados": 120,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  },
+  "montarCasaMs": 1149
+ },
+ {
+  "rotulo": "depois",
+  "modo": "swiftshader",
+  "perfil": "baixa",
+  "tela": "844",
+  "cena": "casa+dinamica",
+  "quadros": 101,
+  "fps": 20.69450767766155,
+  "quadroMs": 48.322000000001864,
+  "quadroP95Ms": 61.299999999813735,
+  "cpuRenderMs": 1.21782178219666,
+  "gpuMs": 42.769927405940585,
+  "gpuP95Ms": 54.479964,
+  "chamadas": 33,
+  "triangulos": 30412,
+  "programas": 16,
+  "texturasGl": 17,
+  "geometrias": 43,
+  "texturaMB": 13.938964843750005,
+  "sombraMB": 0,
+  "framebufferMB": 3.6134033203125,
+  "canvas": [
+   506,
+   234
+  ],
+  "pixelRatio": 0.6,
+  "extra": {
+   "perfil": "baixa",
+   "motivo": "pedida na URL",
+   "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "pixelRatio": 0.6,
+   "escala": 0.6,
+   "antialias": true,
+   "fixo": false,
+   "desenhados": 272,
+   "pulados": 0,
+   "texturas": {
+    "pedidas": 10,
+    "prontas": 10,
+    "inicio": 169.20000000018626,
+    "fim": 3651.7999999998137,
+    "porTipo": {
+     "reboco": {
+      "ms": 2271,
+      "w": 512,
+      "h": 512
+     },
+     "bloco": {
+      "ms": 172,
+      "w": 648,
+      "h": 432
+     },
+     "contrapiso": {
+      "ms": 102,
+      "w": 512,
+      "h": 512
+     },
+     "concreto": {
+      "ms": 84,
+      "w": 696,
+      "h": 348
+     },
+     "chapisco": {
+      "ms": 88,
+      "w": 512,
+      "h": 512
+     },
+     "azulejo": {
+      "ms": 109,
+      "w": 512,
+      "h": 256
+     },
+     "porcelanato": {
+      "ms": 340,
+      "w": 512,
+      "h": 512
+     },
+     "madeira": {
+      "ms": 73,
+      "w": 256,
+      "h": 512
+     },
+     "granito": {
+      "ms": 67,
+      "w": 512,
+      "h": 512
+     },
+     "tecido": {
+      "ms": 52,
+      "w": 256,
+      "h": 256
+     }
+    },
+    "previaMs": 189.79999999981374,
+    "worker": true,
+    "ms": 3482.5999999996275,
+    "completas": true
+   }
+  }
+ }
+]
