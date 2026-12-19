@@ -3,15 +3,14 @@
 // Esc fecha. So DOM: recebe um resumo (vm) da interacao a cada quadro e chama callbacks. Sem three.js.
 import { h } from './dom.js';
 import { CATEGORIAS_LIVRES } from '../jogo/livre.js';
-import { CORES_FIO } from '../jogo/fios.js';
+import { iconeDe } from './icones.js';
 
-const COR = (cor) => {
-  const c = CORES_FIO.find((k) => k.cor === cor);
-  if (!c) return '#888';
-  return c.listra ? `repeating-linear-gradient(135deg, ${c.hex} 0 4px, ${c.listra} 4px 8px)` : c.hex;
+/** <span> com o icone SVG do item (desenho de src/ui/icones.js). */
+const spanIcone = (classe, id) => {
+  const s = h('span', { class: classe, 'aria-hidden': 'true' });
+  if (id) s.innerHTML = iconeDe(id);
+  return s;
 };
-const ICONE_TIPO = { quadro: '▦', ponto: '◫', componente: '▮', eletroduto: '〰', fio: '━', ferramenta: '✋' };
-const ICONE_FERR = { mao: '✋', desencapador: '✂', chave: '🪛', etiqueta: '🏷', marreta: '🔨', remover: '✖' };
 const TEMPO_DICA_MS = 2600;
 
 /** Rotulo curto para a barra (cabe em ~60 px). */
@@ -21,7 +20,7 @@ export function rotuloCurto(item) {
   if (item.tipo === 'quadro') return `QDC ${d.modulos}`;
   if (item.tipo === 'fio') return `${String(d.secaoMm2).replace('.', ',')}`;
   if (item.tipo === 'eletroduto') return item.nome.match(/([\d/]+")/)?.[1] ?? `Ø${d.diametroMm}`;
-  if (item.tipo === 'componente') return item.nome.replace('DR ', 'DR').replace(' A', 'A');
+  if (item.tipo === 'componente') return item.dados.tipo === 'dps' ? 'DPS' : item.nome.replace('DR ', 'DR').replace(' A', 'A');
   if (item.tipo === 'ferramenta') return item.nome.split(' ')[0];
   return { 'tomada-10': 'T 10A', 'tomada-20': 'T 20A', 'interruptor-simples': 'Int.', 'interruptor-paralelo': 'Paral.', 'luz-teto': 'Luz', arandela: 'Arand.', chuveiro: 'Chuv.', 'caixa-4x2': '4×2', 'caixa-4x4': '4×4', 'caixa-octogonal': 'Oct.' }[d.chave] ?? item.nome;
 }
@@ -42,7 +41,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   const slots = [];
   for (let i = 0; i < 9; i++) {
     const b = h('button', { type: 'button', class: 'livre-slot', 'data-slot': String(i), onclick: () => acoes.aoSlot(i) },
-      h('span', { class: 'livre-slot-tecla' }, String(i + 1)), h('span', { class: 'livre-slot-icone' }), h('span', { class: 'livre-slot-nome' }));
+      h('span', { class: 'livre-slot-tecla' }, String(i + 1)), h('span', { class: 'livre-slot-icone', 'aria-hidden': 'true' }), h('span', { class: 'livre-slot-nome' }));
     slots.push(b);
     barra.append(b);
   }
@@ -79,7 +78,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
         type: 'button', class: 'livre-card', 'data-item': i.id, title: i.nome,
         onclick: () => acoes.aoEscolherItem(i.id),
       },
-      i.tipo === 'fio' ? h('span', { class: 'livre-cor', style: `background:${COR(i.dados.cor)}` }) : h('span', { class: 'livre-card-icone' }, i.tipo === 'ferramenta' ? ICONE_FERR[i.dados.ferramenta] : ICONE_TIPO[i.tipo]),
+      spanIcone('livre-card-icone', i.id),
       h('span', { class: 'livre-card-nome' }, i.nome),
       i.precoTexto ? h('span', { class: 'livre-card-preco' }, `${i.precoTexto}${i.unidade ?? ''}`) : null))),
     ]));
@@ -153,7 +152,10 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
         b.setAttribute('aria-label', `${i + 1}: ${it ? it.nome : 'vazio'}`);
         b.title = it ? it.nome : 'Vazio: escolha no Material';
         const ic = b.children[1];
-        ic.replaceChildren(it?.tipo === 'fio' ? h('span', { class: 'livre-cor', style: `background:${COR(it.dados.cor)}` }) : (it ? (it.tipo === 'ferramenta' ? ICONE_FERR[it.dados.ferramenta] : ICONE_TIPO[it.tipo]) : ''));
+        if (ic.dataset.item !== (it?.id ?? '')) {
+          ic.dataset.item = it?.id ?? '';
+          ic.innerHTML = it ? iconeDe(it.id) : '';
+        }
         b.children[2].textContent = rotuloCurto(it);
       });
       textoSlot.textContent = `vai para a posição ${vm.slot + 1} da barra`;
