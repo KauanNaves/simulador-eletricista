@@ -712,6 +712,13 @@ html.em-close #cena canvas { cursor: default; }
 .cl-ferramenta.ativa { background: var(--amarelo); color: #17140a; border-color: transparent; box-shadow: 0 2px 0 var(--amarelo-escuro); }
 .cl-ferramenta.ativa kbd { color: #17140a; border-color: rgba(0, 0, 0, 0.3); }
 .cl-itens { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; touch-action: pan-x; }
+.cl-itens-caixa { position: relative; flex: 1; min-width: 0; display: flex; }
+.cl-itens-caixa > .cl-itens { flex: 1; }
+.cl-itens-caixa.mais-dir > .cl-itens { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa.mais-esq > .cl-itens { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa.mais-esq.mais-dir > .cl-itens { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+.cl-itens-caixa::after { content: '›'; display: none; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--amarelo); color: #17140a; font: 800 18px/1 var(--fonte); padding-bottom: 2px; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.cl-itens-caixa.mais-dir::after { display: grid; }
 .cl-item { appearance: none; flex: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 86px; min-height: 52px; padding: 4px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.16); background: #f4f3ef; color: #1b1d21; cursor: grab; text-align: left; touch-action: none; }
 .cl-item-nome { font-weight: 750; font-size: 0.82rem; white-space: nowrap; }
 .cl-item-preco { font-family: var(--mono); font-size: 0.72rem; color: #5b5a55; }

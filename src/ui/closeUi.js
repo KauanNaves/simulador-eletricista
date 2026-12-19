@@ -61,8 +61,17 @@ export function criarCloseUi(raiz, cb) {
   const opcoes = h('div', { class: 'cl-filtros cl-opcoes' });
   const filtros = h('div', { class: 'cl-linha-filtros' }, categorias, opcoes);
   const itens = h('div', { class: 'cl-itens', 'aria-label': 'Peças' });
+  // Caixa da lista: esmaece a borda e mostra a seta quando ha pecas escondidas para o lado (a lista rola).
+  const caixaItens = h('div', { class: 'cl-itens-caixa' }, itens);
+  const indicarRolagem = () => {
+    const resto = itens.scrollWidth - itens.clientWidth;
+    caixaItens.classList.toggle('mais-dir', resto > 2 && itens.scrollLeft < resto - 2);
+    caixaItens.classList.toggle('mais-esq', resto > 2 && itens.scrollLeft > 2);
+  };
+  itens.addEventListener('scroll', indicarRolagem, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(indicarRolagem).observe(itens);
   const acoes = h('div', { class: 'cl-acoes' });
-  const barra = h('div', { class: 'cl-barra' }, filtros, h('div', { class: 'cl-linha' }, ferramentas, itens, acoes));
+  const barra = h('div', { class: 'cl-barra' }, filtros, h('div', { class: 'cl-linha' }, ferramentas, caixaItens, acoes));
 
   // Medidor do decape.
   const medidaValor = h('strong');
@@ -128,6 +137,8 @@ export function criarCloseUi(raiz, cb) {
       return b;
     }));
     itens.hidden = !inv.itens.length;
+    caixaItens.hidden = itens.hidden;
+    if (!itens.hidden) indicarRolagem();
     trocar(acoes, vm.botoes ?? [], (l) => l.map((b) => h('button', { type: 'button', class: `cl-botao cl-acao${b.id === 'remover-modulo' || b.id === 'abrir-tampa' ? ' secundario' : ''}`, 'data-acao': b.id, disabled: !b.ativo, onclick: () => cb.aoBotao(b.id) }, b.texto)));
     mensagem.hidden = !vm.mensagem;
     texto(mensagem, vm.mensagem ?? '');

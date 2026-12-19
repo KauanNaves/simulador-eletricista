@@ -922,7 +922,19 @@ async function cenarioToque(g) {
     return rs;
   }, { W, H });
   nota(`blocos do close-ui no quadro: ${JSON.stringify(ocupacao)}`);
-  if (PASTA) await page.screenshot({ path: `${PASTA}/qa-close-quadro-844.png` });
+  // inventario que nao cabe: a lista mostra que rola (classe/seta) e, rolada ate o fim, o ultimo item aparece inteiro
+  const inv0 = await sim(() => { const l = document.querySelector('.close-ui .cl-itens'); return { rola: l.scrollWidth > l.clientWidth + 2, seta: l.parentElement.classList.contains('mais-dir') }; });
+  await sim(() => { const l = document.querySelector('.close-ui .cl-itens'); l.scrollLeft = l.scrollWidth; });
+  await espera(200);
+  const inv1 = await sim(() => {
+    const l = document.querySelector('.close-ui .cl-itens'), rl = l.getBoundingClientRect();
+    const u = [...l.querySelectorAll('.cl-item')].pop().getBoundingClientRect();
+    const ac = document.querySelector('.close-ui .cl-acoes').getBoundingClientRect();
+    return { inteiro: u.left >= rl.left - 1 && u.right <= rl.right + 1 && u.right <= ac.left, seta: l.parentElement.classList.contains('mais-dir') };
+  });
+  await sim(() => { document.querySelector('.close-ui .cl-itens').scrollLeft = 0; });
+  ok(!inv0.rola || (inv0.seta && inv1.inteiro && !inv1.seta), `${tag}: inventário do quadro indica que rola e o último item aparece inteiro no fim (${JSON.stringify({ inv0, inv1 })})`);
+  if (PASTA) await page.screenshot({ path: `${PASTA}/close-quadro-844.png` });
   await g.sairDoClose();
 
   // ---------- editor no toque ----------
