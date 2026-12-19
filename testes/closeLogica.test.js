@@ -60,7 +60,7 @@ describe('toque -> alvo -> acao', () => {
     expect(acaoDoToque({ tipo: 'ponta', id: 'A' }, { ferramenta: 'mao', selecionado: 'A' }).tipo).toBe('deselecionar');
     expect(acaoDoToque({ tipo: 'borne', id: 'b1' }, { ferramenta: 'mao', selecionado: 'A' })).toEqual({ tipo: 'ligar', fio: 'A', borne: 'b1' });
     expect(acaoDoToque({ tipo: 'fio', id: 'A' }, { ferramenta: 'mao' })).toEqual({ tipo: 'desligar', fio: 'A' });
-    expect(acaoDoToque({ tipo: 'componente', id: 'Q1' }, { ferramenta: 'etiqueta' })).toEqual({ tipo: 'etiquetar', componenteId: 'Q1' });
+    expect(acaoDoToque({ tipo: 'componente', id: 'Q1' }, { ferramenta: 'etiqueta' })).toEqual({ tipo: 'etiquetar', componenteId: 'Q1', alvo: { tipo: 'componente', id: 'Q1' } });
     expect(acaoDoToque({ tipo: 'parafuso', id: 'b1' }, { ferramenta: 'chave' }).tipo).toBe('aviso');
     expect(acaoDoToque({ tipo: 'ponta', id: 'A' }, { ferramenta: 'mao', tampa: true }).tipo).toBe('aviso');
     expect(acaoDoToque(null, { selecionado: 'A' }).tipo).toBe('deselecionar');

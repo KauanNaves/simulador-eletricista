@@ -401,7 +401,8 @@ export function removerComponente(estado, componenteId) {
 export function etiquetar(estado, componenteId, circuitoId) {
   const q = montagemDe(estado).quadro;
   if (!q.trilho.some((t) => t.componente.id === componenteId)) return estado;
-  const valida = estado.modo === 'livre' ? ETIQUETAS_LIVRE.includes(circuitoId) : estado.instalacao.circuitos.some((c) => c.id === circuitoId);
+  // Livre (rodada 11): texto livre curto (src/jogo/etiquetas.js normaliza); ETIQUETAS_LIVRE viram sugestoes.
+  const valida = estado.modo === 'livre' ? typeof circuitoId === 'string' && circuitoId.trim().length > 0 && circuitoId.length <= 12 : estado.instalacao.circuitos.some((c) => c.id === circuitoId);
   if (circuitoId && circuitoId !== GERAL_ETIQUETA && !valida) return estado;
   if ((q.etiquetas[componenteId] ?? null) === (circuitoId || null)) return estado;
   const etiquetas = { ...q.etiquetas };

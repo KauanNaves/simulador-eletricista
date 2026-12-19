@@ -1000,19 +1000,85 @@ export function pontaDeFio({ cor = 'preto', secaoMm2 = 2.5, comprimentoCm = 12, 
   return g;
 }
 
+// ---------- anilha de identificacao do fio (rodada 11) ----------
+const cacheAnilha = new Map();
+function materialAnilha(texto) {
+  if (cacheAnilha.has(texto)) return cacheAnilha.get(texto);
+  const c = document.createElement('canvas');
+  c.width = 32 + texto.length * 26;
+  c.height = 48;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f4efe0';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = '#3a3a3a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
+  ctx.fillStyle = '#111';
+  ctx.font = '800 34px ui-monospace, "DejaVu Sans Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(texto, c.width / 2, c.height / 2 + 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 2;
+  const placa = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false });
+  const r = { placa, proporcao: c.width / c.height };
+  cacheAnilha.set(texto, r);
+  return r;
+}
+const _p = new THREE.Vector3();
+/**
+ * Anilha: luva branca em volta do fio (malha: a mira acha o fio por ela) e a plaquinha com o texto (sprite barato,
+ * legivel de perto; some de longe, acima de ~1,6 m da camera). y local = ao longo do fio.
+ */
+export function criarAnilha(texto, raioFioCm = 0.18) {
+  const g = new THREE.Group();
+  g.name = 'anilha';
+  const luva = new THREE.Mesh(new THREE.CylinderGeometry(raioFioCm * 1.6 * CM, raioFioCm * 1.6 * CM, 1.0 * CM, 8, 1, false), M().branco ?? new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }));
+  g.add(luva);
+  const { placa, proporcao } = materialAnilha(texto);
+  const sprite = new THREE.Sprite(placa);
+  const alt = 0.62 * CM;
+  sprite.scale.set(alt * proporcao, alt, 1);
+  sprite.center.set(0.5, -0.25); // um pouco acima da luva
+  sprite.renderOrder = 4;
+  sprite.onBeforeRender = (_r, _c, camera) => {
+    const d = camera.position.distanceTo(_p.setFromMatrixPosition(sprite.matrixWorld));
+    placa.opacity = d < 1.1 ? 1 : d < 1.6 ? (1.6 - d) / 0.5 : 0;
+  };
+  g.add(sprite);
+  g.userData = { texto, luva, sprite };
+  return g;
+}
+
 /**
  * Fio em curva entre dois pontos (m, no espaco de quem recebe o fio): tubo numa curva de Bezier cubica que sai de
  * `de` na direcao `dirDe` e chega em `ate` vindo de `dirAte` (direcao para onde o fio sai do borne, como em
  * bornes[nome].dir). decapeMm > 0 deixa cobre exposto no fim. Nao vai para o cache: userData.atualizar(novos)
  * refaz a geometria (libera a antiga).
  */
-export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte = new THREE.Vector3(0, 0, 1), cor = 'preto', secaoMm2 = 2.5, decapeMm = 0, folga = 0.35 } = {}) {
+export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte = new THREE.Vector3(0, 0, 1), cor = 'preto', secaoMm2 = 2.5, decapeMm = 0, folga = 0.35, etiqueta = '' } = {}) {
   const g = new THREE.Group();
   g.name = 'fioCurvo';
   const iso = new THREE.Mesh(undefined, materialFio(cor));
   const cobre = new THREE.Mesh(undefined, M().cobre);
   g.add(iso, cobre);
-  const params = { de: de.clone(), ate: ate.clone(), dirDe: dirDe.clone().normalize(), dirAte: dirAte.clone().normalize(), cor, secaoMm2, decapeMm, folga };
+  const params = { de: de.clone(), ate: ate.clone(), dirDe: dirDe.clone().normalize(), dirAte: dirAte.clone().normalize(), cor, secaoMm2, decapeMm, folga, etiqueta };
+  // Anilha (rodada 11): marcador do fio perto da ponta, com o texto da etiqueta (luva + plaquinha que olha a camera).
+  let anilha = null;
+  function construirAnilha(dec) {
+    const texto = params.etiqueta || '';
+    if (anilha && anilha.userData.texto !== texto) {
+      g.remove(anilha);
+      anilha.userData.luva.geometry.dispose();
+      anilha = null;
+    }
+    if (!texto) return;
+    if (!anilha) anilha = criarAnilha(texto, raiosFio(params.secaoMm2).ext);
+    if (!anilha.parent) g.add(anilha);
+    anilha.position.copy(params.ate).addScaledVector(params.dirAte, dec + 0.012);
+    anilha.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), params.dirAte);
+  }
   function construir() {
     const { ext, cobre: rc } = raiosFio(params.secaoMm2);
     const dec = (params.decapeMm / 1000);
@@ -1034,10 +1100,12 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
       cobre.position.copy(params.ate);
       cobre.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), params.dirAte);
     } else cobre.geometry = new THREE.BufferGeometry();
+    construirAnilha(dec);
   }
   construir();
   g.userData = {
     tipo: 'fioCurvo',
+    anilha: () => anilha,
     params,
     atualizar(novos = {}) {
       for (const [k, v] of Object.entries(novos)) params[k] = v?.isVector3 ? v.clone() : v;
@@ -1047,6 +1115,7 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
     descartar() {
       iso.geometry?.dispose();
       cobre.geometry?.dispose();
+      anilha?.userData.luva.geometry.dispose();
     },
   };
   return g;

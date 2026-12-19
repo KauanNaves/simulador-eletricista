@@ -2,12 +2,14 @@
 // Tudo em try/catch: sem storage (aba anonima, bloqueado) o jogo segue sem salvar.
 import { ETAPAS } from './estado.js';
 import { criarMontagem } from './montagem.js';
+import { etiquetasDoSave } from './etiquetas.js';
 
 export const CHAVE_SAVE = 'simulador-eletricista:obra';
 // Versao 2: 9 etapas (modulos e quadro entre fios e testar) e estado.montagem. A versao 1 (7 etapas) e migrada.
 // Versao 3: `assinaturaFase` (a planta com que a eletrica foi feita: a casa pode ser editada depois) e um save
 // por casa (chaveSave). O estado e o mesmo da versao 2; v1 e v2 sao migradas.
-export const VERSAO_SAVE = 3;
+// Versao 4 (rodada 11): estado.etiquetas (etiquetas de fio, caixa, modulo, conduite e quadro). v3 migra (vazias).
+export const VERSAO_SAVE = 4;
 
 /** Chave do save da fase: o banheiro de treino usa a de sempre; cada casa do editor tem a sua. */
 export const chaveSave = (faseId) => (String(faseId).startsWith('casa-') ? `${CHAVE_SAVE}:${faseId}` : CHAVE_SAVE);
@@ -69,11 +71,12 @@ function estadoValido(e, nEtapas = ETAPAS.length) {
  * (etapa 7 antiga) vai para "Ligar módulos" (etapa 7 nova), porque nada esta montado. Montagem vazia.
  */
 export function migrarSave(s) {
-  if (s?.versao === 2) return { ...s, versao: VERSAO_SAVE, assinaturaFase: null }; // v2 -> v3: mesmo estado
+  if (s?.versao === 3) return { ...s, versao: VERSAO_SAVE, estado: s.estado && typeof s.estado === 'object' ? { ...s.estado, etiquetas: s.estado.etiquetas ?? {} } : s.estado };
+  if (s?.versao === 2) return migrarSave({ ...s, versao: 3, assinaturaFase: null }); // v2 -> v3: mesmo estado
   if (s?.versao !== 1 || !estadoValido(s.estado, ETAPAS_V1)) return s;
   const e = s.estado;
   const etapa = e.etapa >= ETAPAS_V1 - 1 ? ETAPA_MODULOS : e.etapa;
-  return { ...s, versao: VERSAO_SAVE, assinaturaFase: null, finalizado: false, estado: { ...e, etapa, teste: null, montagem: criarMontagem() } };
+  return migrarSave({ ...s, versao: 3, assinaturaFase: null, finalizado: false, estado: { ...e, etapa, teste: null, montagem: criarMontagem() } });
 }
 
 /** O save da fase, ou null (sem save, outra fase, versao desconhecida ou corrompido). Versoes 1 e 2 sao migradas. */
@@ -89,7 +92,7 @@ export function carregar(storage, faseId) {
     if (e.montagem !== undefined && !montagemValida(e.montagem)) return null;
     const inst = { ...e.instalacao, caixas: e.instalacao.caixas ?? [] };
     const tempoS = Number(s.tempoS);
-    return { estado: { ...e, instalacao: inst, montagem: e.montagem ?? criarMontagem() }, tempoS: Number.isFinite(tempoS) && tempoS > 0 ? tempoS : 0, finalizado: !!s.finalizado, salvoEm: s.salvoEm, assinaturaFase: typeof s.assinaturaFase === 'string' ? s.assinaturaFase : null };
+    return { estado: { ...e, instalacao: inst, montagem: e.montagem ?? criarMontagem(), etiquetas: etiquetasDoSave(e.etiquetas) }, tempoS: Number.isFinite(tempoS) && tempoS > 0 ? tempoS : 0, finalizado: !!s.finalizado, salvoEm: s.salvoEm, assinaturaFase: typeof s.assinaturaFase === 'string' ? s.assinaturaFase : null };
   } catch {
     return null;
   }

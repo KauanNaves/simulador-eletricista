@@ -944,3 +944,23 @@ html.toque .livre-aba { min-height: 44px; }
 html.toque .livre-mat-topo .botao.pequeno { min-height: 44px; }
 html.toque #hud.livre .toque-contexto { bottom: calc(var(--g-baixo) + 96px); }
 html.em-close #hud.livre > .hud-menu-botao { display: none !important; }
+
+/* ---------- etiqueta (rodada 11): campo curto com sugestoes ---------- */
+.etq-editor { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); pointer-events: auto; }
+.etq-editor[hidden] { display: none; }
+.etq-caixa { width: min(380px, calc(100% - 32px)); padding: 14px; border-radius: 12px; background: var(--painel-solido); border: 1px solid var(--borda); display: grid; gap: 10px; }
+.etq-titulo { font-weight: 700; color: var(--amarelo); font-size: 0.95rem; }
+.etq-linha { display: flex; align-items: center; gap: 8px; }
+.etq-campo { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--borda); background: #101216; color: var(--texto); font: 800 1.15rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.etq-campo:focus { outline: 2px solid var(--amarelo); outline-offset: 1px; }
+.etq-contador { font: 0.75rem var(--mono); color: var(--texto-2); }
+.etq-sugestoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.etq-sugestao { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.05); color: var(--texto); font: 700 0.82rem var(--mono); cursor: pointer; }
+.etq-sugestao:hover, .etq-sugestao:focus-visible { border-color: var(--amarelo); }
+.etq-nota { margin: 0; font-size: 0.75rem; color: var(--texto-2); }
+.etq-botoes { display: flex; justify-content: flex-end; gap: 8px; }
+.etq-editor.grande { place-items: start center; padding-top: 12px; }
+.etq-editor.grande .etq-caixa { width: min(560px, calc(100% - 24px)); }
+.etq-editor.grande .etq-campo { font-size: 1.6rem; padding: 12px 14px; }
+.etq-editor.grande .etq-sugestao { padding: 9px 14px; font-size: 1rem; }
+.etq-editor.grande .botao { min-height: 44px; }

@@ -18,6 +18,8 @@ import { resultadoDoTeste, efeitosDoTeste, alternarDisjuntor, alternarInterrupto
 import { modoAcao, botoesContextuais } from './ui/toqueLogica.js';
 import { modulosExemplo, quadroExemplo } from './jogo/exemplo.js';
 import { caixasComFios, pendenciasModulos, QUADRO } from './jogo/montagem.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const TEMPO_CHUMBAR_S = 1;
 const TEMPO_PUXAR_S = 1.5;
@@ -29,7 +31,7 @@ const ETAPAS_MONTAGEM = new Set(['modulos', 'quadro']);
 /**
  * montagem(): o controlador do close da montagem ({ entrar(onde), onde }) ou null. dev: liga a montagem automatica.
  */
-export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {}, montagem = () => null, dev = false }) {
+export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis = {}, aoFinalizar = () => {}, aoPainel = () => {}, montagem = () => null, dev = false, etiquetas = null }) {
   const ui = {
     ferramenta: 'tomada',
     caixa: '4x2',
@@ -132,6 +134,34 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
   });
 
   // ---------- o que esta sob a mira ----------
+  // ---------- etiquetas (rodada 11): T etiqueta o item mirado ----------
+  function itemMirado() {
+    if (!alvo) return null;
+    if (alvo.fioPonta) return { tipo: 'fio', id: alvo.fioPonta };
+    if (alvo.tipo === 'eletroduto') return { tipo: 'eletroduto', id: alvo.id };
+    const no = noMirado();
+    if (no === QUADRO_ID) return { tipo: 'quadro' };
+    if (no) return { tipo: 'caixa', id: no };
+    return null;
+  }
+  function abrirEtiqueta(item = itemMirado()) {
+    if (!etiquetas) return false;
+    if (!item) return avisar('Etiqueta (T): mire numa caixa, num conduíte, num fio ou no quadro.', 2000);
+    const nome = nomeItem(estado(), item);
+    etiquetas.abrir({
+      titulo: `Etiqueta · ${nome}`,
+      valor: etiquetaDe(estado(), item),
+      sugestoes: sugestoesEtiqueta(estado(), item, { ...contextoEtiqueta(estado(), fase, item), recentes: etiquetasRecentes() }),
+      toque: ui.toque,
+    }, (texto) => {
+      jogo.aplicar(etiquetarItem, item, texto);
+      avisar(texto ? `${nome} · ${texto}` : `Etiqueta tirada: ${nome}.`, 1600);
+    }, () => {
+      if (!ui.toque && !cena.close.ativo) cena.controles.travar?.();
+    });
+    return true;
+  }
+
   function pontoMirado() {
     if (!alvo) return null;
     if (alvo.tipo === 'ponto' || alvo.tipo === 'caixa') return alvo.pontoId ?? alvo.id;
@@ -397,6 +427,11 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
       if (painelDaEtapa()) e.preventDefault();
       return;
     }
+    if (e.code === 'KeyT' && ativo() && !cena.close.ativo) {
+      e.preventDefault();
+      abrirEtiqueta();
+      return;
+    }
     if (painelAberto() && /^(Digit|Numpad)/.test(e.code)) return;
     const m = e.code.match(/^(?:Digit|Numpad)([0-9])$/);
     if (m) escolher(Number(m[1]));
@@ -517,6 +552,13 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
         vm.mira = 'ok';
       }
     }
+    // Etiqueta do item mirado (fio, caixa, conduite, quadro) junto do que a mira mostra.
+    const item = itemMirado();
+    if (item) {
+      const t = etiquetaDe(estado(), item);
+      if (item.tipo === 'fio') vm.alvo = dicaComEtiqueta(estado(), item);
+      else if (t) vm.alvo = `${vm.alvo ?? nomeItem(estado(), item)} · ${t}`;
+    }
     vm.completo = prog.total > 0 && !prog.pendencias.length;
     // Lista para conferir na planta baixa: id, diametro, comprimento e de onde a onde.
     const nomeNo = (no) => (no === QUADRO_ID ? 'QD' : NOME_PONTO[ponto(no.slice(3))?.tipo] ?? no);
@@ -598,6 +640,8 @@ export function criarInteracao({ jogo, cena, hud, fase, regras, pronto, paineis 
     },
     painelAberto,
     painelDaEtapa,
+    abrirEtiqueta: (item) => abrirEtiqueta(item ?? itemMirado()),
+    itemMirado: () => itemMirado(),
     fecharPaineis,
     resultado,
     primaria,

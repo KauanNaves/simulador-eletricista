@@ -99,7 +99,7 @@ const PRIORIDADE = {
   mao: { borne: 0, ponta: 1, fio: 2, componente: 3 },
   desencapador: { ponta: 0, fio: 1 },
   chave: { parafuso: 0 },
-  etiqueta: { componente: 0 },
+  etiqueta: { componente: 0, ponta: 1, fio: 1 },
 };
 
 function distancia(c, x, y) {
@@ -136,7 +136,7 @@ export function escolherAlvo(candidatos, x, y, { ferramenta = 'mao', selecionado
 /**
  * Toque curto (ou segurar que nao chegou a agir) vira acao:
  * { tipo: 'selecionar', fio } | 'deselecionar' | { tipo: 'ligar', fio, borne } | { tipo: 'desligar', fio } |
- * { tipo: 'etiquetar', componenteId } | { tipo: 'aviso', texto } | { tipo: 'nada' }.
+ * { tipo: 'etiquetar', componenteId?, alvo: { tipo: 'componente' | 'fio', id } } | { tipo: 'aviso', texto } | { tipo: 'nada' }.
  * ctx: { ferramenta, selecionado, tampa (quadro com a tampa fechada) }.
  */
 export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tampa = false } = {}) {
@@ -154,7 +154,9 @@ export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tamp
     if (alvo.tipo === 'fio') return { tipo: 'aviso', texto: 'Este fio está ligado: solte-o com a Mão antes de descascar de novo.' };
   }
   if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aviso', texto: 'Segure a chave no parafuso para apertar.' };
-  if (ferramenta === 'etiqueta' && alvo.tipo === 'componente') return { tipo: 'etiquetar', componenteId: alvo.id };
+  if (ferramenta === 'etiqueta' && alvo.tipo === 'componente') return { tipo: 'etiquetar', componenteId: alvo.id, alvo: { tipo: 'componente', id: alvo.id } };
+  // Rodada 11: etiqueta no fio (as duas pontas do mesmo fio mostram a mesma etiqueta).
+  if (ferramenta === 'etiqueta' && (alvo.tipo === 'ponta' || alvo.tipo === 'fio')) return { tipo: 'etiquetar', alvo: { tipo: 'fio', id: alvo.id } };
   return { tipo: 'nada' };
 }
 

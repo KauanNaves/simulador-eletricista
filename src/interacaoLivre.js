@@ -16,12 +16,15 @@ import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
 import { montagemDe, QUADRO } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const LIMITE_DESFAZER = 60;
 const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta' };
+const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -38,10 +41,11 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   const historico = []; // estados antes de cada acao de obra (Ctrl+Z)
   let alvo = null;
   const ouvintesVm = [];
+  let ultimoVm = null;
   const estado = () => jogo.estado;
   const item = () => porId.get(ui.barra[ui.slot]) ?? null;
   const tx = (pc, toque) => (ui.toque ? toque : pc);
-  const ativo = () => pronto() && estado().vista === 'primeira-pessoa' && !painelAberto() && !hud.painelAberto && !cena.close.ativo && !cena.close.emTransicao
+  const ativo = () => pronto() && estado().vista === 'primeira-pessoa' && !painelAberto() && !hud.painelAberto && !etiquetas.aberto && !cena.close.ativo && !cena.close.emTransicao
     && (ui.forcarMira || ui.toque || cena.controles.pointer.isLocked);
 
   function avisar(texto, ms = 2400) {
@@ -119,6 +123,38 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (id === PADRAO_LIVRE) return 'Disjuntor do padrão';
     const t = montagemDe(estado()).quadro.trilho.find((k) => k.componente.id === id);
     return t ? `${id} · ${nomeComponente(t.componente)}${geralDoQuadro(estado()) === id ? ' (geral)' : ''}` : id;
+  }
+
+  /** Item mirado que leva etiqueta: fio (ponta no quadro/caixa), disjuntor, conduite, caixa ou quadro. */
+  function itemMirado() {
+    if (!alvo) return null;
+    if (alvo.fioPonta) return { tipo: 'fio', id: alvo.fioPonta };
+    if (alvo.acionar && alvo.acionar !== PADRAO_LIVRE) return { tipo: 'componente', id: alvo.acionar };
+    if (alvo.tipo === 'eletroduto') return { tipo: 'eletroduto', id: alvo.id };
+    const no = noMirado();
+    if (no === QUADRO_ID) return estado().livre?.quadro ? { tipo: 'quadro' } : null;
+    if (no && no !== PADRAO_ID) return { tipo: 'caixa', id: no };
+    return null;
+  }
+  /** Ferramenta Etiqueta: campo de texto curto com sugestoes (comodo + funcao, circuitos, ultimas usadas). */
+  function abrirEtiqueta(item = itemMirado()) {
+    if (!item) return avisar('Etiqueta: mire num fio, caixa, disjuntor, conduíte ou no quadro.', 1800);
+    const nome = nomeItem(estado(), item);
+    etiquetas.abrir({
+      titulo: `Etiqueta · ${nome}`,
+      valor: etiquetaDe(estado(), item),
+      sugestoes: sugestoesEtiqueta(estado(), item, { ...contextoEtiqueta(estado(), faseAgora(), item), recentes: etiquetasRecentes() }),
+      toque: ui.toque,
+    }, (texto) => {
+      const antes = estado();
+      obra(etiquetarItem, item, texto);
+      if (estado() === antes && texto !== etiquetaDe(estado(), item)) return avisar('Essa etiqueta não vale aqui.', 1800);
+      som?.tocar('encaixe', { volume: 0.35 });
+      avisar(texto ? `${nome} · ${texto}` : `Etiqueta tirada: ${nome}.`, 1600);
+    }, () => {
+      if (!ui.toque && !cena.close.ativo) cena.controles.travar?.();
+    });
+    return true;
   }
 
   // ---------- acoes ----------
@@ -281,6 +317,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         if (obra(colocarPonto, fase, chave, alvo.pos)) avisar('Parede aberta: caixa chumbada.', 1300);
         return;
       }
+      if (f === 'etiqueta') return void abrirEtiqueta();
       const no = noMirado();
       if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1500);
       entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
@@ -428,7 +465,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
 
   // ---------- a cada quadro ----------
   const validarQuadroTexto = (it) => validarQuadro(estado(), fase, regras, it.dados.modulos, alvo.pos) ?? '';
-  function dicaContextual(it, en) {
+  function dicaBase(it, en) {
     if (!it) return { texto: tx('Posição vazia · Tab abre o Material', 'Posição vazia · toque em Material') };
     const clique = tx('Clique', 'Usar');
     if (it.tipo === 'ponto') {
@@ -495,7 +532,21 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return { texto: 'Remover: mire no que quer tirar' };
     }
     if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
+    if (f === 'etiqueta') {
+      const item = itemMirado();
+      return item ? { texto: `${dicaComEtiqueta(estado(), item)} — ${clique.toLowerCase()}: etiquetar` } : { texto: 'Etiqueta: mire num fio, caixa, disjuntor, conduíte ou no quadro' };
+    }
     return { texto: noMirado() ? `${clique}: montar de perto com ${it.nome.toLowerCase()}` : `${it.nome}: mire numa caixa ou no quadro` };
+  }
+
+  /** Dica da mira com a etiqueta do item mirado (ex.: "Fio 2,5 mm² preto · FAS"). */
+  function dicaContextual(it, en) {
+    const d = dicaBase(it, en);
+    const item = itemMirado();
+    if (!item || it?.dados?.ferramenta === 'etiqueta') return d;
+    if (item.tipo === 'fio') return { ...d, texto: `${dicaComEtiqueta(estado(), item)}${d.texto ? ` — ${d.texto}` : ''}` };
+    const t = etiquetaDe(estado(), item);
+    return t && !d.texto.includes(t) ? { ...d, texto: d.texto ? `${d.texto} · ${t}` : `${nomeItem(estado(), item)} · ${t}` } : d;
   }
 
   function aCadaQuadro() {
@@ -528,6 +579,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
       toque: ui.toque ? { acao: 'usar', botoes: ['material', 'abrir', ...(ui.tracado || ui.fioOrigem ? ['cancelar'] : []), ...(historico.length ? ['desfazer'] : [])] } : null,
     };
+    ultimoVm = vm;
     hud.render(vm);
     for (const fn of ouvintesVm) fn(vm);
   }
@@ -556,6 +608,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     inspecionar: () => inspecionarLivre(estado(), fase, regras),
     historico: () => historico.length,
     aoVm: (fn) => ouvintesVm.push(fn),
+    vm: () => ultimoVm,
+    abrirEtiqueta: (item) => abrirEtiqueta(item ?? itemMirado()),
+    itemMirado: () => itemMirado(),
     painelAberto,
     destruir() {
       document.removeEventListener('mousedown', aoMouse);

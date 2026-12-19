@@ -10,6 +10,7 @@ import {
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
+import { etiquetasDoSave } from './etiquetas.js';
 
 export const MODO_LIVRE = 'livre';
 /** Disjuntor do padrao de entrada (acionavel com a mao no padrao). Nao ha geral automatico: o geral e do jogador. */
@@ -206,6 +207,7 @@ export function criarEstadoLivre(fase) {
     montagem: criarMontagem(),
     teste: null,
     livre: { fios: [], energia: criarEnergia(), quadro: null },
+    etiquetas: {},
   };
 }
 const livreDe = (estado) => estado.livre ?? { fios: [], energia: criarEnergia(), quadro: null };
@@ -839,7 +841,13 @@ export function orcamentoLivre(estado, fase, regras) {
 export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v2 (rodada 7): casa do zero (quadro do jogador em livre.quadro, padrao de entrada como fonte, sem geral automatico).
 // Save v1 (quadro e geral automaticos) e descartado: carregarLivre devolve { reiniciado: true } e o jogo avisa.
-export const VERSAO_LIVRE = 2;
+// v3 (rodada 11): estado.etiquetas (etiqueta de fio, caixa, modulo, conduite e quadro). v2 migra (etiquetas vazias).
+export const VERSAO_LIVRE = 3;
+/** Save v2 -> v3: mesmo estado, com etiquetas vazias. Outras versoes: iguais. */
+export function migrarLivre(s) {
+  if (s?.versao === 2 && obj(s.estado)) return { ...s, versao: 3, estado: { ...s.estado, etiquetas: {} } };
+  return s;
+}
 export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -864,8 +872,8 @@ export function carregarLivre(storage, faseId) {
   try {
     const txt = storage.getItem(chaveLivre(faseId));
     if (!txt) return null;
-    const s = JSON.parse(txt);
-    if (s?.faseId === faseId && Number.isInteger(s.versao) && s.versao < VERSAO_LIVRE) return { reiniciado: true, versaoAntiga: s.versao };
+    const s = migrarLivre(JSON.parse(txt));
+    if (s?.faseId === faseId && Number.isInteger(s.versao) && s.versao < 2) return { reiniciado: true, versaoAntiga: s.versao };
     if (s?.versao !== VERSAO_LIVRE || s.faseId !== faseId) return null;
     const e = s.estado;
     if (!obj(e) || e.modo !== MODO_LIVRE || !obj(e.instalacao) || !obj(e.montagem) || !obj(e.livre)) return null;
@@ -876,7 +884,7 @@ export function carregarLivre(storage, faseId) {
     if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, livre: { ...e.livre, quadro: q, energia } }, barra, salvoEm: s.salvoEm };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm };
   } catch {
     return null;
   }

@@ -33,11 +33,7 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const f of verificarMontagem(estado, fase, regras)) {
     const p = f.pontoId && porId.get(f.pontoId);
     if (p && (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id)))) continue; // passagem ou caixa ainda sem fio
-    if (f.regra === 'montagem_acabamento') {
-      // NBR 5410 pede os circuitos identificados no quadro: disjuntor sem etiqueta entra como acabamento (nao trava).
-      if (/sem etiqueta/.test(f.mensagem)) add('acabamento', `${f.mensagem} Identifique o circuito (ferramenta Etiqueta).`);
-      continue; // espelho/tampa e a etiqueta "que nao bate" (no Livre a etiqueta e texto livre): fora da lista curta
-    }
+    if (f.regra === 'montagem_acabamento') continue; // espelho/tampa/etiqueta: o acabamento do Livre vem abaixo
     add(f.tipo === 'boa_pratica' ? 'aviso' : f.tipo, f.mensagem.replace(/ de Circuito (F\d+)/g, ' (fio $1)'), { pontoId: f.pontoId });
   }
 
@@ -97,6 +93,15 @@ export function inspecionarLivre(estado, fase, regras) {
     if (!doPadrao.length) add('incompleto', 'Falta o cabo de entrada: passe um conduíte do padrão de entrada até o quadro e os fios (fase, neutro e terra).');
     else if (!doPadrao.some((f) => funcaoDaCor(f.cor) === 'terra')) add('fora_da_norma', 'Sem terra: leve um fio verde-amarelo da haste (padrão de entrada) até o barramento de terra do quadro.');
     if (m.quadro.trilho.length && !geralDoQuadro(estado)) add('aviso', 'Sem disjuntor geral: ponha um disjuntor 2P no trilho e ligue o cabo de entrada nele (o pente sai da saída dele).');
+  }
+
+  // ---------- acabamento: identificacao dos circuitos no quadro (NBR 5410; rodada 11). Nao trava. ----------
+  const comSaida = new Set(m.quadro.ligacoes.filter((l) => /^dj:[^:]+:out/.test(l.borne)).map((l) => l.borne.split(':')[1]));
+  for (const t of m.quadro.trilho) {
+    const c = t.componente;
+    if ((c.tipo === 'disjuntor' || c.tipo === 'idr') && comSaida.has(c.id) && !m.quadro.etiquetas?.[c.id]) {
+      add('acabamento', `Quadro: o disjuntor ${c.id} ficou sem etiqueta. A NBR 5410 pede os circuitos identificados no quadro (ferramenta Etiqueta).`, { componenteId: c.id });
+    }
   }
 
   // ---------- conduites: curvas entre caixas (NBR 5410: no maximo 3 de 90 graus ou equivalente) ----------

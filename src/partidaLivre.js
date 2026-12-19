@@ -20,6 +20,9 @@ import { telaCheiaPaisagem } from './pwa.js';
 import { som } from './cena/som.js';
 import { ligarSonsDoJogo } from './somDoJogo.js';
 import { h } from './ui/dom.js';
+import { criarEditorEtiqueta } from './ui/etiquetaUi.js';
+import { etiquetarItem, etiquetaDe } from './jogo/etiquetas.js';
+import { curvasDe, comprimentoM } from './jogo/tracado.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 
@@ -99,8 +102,10 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   raizHud.append(fpsEl);
   if (fps) cena.aoQuadro(criarContadorFps(fpsEl));
 
+  // Campo da etiqueta (rodada 11): ferramenta Etiqueta no mundo e no close.
+  const editorEtiqueta = criarEditorEtiqueta(raizHud);
   function painelAberto() {
-    return hudLivre.painelAberto || menu.aberto;
+    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto;
   }
   function aoPainel(aberto) {
     if (aberto) cena.controles.soltar();
@@ -113,13 +118,14 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     pronto: () => iniciado && vivo,
     painelAberto,
     montagem: () => montagemClose,
+    etiquetas: editorEtiqueta,
   });
   function alternarLanterna(v = !livre3d.lanterna) {
     livre3d.definirLanterna(v);
     interacao.avisar(v ? 'Lanterna ligada.' : 'Lanterna desligada.', 1000);
     return livre3d.lanterna;
   }
-  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
+  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora });
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {
@@ -145,7 +151,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     if (!vivo || !iniciado || e.target?.closest?.('input, select, textarea')) return;
     if (cena.close.ativo || cena.close.emTransicao) return;
     if (e.code === 'Escape') {
-      if (hudLivre.fecharPaineis() || menu.fecharTudo()) {
+      if (editorEtiqueta.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo()) {
         e.preventDefault();
         aoPainel(false);
       }
@@ -348,6 +354,18 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       const v = alavanca.getWorldPosition(alavanca.position.clone());
       return { x: v.x * 100, y: v.y * 100, z: v.z * 100 };
     },
+    // Etiquetas (rodada 11): item = { tipo: 'fio'|'caixa'|'modulo'|'componente'|'eletroduto'|'quadro', id }.
+    etiquetar: (item, texto) => jogo.aplicar(etiquetarItem, item, texto),
+    etiqueta: (item) => etiquetaDe(jogo.estado, item),
+    editorEtiqueta: { aberto: () => editorEtiqueta.aberto, escrever: (t) => editorEtiqueta.escrever(t), fechar: () => editorEtiqueta.fechar(), texto: () => editorEtiqueta.texto },
+    dica: () => interacao.vm()?.dica ?? '',
+    itemMirado: () => interacao.itemMirado(),
+    rota: (id) => {
+      const e = jogo.estado.instalacao.eletrodutos.find((k) => k.id === id);
+      return e ? { caminho: e.caminho, curvas: curvasDe(e.caminho), comprimentoM: comprimentoM(e) } : null;
+    },
+    /** Posicao (cm, mundo) da ponta de fio ('F1@quadro') desenhada: a anilha, se tiver, ou um pouco antes do cobre. */
+    posPonta: (id) => cena.montagem3d?.posPonta?.(id) ?? null,
     salvarAgora,
     toque: () => !!toque,
     toqueEstado: () => toque?.estadoDebug() ?? null,
