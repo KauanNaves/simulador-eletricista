@@ -340,6 +340,11 @@ kbd {
 
 @media (max-width: 900px) {
   .pc-corpo, .resultado-corpo { grid-template-columns: 1fr; }
+  /* Uma coluna so: a barra "Circuitos + Iluminacao/TUG/TUE" vai para o topo da rolagem e fica presa la
+     (os cartoes dos circuitos continuam depois da tabela de pontos). */
+  .pc-corpo .pc-circuitos { display: contents; }
+  .pc-corpo .pc-circuitos > h3 { order: -1; position: sticky; top: 0; z-index: 2; padding: 6px 0; background: var(--painel-solido); box-shadow: 0 0 0 6px var(--painel-solido), 0 7px 0 0 var(--borda); }
+  .pc-corpo .pc-circuitos > .grade-circ { order: 1; }
   .notas { grid-template-columns: repeat(2, 1fr); width: 100%; }
 }
 .inicial-botoes { display: flex; gap: 10px; flex-wrap: wrap; }

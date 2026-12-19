@@ -822,7 +822,22 @@ async function cenarioToque(g) {
       }, { W, H });
       ok(p && !p.foraRodape.length && !p.scrollPagina, `${tag}: ${et === 'dimensionar' ? 'prancheta' : 'bancada'} com o rodapé (Concluir) alcançável (${JSON.stringify(p?.foraRodape)}; rolagens ${p?.rolagens?.join(' ')})`);
       ok(p && p.pequenos === 0, `${tag}: ${et === 'dimensionar' ? 'prancheta' : 'bancada'}: controles com altura ≥ 36 px (${p?.pequenos} menores)`);
-      if (PASTA && et === 'dimensionar') await page.screenshot({ path: `${PASTA}/qa-prancheta-844.png` });
+      if (et === 'dimensionar') {
+        // "+ Iluminação / + TUG / + TUE" sempre na tela: ao abrir e com a lista rolada até o fim
+        const novos = () => sim(({ W, H }) => [...document.querySelectorAll('.prancheta [data-chave^="novo-"]')].map((b) => {
+          const r = b.getBoundingClientRect();
+          const topo = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return { t: b.textContent.trim(), y: Math.round(r.y), y2: Math.round(r.bottom), dentro: r.y >= 0 && r.bottom <= H && r.x >= 0 && r.right <= W && r.height >= 44, visivel: b === topo || b.contains(topo) };
+        }), { W, H });
+        const n0 = await novos();
+        await sim(() => { const c = document.querySelector('.prancheta .pc-corpo'); c.scrollTop = c.scrollHeight; });
+        await espera(150);
+        const n1 = await novos();
+        const ruim = [...n0, ...n1].filter((b) => !b.dentro || !b.visivel);
+        ok(n0.length === 3 && !ruim.length, `${tag}: prancheta: botões "+ Iluminação/TUG/TUE" na tela ao abrir e com a lista rolada (${JSON.stringify(n0.map((b) => b.y))} → ${JSON.stringify(n1.map((b) => b.y))}; ${JSON.stringify(ruim)})`);
+        await sim(() => { document.querySelector('.prancheta .pc-corpo').scrollTop = 0; });
+        if (PASTA) await page.screenshot({ path: `${PASTA}/prancheta-844.png` });
+      }
       await sim(() => window.sim.painel(false));
     }
   }
