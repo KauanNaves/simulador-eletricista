@@ -56,11 +56,22 @@ function linhasMinimos(instalacao, fase, regras) {
 export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarcar, aoFecharPedido, aoConcluir = () => {}, aoVoltar = () => {}, aoFerramenta = () => {}, aoMontagemAuto = () => {} }) {
   const livre = ehModoLivre(fase) && !!regras;
   let toque = false; // modo toque: mira sempre no centro, ferramentas tocaveis, paineis recolhiveis
-  const etapaRotulo = h('div', { class: 'rotulo' });
-  const etapaNome = h('div', { class: 'nome' });
-  const tempo = h('span', { class: 'tempo', title: 'Tempo de obra' });
-  const trilha = h('div', { class: 'trilha', 'aria-hidden': 'true' }, ETAPAS.map(() => h('span')));
-  const caixaEtapa = h('div', { class: 'hud-etapa', role: 'status' }, tempo, etapaRotulo, etapaNome, trilha);
+  // Tela limpa (rodada 6): a etapa e uma linha pequena ("3/9 · Caixinhas"); as instrucoes ficam atras do "?".
+  const etapaRotulo = h('span', { class: 'rotulo' });
+  const etapaNome = h('span', { class: 'nome' });
+  const tempo = h('span', { class: 'tempo', title: 'Tempo de obra', hidden: true });
+  const trilha = h('div', { class: 'trilha', 'aria-hidden': 'true', hidden: true }, ETAPAS.map(() => h('span')));
+  const botaoAjudaEtapa = h('button', { type: 'button', class: 'hud-etapa-ajuda', 'aria-label': 'Instruções da etapa', 'aria-expanded': 'false', title: 'Instruções da etapa (H)', onclick: () => alternarFaixa() }, '?');
+  const botaoConcluirLinha = h('button', { type: 'button', class: 'hud-etapa-concluir', title: 'Concluir etapa (Enter)', onclick: () => aoConcluir() }, 'Concluir ✓');
+  const caixaEtapa = h('div', { class: 'hud-etapa compacta', role: 'status' }, h('span', { class: 'hud-etapa-texto' }, etapaRotulo, h('span', { class: 'sep', 'aria-hidden': 'true' }, ' · '), etapaNome), botaoAjudaEtapa, botaoConcluirLinha, tempo, trilha);
+  let faixaAberta = false;
+  function alternarFaixa(v = !faixaAberta) {
+    faixaAberta = v;
+    botaoAjudaEtapa.setAttribute('aria-expanded', String(v));
+    botaoAjudaEtapa.classList.toggle('ativo', v);
+    faixa.classList.remove('recolhida');
+    if (ultimo) render();
+  }
 
   const tituloPedido = h('span', {}, livre ? 'Modo livre' : 'Pedido do cliente');
   const listaLivre = h('ul', { class: 'lista-pedido lista-livre' });
@@ -134,7 +145,10 @@ export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarc
     ),
   );
 
+  pedido.classList.add('recolhido-limpo'); // tela limpa: o resumo do pedido/minimos abre pelo P ou pelo menu
   raiz.append(caixaEtapa, faixa, pedido, aviso, mira, fita, progresso, mensagem, legendaPlanta, ferramentas, controles, fps, modalPedido);
+  let avisoAte = 0;
+  let controlesAte = 0;
 
   let travado = false;
   let chaveFerramentas = '';
@@ -145,7 +159,7 @@ export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarc
 
   function render(estado = ultimo) {
     ultimo = estado;
-    etapaRotulo.textContent = `Etapa ${estado.etapa + 1}/${ETAPAS.length}`;
+    etapaRotulo.textContent = `${estado.etapa + 1}/${ETAPAS.length}`;
     etapaNome.textContent = nomeEtapa(estado, fase);
     if (livre && chaveLivre !== estado.instalacao) {
       chaveLivre = estado.instalacao;
@@ -156,16 +170,19 @@ export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarc
       s.className = i < estado.etapa ? 'feita' : i === estado.etapa ? 'atual' : '';
     });
     const emPlanta = estado.vista === 'planta';
-    faixa.hidden = estado.etapa === 0 || emPlanta || painel;
-    pedido.hidden = painel;
+    faixa.hidden = estado.etapa === 0 || emPlanta || painel || !faixaAberta;
+    pedido.hidden = true; // resumo do pedido: no modal (P) — o aside so guarda a lista (e o Editar planta vai para o menu)
+    botaoConcluirLinha.hidden = estado.etapa === 0 || emPlanta || painel;
+    botaoAjudaEtapa.hidden = estado.etapa === 0 || emPlanta || painel;
+    caixaEtapa.hidden = emPlanta || painel;
     painelAcoes.firstChild.hidden = estado.etapa <= 1;
     botaoComecar.hidden = estado.etapa !== 0;
     botaoOlhar.textContent = estado.etapa === 0 ? 'Olhar a obra primeiro' : 'Fechar';
     modalPedido.hidden = !pedidoAberto;
     legendaPlanta.hidden = !emPlanta;
-    aviso.hidden = travado || pedidoAberto || emPlanta || painel;
+    aviso.hidden = travado || pedidoAberto || emPlanta || painel || performance.now() > avisoAte;
     mira.hidden = !travado || emPlanta || painel || pedidoAberto;
-    controles.hidden = emPlanta || painel;
+    controles.hidden = emPlanta || painel || performance.now() > controlesAte;
     ferramentas.hidden = emPlanta || painel || !ferramentas.childElementCount;
     if (emPlanta || !travado) fita.hidden = progresso.hidden = true;
   }
@@ -197,6 +214,8 @@ export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarc
     painelContador.hidden = !vm.contador;
     painelContador.classList.toggle('completo', !!vm.completo);
     trocarLista(painelPendencias, vm.pendencias, (t) => [h('li', {}, t)]);
+    // Concluir com pendencia: o painel abre sozinho para mostrar o que falta.
+    if (vm.pendencias.length && !faixaAberta && vm.etapaId !== 'modulos' && vm.etapaId !== 'quadro') alternarFaixa(true);
     botaoMontagem.hidden = !vm.montagemAuto; // so no modo dev
     painelPendencias.hidden = !vm.pendencias.length;
     // So recria a barra quando ela muda (senao o toque num botao se perde entre o toque e o clique).
@@ -238,8 +257,29 @@ export function criarHud(raiz, fase, { regras = null, casa = null, aoComecarMarc
     },
     definirTravado(v) {
       travado = v || toque;
+      // "Clique na tela para olhar e andar": so alguns segundos depois de soltar o mouse.
+      if (!travado) {
+        avisoAte = performance.now() + 3500;
+        setTimeout(() => ultimo && render(), 3600);
+      }
       render();
     },
+    /** Barra de teclas do rodape por alguns segundos (primeira partida). */
+    mostrarControles(ms = 9000) {
+      controlesAte = performance.now() + ms;
+      setTimeout(() => ultimo && render(), ms + 50);
+      if (ultimo) render();
+    },
+    /** Instrucoes da etapa (o "?"): abre (true), fecha (false) ou alterna. Devolve se ficou aberta. */
+    instrucoes(v) {
+      alternarFaixa(v ?? !faixaAberta);
+      return faixaAberta;
+    },
+    get instrucoesAbertas() {
+      return faixaAberta;
+    },
+    /** Elemento com as teclas (vai para a Ajuda do menu). */
+    elementoControles: controles,
     /** Modo toque: sem pointer lock (a mira fica no centro), ferramentas viram botoes, pedido recolhido. */
     definirToque(v) {
       toque = v;

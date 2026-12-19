@@ -25,7 +25,9 @@ import { criarResultado } from './ui/resultado.js';
 import { criarToque } from './ui/toque.js';
 import { telaCheiaPaisagem } from './pwa.js';
 import { som } from './cena/som.js';
-import { criarBotaoMudo } from './ui/botaoMudo.js';
+import { criarMenuJogo, listaTeclas } from './ui/menuJogo.js';
+
+const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 import { ligarSonsDoJogo } from './somDoJogo.js';
 import { criarDemoClose } from './cena/closeDemo.js';
 import { criarMontagemClose } from './montagemClose.js';
@@ -35,7 +37,7 @@ import { criarMontagemClose } from './montagemClose.js';
  * casa: null (banheiro) ou { aoEditarPlanta() } (modo livre da casa: botao Editar planta e comodo atual no HUD).
  * Devolve { jogo, cena, hud, interacao, iniciar(save|null), destruir(), salvarAgora(), sim }.
  */
-export function criarPartida({ fase, regras, storage, raizHud, container, rotulos, dev = false, telaDeToque = false, casa = null }) {
+export function criarPartida({ fase, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, casa = null }) {
   let vivo = true; // falso depois de destruir: os ouvintes globais que ficam (document/window) param de agir
   const livre = ehModoLivre(fase);
   const jogo = criarJogo(fase);
@@ -96,8 +98,35 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
   const interacao = criarInteracao({ jogo, cena, hud, fase, regras, pronto: () => iniciado && vivo, paineis, aoFinalizar: finalizar, aoPainel, montagem: () => montagemClose, dev });
   // Etapas 7 e 8: montagem em close (Usar numa caixa com fios ou no quadro).
   montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar() });
-  // Som (Web Audio sintetizado; liga no primeiro gesto) e botao de mudo no HUD.
-  criarBotaoMudo(raizHud, som);
+  // Tela limpa: som, ajuda, pedido, instrucoes, planta, editar planta e sair ficam no menu ☰ do canto.
+  const menu = criarMenuJogo(raizHud, {
+    som,
+    ajuda: listaTeclas([
+      [['W', 'A', 'S', 'D'], 'andar (Shift corre) · mouse olha'],
+      ['Clique', 'usa a ferramenta da etapa na mira'],
+      [['1', '…', '4'], 'escolhe a ferramenta da etapa'],
+      ['E', 'segura para chumbar/puxar; nas etapas 7 e 8 monta de perto'],
+      ['H', 'instruções da etapa (o "?")'],
+      ['Enter', 'conclui a etapa · Backspace volta'],
+      ['P', livre ? 'quadro do modo livre (mínimos por cômodo)' : 'pedido do cliente'],
+      ['Q', 'prancheta / bancada'],
+      ['M', 'planta baixa'],
+      ['Esc', 'fecha painel / solta o mouse'],
+    ]),
+    aoAbrir: (v) => {
+      if (v) cena.controles.soltar();
+      menuAberto = v;
+      sincronizar(jogo.estado);
+    },
+    itens: [
+      { id: 'instrucoes', texto: 'Instruções da etapa', tecla: 'H', acao: () => hud.instrucoes(true) },
+      { id: 'pedido', texto: livre ? 'Modo livre: mínimos' : 'Pedido do cliente', tecla: 'P', acao: () => alternarPedido() },
+      { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
+      ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
+      { id: 'sair', texto: 'Sair para o início', acao: () => (salvarAgora(), location.reload()) },
+    ],
+  });
+  let menuAberto = false;
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function finalizar() {
@@ -127,7 +156,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
   function sincronizar(estado) {
     if (!vivo) return;
     if (estado.vista !== cena.vista) cena.definirVista(estado.vista);
-    cena.controles.ativo = estado.vista === 'primeira-pessoa' && !hud.pedidoAberto && !interacao.painelAberto();
+    cena.controles.ativo = estado.vista === 'primeira-pessoa' && !hud.pedidoAberto && !interacao.painelAberto() && !menuAberto;
     hud.render(estado);
   }
   jogo.assinar(sincronizar);
@@ -155,7 +184,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
 
   // Clique no canvas trava o mouse (so em primeira pessoa e sem painel aberto).
   cena.renderer.domElement.addEventListener('click', () => {
-    if (!iniciado || hud.pedidoAberto || interacao.painelAberto() || jogo.estado.vista !== 'primeira-pessoa') return;
+    if (!iniciado || hud.pedidoAberto || interacao.painelAberto() || menuAberto || jogo.estado.vista !== 'primeira-pessoa') return;
     cena.controles.travar();
   });
 
@@ -177,8 +206,11 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
   const teclas = (e) => {
     if (!vivo || !iniciado || e.repeat || e.target?.closest?.('input, select, textarea')) return;
     if (interacao.painelAberto()) return;
+    if (e.code === 'Escape' && (menu.fecharTudo() || (hud.instrucoesAbertas && !hud.instrucoes(false)))) return;
+    if (menuAberto) return;
     if (e.code === 'KeyM') alternarPlanta();
     else if (e.code === 'KeyP') alternarPedido();
+    else if (e.code === 'KeyH') hud.instrucoes();
   };
   document.addEventListener('keydown', teclas);
 
@@ -199,6 +231,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
       canvas: cena.renderer.domElement,
       controles: cena.controles,
       rotuloPedido: livre ? 'Livre' : 'Pedido',
+      semTopo: true, // Planta e Pedido ficam no menu ☰ (tela limpa)
       acoes: { ...interacao, alternarPlanta, alternarPedido },
       contexto: () => ({ iniciado: iniciado && vivo, vista: jogo.estado.vista, pedidoAberto: hud.pedidoAberto, painel: interacao.painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
     });
@@ -215,6 +248,15 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     if (toque) telaCheiaPaisagem(); // celular: tela cheia e paisagem (no iframe pode falhar; segue igual)
     iniciado = true;
     raizHud.hidden = false;
+    // Barra de teclas do rodape: so nos primeiros segundos da primeira partida (depois, na Ajuda do menu).
+    try {
+      if (!toque && !storage?.getItem(CHAVE_DICAS)) {
+        hud.mostrarControles(9000);
+        storage?.setItem(CHAVE_DICAS, '1');
+      }
+    } catch {
+      /* sem storage: sem a barra */
+    }
     if (save) {
       try {
         tempoS = save.tempoS;
@@ -251,7 +293,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     sincronizar(jogo.estado);
   }
   hud.render(jogo.estado);
-  if (dev) cena.aoQuadro(criarContadorFps(hud.elementoFps));
+  if (fps) cena.aoQuadro(criarContadorFps(hud.elementoFps));
 
   /** Salva, para o laco, libera a GPU e limpa o HUD (trocar de modo ou voltar ao editor). */
   function destruir() {
