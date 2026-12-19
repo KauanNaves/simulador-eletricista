@@ -134,7 +134,20 @@ function iluminacaoCasa(fase, qualidade, renderer) {
   return { grupo: g, luzes, atualizar, comodoEm, acesas: () => chave.split('|') };
 }
 
-export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true }) {
+// Livre do zero (rodada 7): nenhuma lampada de obra (pareciam lampadas instaladas). So luz ambiente uniforme
+// (hemisferica, sem luz por comodo), clara o bastante para trabalhar em qualquer comodo, com ou sem janela. A
+// lampada que o jogador instala e acende (src/cena/livre3d.js) deixa o comodo mais claro e mais quente.
+export const AMBIENTE_LIVRE = Object.freeze({ ceu: 0xf2f3f5, chao: 0x8a847b, intensidade: 2.3 });
+function iluminacaoLivre(fase) {
+  const g = new THREE.Group();
+  g.name = 'iluminacao-ambiente';
+  const areas = fase.geometria.areas;
+  const comodoEm = (xCm, zCm) => areas.find((a) => xCm >= a.x && xCm <= a.x + a.larguraCm && zCm >= a.z && zCm <= a.z + a.profundidadeCm)?.comodo ?? null;
+  return { grupo: g, luzes: [], comodoEm, acesas: () => [] };
+}
+
+/** iluminacao: 'obra' (lampadas de obra penduradas: Obra guiada) | 'livre' (so ambiente; Livre do zero). */
+export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true, iluminacao = 'obra' }) {
   const qualidade = escolherQualidade(qualidadePedida);
   // Texturas por perfil (so vale antes do 1o criarMateriais; o cache serve as cenas seguintes da pagina).
   configurarTexturas({ fator: qualidade.texturas, anisotropia: qualidade.anisotropia, mipmap: qualidade.mipmap, simples: qualidade.mapasSimples });
@@ -160,7 +173,8 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   cena.background = new THREE.Color(fundo);
 
   // Luz: ambiente suave de ceu/chao + lampadas de obra penduradas (fio e bulbo visiveis).
-  cena.add(new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
+  const livre = iluminacao === 'livre';
+  cena.add(livre ? new THREE.HemisphereLight(AMBIENTE_LIVRE.ceu, AMBIENTE_LIVRE.chao, AMBIENTE_LIVRE.intensidade) : new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
   const { obra, teto, obstaculos } = construirObra(fase);
   cena.add(obra);
   // A obra e estatica (so liga/desliga visible): matrizes calculadas uma vez.
@@ -172,7 +186,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   const terreno = obra.getObjectByName('terreno');
   // Fora de `obra`: a mira (raycast) nao enxerga a lampada nem o fio.
   const casa = fase.tipo === 'casa';
-  const ilum = casa ? iluminacaoCasa(fase, qualidade, renderer) : iluminacaoObra(fase, qualidade);
+  const ilum = livre ? iluminacaoLivre(fase) : casa ? iluminacaoCasa(fase, qualidade, renderer) : iluminacaoObra(fase, qualidade);
   cena.add(ilum.grupo);
 
   // FOV vertical sai da proporcao (horizontal ~80°, vertical entre 50° e 70°): ver camera.js.
@@ -342,6 +356,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     camadaRotulos.replaceChildren();
   }
 
+  const extrasMira = [];
   return {
     destruir,
     fase,
@@ -374,7 +389,11 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     /** Registra uma funcao chamada a cada quadro com (dt, { renderizou }) (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
     /** O que esta sob a mira (centro da tela), em cm. */
-    mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, montagem3d?.ativo ? [...teste3d.alvos, ...montagem3d.alvos] : teste3d.alvos) : null),
+    mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, [...(montagem3d?.ativo ? [...teste3d.alvos, ...montagem3d.alvos] : teste3d.alvos), ...extrasMira]) : null),
+    /** Malhas extras que a mira enxerga (Livre: o padrao de entrada). */
+    adicionarAlvos: (lista) => extrasMira.push(...lista),
+    /** Livre: luz ambiente (hemisferica) e o perfil de qualidade (luzesCasa: quantas luzes de verdade). */
+    iluminacao,
     /** Etapas 7 e 8: montagem 3D (caixas e quadro) derivada do estado. */
     montagem3d,
     desenharMontagem: (estado, opcoes) => montagem3d?.desenhar(estado, opcoes),

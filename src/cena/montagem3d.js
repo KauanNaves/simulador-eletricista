@@ -17,7 +17,7 @@ import {
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
 } from './pecas.js';
-import { caixasComFios, QUADRO } from '../jogo/montagem.js';
+import { caixasComFios, QUADRO, penteDoTrilho } from '../jogo/montagem.js';
 import { descreverCaixa, descreverQuadro, rotuloBorne, larguraComponente } from '../jogo/montagemVista.js';
 import { QUADRO_ID } from '../jogo/tracado.js';
 
@@ -91,6 +91,9 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   const ray = new THREE.Raycaster();
   let ativo = false;
   let foco = null;
+  // Fase do ultimo desenhar: no Livre o quadro e do jogador (geometria.quadro muda ou nem existe; livre: sem geral pronto).
+  let faseAtual = fase;
+  const fqAtual = () => faseAtual.geometria.quadro;
   let tweens = []; // { obj, de: {pos, quat}, para: {pos, quat}, t, dur, aoFim }
   let tweensFio = []; // { est, fio, de: {ate, dirAte}, para, t }
 
@@ -308,15 +311,17 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
 
   // ---------- quadro ----------
   function montarQuadro(est) {
-    const fq = fase.geometria.quadro;
+    const fq = fqAtual();
     est.raiz.position.set(fq.x * CM, fq.yCentroCm * CM, fq.z * CM);
     est.raiz.rotation.set(0, GIRO[fq.voltadoPara] ?? 0, 0);
-    const qd = quadroDistribuicao({ modulos: 12, larguraCm: fq.larguraCm, alturaCm: fq.alturaCm, profundidadeCm: fq.profundidadeCm });
+    const qd = quadroDistribuicao({ modulos: fq.modulos ?? 12, larguraCm: fq.larguraCm, alturaCm: fq.alturaCm, profundidadeCm: fq.profundidadeCm });
     abrirPorta(qd, PORTA_ABERTA, { imediato: true });
     definirTampa(qd, false, { imediato: true });
     qd.userData.partes.tampa.visible = false;
     est.raiz.add(qd);
     est.quadro = qd;
+    est.chaveGeo = JSON.stringify(fq);
+    if (fq.livre) return; // Livre: o quadro chega vazio (o geral e o cabo de entrada sao do jogador)
     // Geral (2P) ja ligado na alimentacao, que desce pela entrada da esquerda.
     const geral = disjuntorDin({ polos: 2, correnteA: 40 });
     encaixarNoQuadro(qd, geral, POSICAO_GERAL);
@@ -366,9 +371,10 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       for (const k of [...est.apertos.keys()]) if (k.startsWith(`dj:${id}:`)) est.apertos.delete(k);
     }
     // Pente: barramento isolado alimentando as entradas, do geral ate o ultimo componente.
-    if (desc.trilho.length) {
-      const fimMm = Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18));
-      const x1 = POSICAO_GERAL * 18 + 4, x2 = fimMm - 4;
+    const pl = fqAtual()?.livre ? penteDoTrilho(desc.trilho) : null; // Livre: do geral do jogador ate o ultimo encostado
+    if (pl ? pl.alimentados.length : desc.trilho.length) {
+      const fimMm = pl ? (pl.alimentados.at(-1).posicao + larguraComponente(pl.alimentados.at(-1).componente)) * 18 : Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18));
+      const x1 = (pl ? pl.geral.posicao : POSICAO_GERAL) * 18 + 4, x2 = fimMm - 4;
       const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), mp);
       pente.position.set(((x1 + x2) / 2) / 1000, (4.45 * CM), (TRILHO_ALTURA_CM + 2.4) * CM);
       qd.userData.referencia.add(pente);
@@ -394,8 +400,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     for (const b of desc.bornes) if (mapa[b.id]) est.bornes.set(b.id, { ...mapa[b.id], desc: b });
     aplicarApertos(est, desc.bornes.map((b) => ({ ...b, nomeLocal: b.id })), mapa, novos);
     // Fios: entram por cima a direita, descem pela calha e sobem ate o borne (ou ficam soltos embaixo).
-    const H = qd.userData.params?.alturaCm ?? fase.geometria.quadro.alturaCm;
-    const L = fase.geometria.quadro.larguraCm;
+    const H = qd.userData.params?.alturaCm ?? fqAtual().alturaCm;
+    const L = fqAtual().larguraCm;
     const n = desc.fios.length;
     const soltos = desc.fios.filter((f) => !f.borne);
     const xCalha = L / 2 - 1.15;
@@ -416,7 +422,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         // frente da porta aberta): duas fileiras desencontradas, a vizinha na diagonal. Passos pensados para o
         // celular deitado (844x390, ~6 px/cm): >= 44 px CSS entre pontas e rotulos sem se encostar.
         const k = soltos.indexOf(f), m = soltos.length;
-        const P = fase.geometria.quadro.profundidadeCm ?? 10;
+        const P = fqAtual().profundidadeCm ?? 10;
         descanso = v(-3 + (k - (m - 1) / 2) * PASSO_PONTA_QD, -H / 2 + 5.8 + (k % 2 ? 0 : FILEIRA_PONTA_QD), P + 3);
         dirAte = new THREE.Vector3(0.1, -1, 0.15).normalize();
         ate = est.selecionado === f.id ? descanso.clone().add(LEVANTA_QUADRO) : descanso.clone();
@@ -455,6 +461,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   function desenhar(estado, { ativo: a = false, foco: f = null, fase: faseJogo = fase } = {}) {
     ativo = a;
     foco = f;
+    faseAtual = faseJogo;
     if (quadroObra) quadroObra.visible = !ativo;
     if (!ativo) {
       for (const est of estacoes.values()) {
@@ -467,9 +474,11 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       tweensFio = [];
       return;
     }
-    const lugares = [...caixasComFios(estado, faseJogo), QUADRO];
+    const fq = faseJogo.geometria.quadro;
+    const lugares = [...caixasComFios(estado, faseJogo), ...(fq ? [QUADRO] : [])];
+    const chaveGeo = fq ? JSON.stringify(fq) : null;
     for (const onde of [...estacoes.keys()]) {
-      if (lugares.includes(onde)) continue;
+      if (lugares.includes(onde) && (onde !== QUADRO || estacoes.get(onde).chaveGeo === chaveGeo || !estacoes.get(onde).quadro)) continue;
       const est = estacoes.get(onde);
       limparFios(est);
       grupo.remove(est.raiz);
@@ -521,8 +530,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     est.raiz.getWorldQuaternion(q);
     const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
     if (onde === QUADRO) {
-      const P = fase.geometria.quadro.profundidadeCm;
-      return { centro: est.raiz.localToWorld(v(0, -0.5, P)), normal: new THREE.Vector3(...NORMAL_Q[fase.geometria.quadro.voltadoPara]), raioCm: 17.5 };
+      const fq = fqAtual();
+      return { centro: est.raiz.localToWorld(v(0, -0.5, fq.profundidadeCm)), normal: new THREE.Vector3(...NORMAL_Q[fq.voltadoPara]), raioCm: Math.max(17.5, fq.larguraCm * 0.55) };
     }
     const { d, xMod, zMod } = geometriaCaixa(est.desc);
     const bocal = est.desc.modulo && ehBocal(est.desc.modulo.tipo);
