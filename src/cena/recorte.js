@@ -99,7 +99,7 @@ export function chaveAberturas(lista) {
  * (position, normal, uv) ou null quando nenhuma face encosta numa boca. A geometria original nao muda.
  */
 export function recortarGeometria(geo, matriz, aberturas) {
-  if (!aberturas?.length || !geo?.attributes?.position || geo.groups?.length > 1) return null;
+  if (!aberturas?.length || !geo?.attributes?.position) return null;
   const bocas = aberturas.map(bocaUV);
   const g = geo.index ? geo.toNonIndexed() : geo;
   const pos = g.attributes.position;
@@ -248,6 +248,7 @@ export function recortarMalha(malha, aberturas, chave = chaveAberturas(aberturas
   const ud = malha.userData;
   if (ud.chaveRecorte === chave) return false;
   ud.chaveRecorte = chave;
+  if (Array.isArray(malha.material)) return false; // grupos por material: nao recorta
   const original = ud.geoSemRecorte ?? malha.geometry;
   malha.updateWorldMatrix(true, false);
   const nova = aberturas.length ? recortarGeometria(original, malha.matrixWorld, aberturas) : null;
