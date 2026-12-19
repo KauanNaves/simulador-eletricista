@@ -142,3 +142,16 @@ Tudo aqui é **a validar pelo Kauan**. Cada item traz a fonte (NBR 5410, NBR 141
 ## Visual da rodada 1 (peças 3D) — medidas para o Kauan conferir
 55. **Medidas das peças** (`src/cena/pecas.js`, só visual): caixa 4x2 com boca 5,0 × 9,6 cm e 5 cm de fundo, parafusos do suporte a 8,6 cm um do outro; 4x4 com boca 9,6 × 9,6; octogonal 9,7 entre faces; módulo de 4,4 × 2,25 cm por posição (suporte 4x2 = 3 posições; tomada 2P+T ocupa 2, interruptor 1); espelho 4x2 de 7,2 × 11,6 cm; disjuntor de 18 mm por polo e 9 cm de altura; barramento com furos a 14 mm. Pinos da tomada: 10 A Ø 4,6 mm, 20 A Ø 5,4 mm (o furo do desenho é um pouco maior que o pino).
 56. **Bloco aparente**: bloco de vedação 14 × 19 × 29 cm (face de 29 × 19 com estrias), junta de 1 cm, assentado em amarração de meio bloco. O banheiro e a casa ficam todos no bloco até existir uma etapa de reboco.
+
+## Modo livre da casa (rodada 3) — a validar pelo Kauan
+
+Casa desenhada no editor, sem pedido do cliente (`src/jogo/normaComodos.js`, valores em `regras.json` → `minimosPorComodo`). Tudo aqui é **aviso** (não reprova; cada aviso tira 3 pontos de segurança, como os outros avisos).
+
+57. **Mínimos por cômodo (NBR 5410, 9.5.2)**:
+    - Iluminação: pelo menos **1 ponto de luz no teto** por cômodo (`minimo_luz_comodo`); potência de iluminação do cômodo de pelo menos **100 VA até 6 m², mais 60 VA a cada 4 m² inteiros** acima disso (`minimo_luz_potencia`; soma das luzes do cômodo).
+    - TUG (`minimo_tug_comodo`): cozinha e área de serviço **1 a cada 3,5 m (ou fração) de perímetro**; sala e quarto **1 a cada 5 m (ou fração)**; banheiro e varanda **pelo menos 1**; demais (circulação): **1 até 6 m²**, acima disso 1 a cada 5 m (ou fração). Perímetro = perímetro interno do cômodo (o L conta inteiro). Simplificações: "junto ao lavatório" no banheiro e o espaçamento uniforme não são verificados.
+58. **TUG que conta**: toda tomada do cômodo que **não** está num circuito TUE (antes da etapa 5, toda tomada conta).
+59. **Trilho do quadro**: o quadro da casa tem o mesmo trilho de 12 módulos do banheiro. Se os circuitos da prancheta ocupam mais (1 por disjuntor, 2 por circuito com DR próprio/DDR, 2 do DR geral se algum circuito usa), vira **pendência da etapa 5** com o motivo ("junte circuitos ou use DR geral"). Quadro maior (24 módulos) não foi feito nesta rodada.
+60. **Pontuação no modo livre** (não é norma): sem obra de referência de custo e sem prazo, as notas de custo e tempo ficam "—" e a **nota final é a de segurança**.
+61. **Marcar pontos no modo livre**: só pede **pelo menos um ponto**; nenhuma regra do pedido (`pedido_completo`) se aplica.
+62. **Planta editada depois da elétrica**: ao construir de novo, ponto que ficou fora de parede/laje sai (com a caixa e os eletrodutos dele), ponto que mudou de cômodo é atualizado, eletroduto que saía do quadro antigo sai; o jogo volta para "Marcar pontos" e avisa.

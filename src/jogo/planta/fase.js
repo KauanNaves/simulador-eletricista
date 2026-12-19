@@ -119,7 +119,7 @@ export function projetoParaFase(projeto, analise = analisarProjeto(projeto)) {
     eixos: 'Piso no plano x/z (cm), y para cima, como no editor de planta.',
     comodos,
     box,
-    pedido: [],
+    pedido: [], // sem pedido do cliente: modo livre (src/jogo/normaComodos.js)
     porta,
     entrada: analise.entrada,
     geometria: {
