@@ -1001,6 +1001,8 @@ export function pontaDeFio({ cor = 'preto', secaoMm2 = 2.5, comprimentoCm = 12, 
 }
 
 // ---------- anilha de identificacao do fio (rodada 11) ----------
+const GEO_ALVO_PONTA = new THREE.SphereGeometry(0.008, 6, 4);
+const MAT_ALVO_PONTA = new THREE.MeshBasicMaterial({ visible: false });
 const cacheAnilha = new Map();
 function materialAnilha(texto) {
   if (cacheAnilha.has(texto)) return cacheAnilha.get(texto);
@@ -1062,7 +1064,11 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
   g.name = 'fioCurvo';
   const iso = new THREE.Mesh(undefined, materialFio(cor));
   const cobre = new THREE.Mesh(undefined, M().cobre);
-  g.add(iso, cobre);
+  // Alvo da mira (rodada 11): esfera invisivel (material.visible = false: nao desenha, mas o raio acerta) perto da
+  // ponta, maior que o fio, para a mira em primeira pessoa pegar a ponta antes do fundo do quadro.
+  const alvoPonta = new THREE.Mesh(GEO_ALVO_PONTA, MAT_ALVO_PONTA);
+  alvoPonta.name = 'alvo-ponta';
+  g.add(iso, cobre, alvoPonta);
   const params = { de: de.clone(), ate: ate.clone(), dirDe: dirDe.clone().normalize(), dirAte: dirAte.clone().normalize(), cor, secaoMm2, decapeMm, folga, etiqueta };
   // Anilha (rodada 11): marcador do fio perto da ponta, com o texto da etiqueta (luva + plaquinha que olha a camera).
   let anilha = null;
@@ -1101,11 +1107,13 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
       cobre.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), params.dirAte);
     } else cobre.geometry = new THREE.BufferGeometry();
     construirAnilha(dec);
+    alvoPonta.position.copy(params.ate).addScaledVector(params.dirAte, dec + 0.012);
   }
   construir();
   g.userData = {
     tipo: 'fioCurvo',
     anilha: () => anilha,
+    alvoPonta,
     params,
     atualizar(novos = {}) {
       for (const [k, v] of Object.entries(novos)) params[k] = v?.isVector3 ? v.clone() : v;

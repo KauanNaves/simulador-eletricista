@@ -785,15 +785,15 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     /** Debug/QA: estacoes desenhadas e o que tem em cada uma. */
     info: () => [...estacoes.values()].map((e) => ({ onde: e.onde, fios: e.fios.size, bornes: e.bornes.size, componentes: e.componentes.size, modulo: e.chaveMod || null })),
     estacao: (onde) => estacoes.get(onde) ?? null,
-    /** e2e: posicao (cm, mundo) da ponta de fio desenhada: a anilha (se tiver) ou 1,5 cm antes do cobre. */
+    /** e2e: posicao (cm, mundo) do alvo da mira na ponta de fio desenhada (1,2 cm depois do cobre). */
     posPonta: (id) => {
       const onde = String(id).split('@')[1];
       const est = estacoes.get(onde);
       const reg = est?.fios.get(id);
       if (!reg) return null;
       reg.obj.updateMatrixWorld(true);
-      const an = reg.obj.userData.anilha?.();
-      const v = an ? an.getWorldPosition(new THREE.Vector3()) : reg.obj.localToWorld(reg.atual.ate.clone().addScaledVector(reg.atual.dirAte, (reg.decapeMm || 0) / 1000 + 0.015));
+      const alvo = reg.obj.userData.alvoPonta;
+      const v = alvo ? alvo.getWorldPosition(new THREE.Vector3()) : reg.obj.localToWorld(reg.atual.ate.clone());
       return { x: v.x * 100, y: v.y * 100, z: v.z * 100 };
     },
   };
