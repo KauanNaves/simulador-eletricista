@@ -181,11 +181,14 @@ export function criarEletrica(fase, obra) {
   };
 
   // ---------- alvos da mira ----------
+  // Moveis, loucas, ducha, portas e janelas (grupo 'moveis') ficam fora da mira: o raio atravessa ate a
+  // parede de tras (o ponto da ducha e a tomada atras do rack sao marcados na parede, atras do movel).
   const alvosObra = [];
   obra.traverse((o) => {
     if (!o.isMesh) return;
     let p = o;
-    while (p && !['paredes', 'teto', 'box', 'quadro'].includes(p.name)) p = p.parent;
+    while (p && !['paredes', 'teto', 'box', 'quadro', 'moveis'].includes(p.name)) p = p.parent;
+    if (p?.name === 'moveis') return;
     const nome = p?.name;
     o.userData.alvo = nome === 'quadro' ? { tipo: 'quadro', id: QUADRO_ID } : nome ? { tipo: 'superficie' } : { tipo: 'outro' };
     alvosObra.push(o);
