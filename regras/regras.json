@@ -94,6 +94,17 @@
       "chuveiro": ["4x2", "4x4"]
     }
   },
+
+  "minimosPorComodo": {
+    "descricao": "NBR 5410 9.5.2: minimos de pontos por comodo. So no modo livre (casa, sem pedido do cliente), como aviso: nao reprova. A validar pelo Kauan (VALIDACAO.md, item 57).",
+    "luz": { "pontosPorComodo": 1, "potenciaAteAreaM2": 6, "potenciaBaseVA": 100, "acrescimoVA": 60, "acrescimoACadaM2": 4 },
+    "tug": {
+      "perimetroPorTomadaM": { "cozinha": 3.5, "servico": 3.5, "sala": 5, "quarto": 5 },
+      "peloMenos": { "banheiro": 1, "varanda": 1 },
+      "demais": { "ateAreaM2": 6, "minimo": 1, "perimetroPorTomadaM": 5 }
+    }
+  },
+
   "pontuacao": {
     "descricao": "Pontuacao do jogo (nao e norma). Seguranca comeca em 100 e perde por falha/aviso; nota final ponderada.",
     "penalidadeSeguranca": { "choque": 40, "aquecimento": 30, "desarme": 15, "fora_da_norma": 10, "incompleto": 10, "aviso": 3 },

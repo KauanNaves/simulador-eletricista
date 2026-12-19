@@ -23,14 +23,31 @@ const ALTURA_MIN_CM = 5;
 const dentro = (v, a, b, tol = TOL_CM) => v >= a - tol && v <= b + tol;
 const perto = (a, b, tol = TOL_CM) => Math.abs(a - b) <= tol;
 
+const naArea = (a, x, z, tol = 0) => dentro(x, a.x, a.x + a.larguraCm, tol) && dentro(z, a.z, a.z + a.profundidadeCm, tol);
+const SONDA_CM = 3; // do outro lado da face: outro retangulo do mesmo comodo (emenda) ou parede de verdade?
+
 /**
- * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje', normal, comodo } ou null.
- * Parede = face interna de um comodo (geometria.areas); a normal aponta para dentro do comodo.
+ * O lado da area em (x, z) e parede de verdade? Um comodo em L tem varios retangulos em `areas`: o lado comum
+ * (emenda) nao e parede. Na casa (areas com `bordas`), linha virtual (sem solido do outro lado) tambem nao.
+ * A conferencia e no ponto (um lado pode ser parede num trecho e emenda noutro).
+ */
+function ladoEhParede(fase, a, normal, x, z) {
+  const sx = x - normal.x * SONDA_CM;
+  const sz = z - normal.z * SONDA_CM;
+  if (fase.geometria.areas.some((k) => k !== a && k.comodo === a.comodo && naArea(k, sx, sz))) return false;
+  if (!a.bordas) return true; // banheiro de treino: todos os lados sao parede
+  return (fase.geometria.paredes || []).some((s) => sx >= Math.min(s.x1, s.x2) - 0.5 && sx <= Math.max(s.x1, s.x2) + 0.5 && sz >= Math.min(s.z1, s.z2) - 0.5 && sz <= Math.max(s.z1, s.z2) + 0.5);
+}
+
+/**
+ * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje', normal, comodo, plano } ou null.
+ * Parede = face interna de um comodo (geometria.areas, um ou mais retangulos por comodo); a normal aponta
+ * para dentro do comodo. `plano` ({ eixo: 'x'|'z', valor }) e a face exata da parede (encaixar usa).
  */
 export function superficieEm(fase, pos) {
   const areas = fase.geometria.areas;
   if (pos.y >= fase.peDireitoCm - TOL_CM) {
-    const a = areas.find((k) => dentro(pos.x, k.x, k.x + k.larguraCm, 0) && dentro(pos.z, k.z, k.z + k.profundidadeCm, 0));
+    const a = areas.find((k) => naArea(k, pos.x, pos.z));
     return a ? { tipo: 'laje', normal: { x: 0, y: -1, z: 0 }, comodo: a.comodo } : null;
   }
   if (pos.y < 0) return null;
@@ -39,10 +56,15 @@ export function superficieEm(fase, pos) {
     const z2 = a.z + a.profundidadeCm;
     const emZ = dentro(pos.z, a.z, z2, 0);
     const emX = dentro(pos.x, a.x, x2, 0);
-    if (emZ && perto(pos.x, a.x)) return { tipo: 'parede', normal: { x: 1, y: 0, z: 0 }, comodo: a.comodo };
-    if (emZ && perto(pos.x, x2)) return { tipo: 'parede', normal: { x: -1, y: 0, z: 0 }, comodo: a.comodo };
-    if (emX && perto(pos.z, a.z)) return { tipo: 'parede', normal: { x: 0, y: 0, z: 1 }, comodo: a.comodo };
-    if (emX && perto(pos.z, z2)) return { tipo: 'parede', normal: { x: 0, y: 0, z: -1 }, comodo: a.comodo };
+    const lados = [
+      [emZ && perto(pos.x, a.x), { x: 1, y: 0, z: 0 }, 'x', a.x, a.x, pos.z],
+      [emZ && perto(pos.x, x2), { x: -1, y: 0, z: 0 }, 'x', x2, x2, pos.z],
+      [emX && perto(pos.z, a.z), { x: 0, y: 0, z: 1 }, 'z', a.z, pos.x, a.z],
+      [emX && perto(pos.z, z2), { x: 0, y: 0, z: -1 }, 'z', z2, pos.x, z2],
+    ];
+    for (const [ok, normal, eixo, valor, fx, fz] of lados) {
+      if (ok && ladoEhParede(fase, a, normal, fx, fz)) return { tipo: 'parede', normal, comodo: a.comodo, plano: { eixo, valor } };
+    }
   }
   return null;
 }
@@ -53,11 +75,8 @@ export function encaixar(fase, pos, sup = superficieEm(fase, pos)) {
   if (!sup) return p;
   if (sup.tipo === 'laje') p.y = fase.peDireitoCm;
   else {
-    const a = fase.geometria.areas.find((k) => k.comodo === sup.comodo);
-    if (sup.normal.x === 1) p.x = a.x;
-    if (sup.normal.x === -1) p.x = a.x + a.larguraCm;
-    if (sup.normal.z === 1) p.z = a.z;
-    if (sup.normal.z === -1) p.z = a.z + a.profundidadeCm;
+    const plano = sup.plano ?? superficieEm(fase, pos)?.plano;
+    if (plano) p[plano.eixo] = plano.valor;
   }
   return p;
 }

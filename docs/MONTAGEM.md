@@ -130,6 +130,17 @@ chave de fenda, etiqueta). Fluxo de um fio: tocar na ponta → (desencapador) de
 o fio vai até o borne numa curva → (chave de fenda) segurar/tocar para apertar (som de catraca, o
 parafuso desce). Peças do trilho se arrastam e encaixam com estalo. Tudo com botões grandes no celular.
 
+## Implementado na rodada 2 (`rodada2-close`)
+- `src/cena/montagem3d.js`: caixas com fios e quadro desenhados a partir de `estado.montagem` (via
+  `src/jogo/montagemVista.js`); nada fixo no banheiro: quadro de `fase.geometria.quadro` (posição, parede,
+  `voltadoPara`, tamanho), caixas de `estado.instalacao` em qualquer parede ou laje, qualquer número de pontas
+  (o trilho tem os 12 módulos de `QUADRO_PADRAO`).
+- `src/montagemClose.js` (controlador sem three.js) + `src/ui/closeLogica.js` (puro, Vitest) + `src/ui/closeUi.js` (DOM).
+- Gestos: toque = ação da ferramenta; segurar Desencapador = decape ao vivo (10 mm/s); segurar Chave = aperto
+  (0,6 s, catraca); arrastar ponta → borne; arrastar item/componente → trilho (fora = tira). Desfazer por pilha.
+- Etapa 9: `teste3d.js` mostra o trilho instalado (DR de vários circuitos acompanha o geral; circuito sem
+  disjuntor aparece como "sem DJ" para o teste poder terminar).
+
 ## Visual e som
 - Parede da obra (fase de treino e casa, antes do reboco): **bloco cerâmico aparente** com furos e junta;
   caixinha chumbada com mancha de argamassa; rasgo para o eletroduto.

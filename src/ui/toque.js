@@ -17,12 +17,12 @@ const ROTULOS = {
   'alt+5': ['+5', 'Subir 5 cm'],
   prancheta: ['Prancheta', 'Abrir a prancheta'],
   bancada: ['Bancada', 'Abrir a bancada de carretéis'],
-  montagem: ['Montar (provisório)', 'Montagem automática da etapa (provisório)'], // PROVISORIO: substituido pelo close na rodada 2
+  montagem: ['Montar (dev)', 'Montagem automática da etapa (só modo dev)'],
 };
 const SENSIBILIDADE_OLHAR = 1.1;
 // Onde o arrasto NAO vira olhar: controles, campos e areas que rolam. Todo o resto da tela olha
 // (inclusive por cima de paineis do HUD que nao sao botao), sem depender de area "livre".
-const NAO_OLHA = 'button, a, input, select, textarea, label, summary, .toque-joystick, .faixa-meio, .hud-ferramentas, .painel-cheio, .modal';
+const NAO_OLHA = 'button, a, input, select, textarea, label, summary, .toque-joystick, .faixa-meio, .hud-ferramentas, .painel-cheio, .modal, .close-ui';
 const ATIVO = { passive: false };
 const ehDedo = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
 
@@ -68,13 +68,13 @@ function aoTocar(alvo, fn) {
  * acoes: { usar, segurarInicio, segurarFim, remover, desfazer, cancelar, ajustarAltura, painelDaEtapa,
  *          alternarPlanta, alternarPedido }. contexto(): { iniciado, vista, pedidoAberto, painel }.
  */
-export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false }) {
+export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, rotuloPedido = 'Pedido' }) {
   const dedos = criarDedos();
   let naObra = false; // atualizado no render: jogando em primeira pessoa, sem painel nem pedido
 
   // ---------- topo: Planta e Pedido ----------
   const botaoPlanta = el('button', 'toque-botao', 'Planta');
-  const botaoPedido = el('button', 'toque-botao', 'Pedido');
+  const botaoPedido = el('button', 'toque-botao', rotuloPedido);
   for (const b of [botaoPlanta, botaoPedido]) b.type = 'button';
   aoTocar(botaoPlanta, () => acoes.alternarPlanta());
   aoTocar(botaoPedido, () => acoes.alternarPedido());
@@ -221,7 +221,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
     aoTocar(b, () => {
       if (id in DELTA_ALTURA) acoes.ajustarAltura(DELTA_ALTURA[id]);
       else if (id === 'prancheta' || id === 'bancada') acoes.painelDaEtapa(true);
-      else if (id === 'montagem') acoes.montagemAutomatica(); // PROVISORIO: substituido pelo close na rodada 2
+      else if (id === 'montagem') acoes.montagemAutomatica(); // so no modo dev
       else acoes[id]();
     });
     botoes[id] = b;
@@ -287,7 +287,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
   let chave = '';
   function render(vm) {
     const ctx = contexto();
-    const jogando = ctx.iniciado && !ctx.painel && !ctx.pedidoAberto;
+    const jogando = ctx.iniciado && !ctx.painel && !ctx.pedidoAberto && !ctx.close;
     naObra = jogando && ctx.vista === 'primeira-pessoa';
     const t = vm.toque ?? { acao: null, botoes: [] };
     const novaChave = [jogando, naObra, ctx.vista, t.acao, t.botoes.join(','), emPe.matches, girarDispensado, ctx.iniciado].join('|');

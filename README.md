@@ -6,8 +6,9 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 - **Fase A** (`fase-a`): ambiente 3D do banheiro em primeira pessoa, planta baixa, pedido do cliente e estado do jogo.
 - **Fase P** (`fase-p`): etapas 2, 3 e 4 jogáveis (marcar pontos, chumbar caixinhas, passar eletrodutos).
 - **Fase D** (`fase-d`): etapas 5, 6 e 9 (prancheta, bancada de carretéis e puxar fios, ligar e testar; a 9 era a 7 antes da montagem), pontuação, custo e autosave. A fase do banheiro é jogável do início ao fim.
-- **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa). A elétrica da casa fica para a próxima rodada.
-- **Montagem, rodada 1** (`rodada1-modelo`): de 7 para 9 etapas — **7 Ligar módulos** e **8 Montar quadro** entre "Passar fios" e "Testar" (contrato em `docs/MONTAGEM.md`). Modelo puro em `src/jogo/montagem.js`; o teste usa o que está **instalado** no quadro. Enquanto o close 3D não existe, as etapas 7 e 8 mostram as pendências e têm **Montagem automática (provisório)**.
+- **Casa** (`casa`): editor de planta baixa e a casa gerada em 3D (primeira pessoa).
+- **Modo livre, rodada 3** (`rodada3-casa`): a casa desenhada ganha a elétrica inteira (as mesmas 9 etapas do banheiro, sem pedido do cliente). Ver "Modo livre (casa)".
+- **Montagem, rodada 1** (`rodada1-modelo`): de 7 para 9 etapas — **7 Ligar módulos** e **8 Montar quadro** entre "Passar fios" e "Testar" (contrato em `docs/MONTAGEM.md`). Modelo puro em `src/jogo/montagem.js`; o teste usa o que está **instalado** no quadro. As etapas 7 e 8 se jogam em close (rodada 2, `rodada2-close`): `src/montagemClose.js`, `src/cena/montagem3d.js`, `src/ui/closeUi.js`, `src/ui/closeLogica.js`; a montagem automática ficou só no modo dev (`?dev=1`: tecla 0 / botão no painel, `sim.montagem.automatica()`).
 
 ## Modos (tela inicial)
 
@@ -37,7 +38,7 @@ Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas co
 - ⚙: pé-direito (250–300, padrão 270) e **Mobiliar automaticamente**. Desfazer/refazer (↶ ↷, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z), Delete apaga a seleção, Esc cancela.
 - Zoom e vista: roda do mouse (no ponto), arrasto com botão do meio ou com espaço apertado, arrasto no vazio (Mover); no celular pinça e dois dedos. ⤢ enquadra a planta.
 - Salvamento automático em `localStorage` (`simulador-eletricista:projetos`, tudo em try/catch; sem armazenamento a tela avisa para exportar). ⇩ exporta `.json` (download), ⇧ importa (`input file`; o projeto entra como novo).
-- **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista) e o aviso "Elétrica da casa: na próxima atualização". No celular: joystick e arrastar para olhar, como no treino.
+- **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista; a elétrica fica salva) e as 9 etapas da elétrica em **modo livre** (abaixo). No celular: joystick e arrastar para olhar, como no treino.
 
 ### Geometria (pura, `src/jogo/planta/`)
 
@@ -60,7 +61,7 @@ Fase(casa) = {
   comodos: [{ id: 'sala' | 'quarto-1' | …, nome, tipo, areaMolhada, larguraCm, profundidadeCm,   // bbox interno
               areaM2, perimetroCm, retangulos: [{ x, z, larguraCm, profundidadeCm }] }],        // interior real
   box: [{ comodo, x, z, larguraCm, profundidadeCm, alturaRevestimentoCm: 210 }],
-  pedido: [],                                    // a próxima rodada preenche (por cômodo)
+  pedido: [],                                    // sem pedido: modo livre (src/jogo/normaComodos.js)
   porta: [{ id, comodo, paredeId, xInicio, xFim | zInicio, zFim, alturaCm, dobradica, lado }],   // compatível com o banheiro
   entrada: { x, z, yawGraus, portaId },          // nasce fora, de frente para a porta
   geometria: {
@@ -77,11 +78,28 @@ Fase(casa) = {
 }
 ```
 - `paredes` são retângulos sólidos (como no banheiro); `blocosDaFase` corta cada um pelos vãos de `geometria.aberturas` (vários por parede): trechos cheios `-a`, `-b`…, `-peitoril` (sob a janela, barra o jogador) e `-verga` (acima do vão). O banheiro continua usando `fase.porta`.
-- `areas` tem um retângulo por pedaço do interior; num cômodo em L há mais de um com o mesmo `comodo` (`bordas: 'emenda'` no lado comum). O AO falso de canto só escurece os lados `parede`. **Próxima rodada:** `src/jogo/obra.js` (superfícies por área) ainda trata cada retângulo como um cômodo inteiro — precisa olhar `bordas` para não ver parede na emenda de um cômodo em L.
+- `areas` tem um retângulo por pedaço do interior; num cômodo em L há mais de um com o mesmo `comodo` (`bordas: 'emenda'` no lado comum). O AO falso de canto só escurece os lados `parede`. `src/jogo/obra.js` (`superficieEm`) confere cada lado **no ponto**: do outro lado da face há outro retângulo do mesmo cômodo (emenda) ou nenhum sólido (linha virtual)? Então não é parede. Um cômodo em L é uma área lógica só (mesmo `comodo`).
 
 ### 3D da casa (`construirObra` com `fase.tipo === 'casa'`)
 
 Paredes fundidas por acabamento (reboco dentro, `fachada` = bloco cerâmico aparente com "luz do dia" falsa por emissivo da própria textura, para o lado de fora ficar claro sem sol entrando pela parede), vãos sem CSG (pedaços ao lado/abaixo/acima), contrapiso e laje únicos pela pegada da casa (cômodos + paredes: casa em L sem beiral sobrando), terreno de terra em volta com cerca invisível, azulejo/porcelanato/soleira no box, portas de madeira abertas 90° para o lado escolhido (a folha colide), janelas com o granito do peitoril para fora, móveis e louças da biblioteca e sombras de contato — tudo fundido numa malha por material (`fundirPorMaterial`). Uma lâmpada de obra por cômodo (malhas fundidas), mas só 4 luzes de verdade no PC (2 no celular), as do cômodo atual e as mais perto, trocadas a cada 0,2 s sem mudar o número de luzes (sem recompilar shader); a sombra (qualidade alta) acompanha a luz do cômodo atual. Planta baixa: câmera ortográfica sem laje e sem terreno.
+
+## Modo livre (casa)
+
+Depois de **Construir**, a casa é jogada nas mesmas 9 etapas do banheiro (`src/partida.js` é a mesma partida para os dois):
+
+| Etapa | Na casa |
+|---|---|
+| 1 · **Modo livre** | no lugar do "Pedido do cliente": janela que explica o modo e mostra, por cômodo, os mínimos da NBR 5410 (luz e TUG). Fica no canto (P / botão **Livre** no toque) com o cômodo atual, o resumo ao vivo e **Editar planta** |
+| 2 · Marcar pontos | tomada, interruptor, ponto de luz (laje) e chuveiro (parede do box do banheiro) em **qualquer cômodo e parede** (cômodo em L incluído), pela mira, como no banheiro. Só pede **pelo menos um ponto** (nada de pedido) |
+| 3 e 4 | caixinhas e eletrodutos iguais (parede e laje; a laje passa por cima das paredes internas) |
+| 5 · Dimensionar | quantos circuitos quiser (+ Iluminação/TUG/TUE na prancheta). Se os circuitos não cabem no trilho de 12 módulos do quadro, vira pendência com o motivo |
+| 6 · Passar fios | igual (bancada, segurar E no quadro) |
+| 7 e 8 | close das caixas e do quadro da casa (`fase.geometria.quadro`, posto no editor com a ferramenta Quadro em qualquer parede). Interruptor paralelo pode ser usado como simples |
+| 9 · Testar | motor + montagem (desarme, aquecimento, choque, fora da norma) e, como **aviso**, os mínimos por cômodo (`minimo_luz_comodo`, `minimo_luz_potencia`, `minimo_tug_comodo`, `regras.json` → `minimosPorComodo`). Regras do pedido não se aplicam. Nota final = segurança (sem obra de referência nem prazo) |
+
+Voltar (Backspace) e **Corrigir** no resultado voltam a qualquer etapa sem apagar nada. **Salvamento**: um save por casa (`simulador-eletricista:obra:casa-<projetoId>`, versão 3, com a assinatura da planta); o banheiro continua na chave de sempre. Se a planta for editada depois, ao construir de novo `conferirPlanta` tira os pontos que ficaram fora de parede/laje (com caixa e eletrodutos) e os eletrodutos que saíam do quadro antigo, e volta para "Marcar pontos" com um aviso.
+Dev: depois de construir, `window.sim` passa a falar com a partida da casa (`sim.jogo`, `sim.montagem`, `sim.resultado()`, `sim.montagemClose`…) e `sim.casa` continua com `editor`, `construir()`, `editarPlanta()`, `partida()`. e2e: `node testes/e2e/casa.e2e.mjs [url] [pasta|-] [pc|toque|ambos]`.
 
 ## Como rodar
 
@@ -124,8 +142,8 @@ Enter conclui a etapa (só avança sem pendências), Backspace volta uma etapa (
 | 4 · Eletrodutos | Ø 20, 25, 32 mm | clique no QD ou numa caixa começa; clique na parede/laje põe ponto de passagem (trechos ortogonais; parede ↔ laje pela quina, parede ↔ outra parede pela laje); clique noutra caixa/QD termina; clique direito desfaz o último ponto; Esc cancela; Delete remove o eletroduto mirado |
 | 5 · Dimensionar | — | prancheta em tela cheia (Q fecha/abre): cria circuitos (+ Iluminação/TUG/TUE), põe cada ponto num circuito, informa a potência prevista (vazia por padrão), escolhe qual luz o interruptor comanda, seção, disjuntor e DR (não, próprio do circuito ou geral do quadro). Mostra só a soma de potência e o comprimento (Dijkstra, sem sobra); calculadora de bolso W ÷ V |
 | 6 · Passar fios | 1–9 circuito | bancada (Q): para cada circuito, condutores com função, cor e seção (nada vem pronto). No 3D: mire o quadro e segure E ~1,5 s para puxar os fios do circuito escolhido; pontas coloridas saem das caixas e entram no disjuntor |
-| 7 · Ligar módulos | 1 | **provisório (até o close 3D)**: o painel lista as pendências (módulo em cada caixa, fios nos bornes, módulo parafusado); tecla 1, botão **Montagem automática (provisório)** ou **Montar (provisório)** no toque monta tudo certo (módulo do ponto, decape 11 mm, fios nos bornes, aperto, parafuso e espelho). Por código: `sim.montagem.*` |
-| 8 · Montar quadro | 1 | **provisório**: pendência = toda ponta que chega no quadro ligada; a montagem automática põe DR geral + disjuntores curva C no trilho, fases nas saídas, neutros e terras nas barras, etiquetas e tampa |
+| 7 · Ligar módulos | no close: 1 Mão, 2 Desencapador, 3 Chave de fenda, 4 Etiqueta | mire uma caixa com fios e **Usar** (clique, E ou botão Usar no toque) entra no **close** (Esc ou ← Voltar sai). Escolha o módulo na barra de baixo (tomada 10 A/20 A, interruptor simples/paralelo, bocal, plafon, conector do chuveiro, com preço): ele fica na mão, de costas. Para cada fio: **Mão** toca na ponta (pega), **Desencapador** segurando na ponta descasca (medidor em mm ao vivo; soltar fixa — o ideal é 10–12 mm, dá para errar pra menos ou pra mais), **Mão** toca no borne (L, N, ⏚, centro/rosca…; até 2 fios por borne; também dá para arrastar a ponta até o borne) e o fio faz a curva até lá, **Chave** segurando no parafuso ~0,6 s aperta (catraca). Mão num fio ligado solta. **Parafusar módulo** (só com os fios ligados) leva o módulo para a caixa; **Encaixar espelho** fecha (estalo). Ctrl+Z / Backspace / botão Desfazer desfaz a última ação. Arrastar no vazio orbita; roda/pinça dá zoom; botão direito ou dois dedos arrastam a vista |
+| 8 · Montar quadro | iguais | mire o quadro e **Usar**. Na barra: Disjuntor (1P/2P, curva B/C, 10–50 A), DR 25/40/63 A, DDR e DPS com preço; **arraste** até o trilho (12 posições; encaixa com estalo no espaço livre mais perto — ou toque no item e depois no trilho); arrastar um componente encaixado muda de lugar (os fios dele soltam) e soltar fora do trilho tira. Fios como na caixa: fase na **saída (embaixo)** do disjuntor, neutro e terra nos furos das **barras** azul e verde, apertar cada parafuso. **Etiqueta** + tocar no componente escolhe o circuito (C1 LUZ, C2 TUG, C3 CHUV., GERAL). **Fechar tampa** (reabrir permitido). O 3D é sempre derivado de `estado.montagem` |
 | 9 · Testar | — | clique no geral e em cada disjuntor do quadro (desarme: a alavanca cai com estalo; aquecimento: eletroduto pulsa vermelho-alaranjado; choque: faísca e marcador vermelho; fora da norma/incompleto: marcador amarelo; aprovado: marcador verde e a luz acende; o chuveiro do box liga e sai água, com brasa no corpo se o cabo aquece, faísca se dá choque e seco se desarma ou o circuito não fecha; o DR geral fica ao lado do geral e acompanha o geral). Clique no interruptor liga/desliga a luz. Enter abre o resultado (notas, falhas, avisos, medidas, material; Corrigir volta a uma etapa mantendo o trabalho; Nova obra zera) |
 
 Modo dev (`npm run dev` ou `?dev=1`): contador de FPS no canto e `window.sim` para debug.
@@ -137,7 +155,7 @@ Etapas 2–4 por código: `sim.etapa(id)`, `sim.marcarPonto(tipo, x, y, z)`, `si
 (instalação correta do banheiro), `sim.comprimentos()` (Dijkstra até o QD),
 etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dimensionar-erros'|'montagem-erros')` (`quadro` = banheiro montado e aprovado; `erros` = erros de projeto com a montagem certa; `montagem-erros` = projeto certo e cada regra da montagem errada), `sim.criarCircuito(tipo)`, `sim.atualizarCircuito(id, campos)`, `sim.atribuir(pontoId, cid)`, `sim.potencia(pontoId, va)`, `sim.comando(intId, luzId)`,
 `sim.condutor(cid, funcao, cor, secao)`, `sim.puxar(cid)`,
-`sim.montagem.fios(onde?)`, `.bornesDaCaixa(cx)`, `.bornesDoQuadro()`, `.colocarModulo(cx, { tipo, correnteA? })`, `.decapar(fio, mm)`, `.ligar(fio, borne)`, `.desligar(fio)`, `.apertar(borne)`, `.fixar(cx)`, `.espelho(cx)`, `.encaixar(componente, posicao)`, `.removerComponente(id)`, `.etiquetar(id, circuitoId|'geral')`, `.tampa(fechada)`, `.pendencias()`, `.verificar()`, `.instalacao()`, `.automatica()`, `.estado()`, `sim.segurarE(true|false)`, `sim.painel(abrir)`, `sim.disjuntor('geral'|cid)`, `sim.ligarTudo()`, `sim.interruptor(pontoId)`, `sim.efeitos()`, `sim.resultado()`, `sim.finalizar()`, `sim.novaObra()`, `sim.tempo(s)`, `sim.salvarAgora()`, `sim.forcarMira()` (mira e fita sem travar o mouse), `sim.alvo()`, `sim.clicar()`, `sim.remover()`, `sim.rolar(dy)`, `sim.ferramenta(n)`, `sim.concluir()`, `sim.voltar()`.
+`sim.montagem.fios(onde?)`, `.bornesDaCaixa(cx)`, `.bornesDoQuadro()`, `.colocarModulo(cx, { tipo, correnteA? })`, `.decapar(fio, mm)`, `.ligar(fio, borne)`, `.desligar(fio)`, `.apertar(borne)`, `.fixar(cx)`, `.espelho(cx)`, `.encaixar(componente, posicao)`, `.removerComponente(id)`, `.etiquetar(id, circuitoId|'geral')`, `.tampa(fechada)`, `.pendencias()`, `.verificar()`, `.instalacao()`, `.automatica()` (só dev), `.estado()`, `sim.montagemClose.entrar('cx-<pontoId>'|'quadro')`, `.sair()`, `.ferramenta(id)`, `.desfazer()`, `.estado()` (ferramenta, ponta na mão, alvos na tela em px, centros do trilho, dica), `sim.segurarE(true|false)`, `sim.painel(abrir)`, `sim.disjuntor('geral'|cid)`, `sim.ligarTudo()`, `sim.interruptor(pontoId)`, `sim.efeitos()`, `sim.resultado()`, `sim.finalizar()`, `sim.novaObra()`, `sim.tempo(s)`, `sim.salvarAgora()`, `sim.forcarMira()` (mira e fita sem travar o mouse), `sim.alvo()`, `sim.clicar()`, `sim.remover()`, `sim.rolar(dy)`, `sim.ferramenta(n)`, `sim.concluir()`, `sim.voltar()`.
 
 ## Estrutura
 
@@ -158,7 +176,10 @@ etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dime
 | `src/jogo/montagem.js` | Etapas 7 e 8: pontas de fio (`fiosDaObra`), bornes (`bornesDaCaixa`, `bornesDoQuadro`, `posicaoBorne`), módulos, decape, ligar/apertar, trilho DIN (`encaixarComponente`), etiquetas e tampa, `pendenciasModulos`/`pendenciasQuadro`, `instalacaoMontada` (o instalado para o motor) e `verificarMontagem` (regras `montagem_*`). |
 | `src/jogo/teste.js` | Etapa 9: geral/disjuntores/interruptores, `prepararInstalacao` e `resultadoDoTeste` (motor com o instalado + falhas da montagem), `efeitosDoTeste` (o que a cena mostra). |
 | `src/jogo/pontuacao.js` | Notas de segurança, custo e tempo, lista de material e custo (módulos, suportes, espelhos e componentes **instalados**; sem trilho, o dimensionado), custo da referência (banheiro montado), `avaliarObra`. |
-| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). Versão 2; save da versão 1 (7 etapas) é migrado. |
+| `src/jogo/salvamento.js` | Autosave (storage injetado, tudo em try/catch). Versão 3 (assinatura da planta, um save por casa); saves das versões 1 (7 etapas) e 2 são migrados. |
+| `src/jogo/normaComodos.js` | Modo livre: `ehModoLivre` (fase sem pedido), mínimos da NBR 5410 por cômodo (`minimoTug`, `minimoLuzVA`, `resumoComodos`) e os avisos do teste. |
+| `src/jogo/conferirPlanta.js` | Casa editada depois da elétrica: tira o que ficou fora da planta nova. |
+| `src/partida.js` | Uma partida (estado, cena, HUD, painéis, interação, close, som, toque, autosave e `sim`) para qualquer fase: banheiro e casa. |
 | `src/jogo/exemplo.js` | Instalação correta do banheiro (e uma com erros) montada pelas mesmas funções da interface (testes, `sim.exemplo`, QA e custo de referência); `modulosExemplo`/`quadroExemplo` (montagem certa de qualquer circuito puxado), `montarExemploMontado`, `montarExemploMontagemComErros`. |
 | `src/interacao.js` | Mouse/teclado → ações das etapas; entrega ao HUD o que mostrar. Sem three.js. |
 | `src/cena/eletrica.js` | Desenha pontos, caixas e eletrodutos a partir do estado; mira (raycast), fita 3D e prévia do traçado; símbolos na planta; eletroduto aquecendo. |
@@ -170,8 +191,8 @@ etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dime
 | `src/ui/` | HUD em HTML/CSS, tela inicial (Treino: banheiro / Construir casa), prancheta, bancada, resultado e contador de FPS. Não conhece three.js. |
 | `src/jogo/planta/` | Planta baixa pura (geometria, análise, mobília, projeto, fase, modelos, armazenamento). Ver "Editor de planta". |
 | `src/editor/` | Editor de planta: `editor.js` (DOM, ponteiro, teclado), `desenho.js` (canvas 2D), `vista.js` (zoom/pan, puro), `listaProjetos.js`. |
-| `src/casa/modoCasa.js` | Lista → editor → casa 3D (HUD da casa, toque) e de volta. |
-| `src/main.js` | Liga estado, cena e HUD. |
+| `src/casa/modoCasa.js` | Lista → editor → casa 3D (uma partida em modo livre) e de volta. |
+| `src/main.js` | Tela inicial, banheiro (uma partida) e Construir casa. |
 | `VALIDACAO.md` | Valores que ainda precisam ser validados pelo Kauan. |
 
 ## Visual e biblioteca de móveis
@@ -191,6 +212,7 @@ etapas 5–9: `sim.exemplo('dimensionar'|'fios'|'modulos'|'quadro'|'erros'|'dime
 - **Caixas chumbadas** (`eletrica.js`): caixa 3D de `pecas.js` com o remendo de argamassa; a parede (e o azulejo e a laje) some dentro da boca (`definirAberturas` em `materiais.js`: discard no shader, até 32 caixas), então o copo, as orelhas e os knockouts aparecem com profundidade de verdade. Rasgo escuro no bloco sob cada trecho de eletroduto na parede; corrugado com anéis em relevo (normal map), cores do item 23 do `VALIDACAO.md`.
 - **Peças elétricas** (`pecas.js`, cm → m, geometria fundida por material e em cache, partes animáveis): `trilhoDin({modulos})`, `disjuntorDin({polos, correnteA, curva})`, `drBipolar({correnteA, sensibilidadeMa})`, `dps({kA})`, `barramento({tipo:'terra'|'neutro', furos})`, `quadroDistribuicao({modulos=12, larguraCm, alturaCm, profundidadeCm})` (+ `encaixarNoQuadro`, `pontoDoModelo`, `POSICAO_GERAL`), `caixaEmbutir({tipo:'4x2'|'4x4'|'octogonal', chumbada})` (cor única em `COR_CAIXA`), `suporte({tipo})`, `moduloTomada({correnteA})`, `moduloInterruptor({tipo:'simples'|'paralelo'})`, `espelho({tipo})`, `bocalLampada({acesa})`, `pontaDeFio({cor, secaoMm2, comprimentoCm, decapeMm})`, `fioCurvo({de, ate, dirDe, dirAte, cor, secaoMm2, decapeMm})`, `chaveDeFenda()`, `alicateDesencapador()`. Estado/animação: `ligarDisjuntor`, `ligarInterruptor`, `apertarBorne`, `apertarBotaoTeste`, `acenderLampada`, `definirEtiqueta`, `abrirPorta`, `definirTampa`, `destacarCaixa`, `animarPecas(raiz, dt)`, `bornesNoMundo(peca)`. Bornes em `userData.bornes[nome] = { pos, dir, parafuso }` com os nomes do contrato (`docs/MONTAGEM.md`); referenciais no cabeçalho do arquivo (quadro: mm a partir da ponta esquerda do trilho, como `src/jogo/montagem.js`). Catálogo: `/catalogo.html?pecas` (setas ← → ou ◀ ▶; `catalogo.peca(i)`).
 - **Close** (`close.js`, ligado em `criarCena` como `cena.close`): `entrar(alvo, opcoes)` (Object3D ou `{ pos cm | centro m, normal, raioCm }`; transição de 0,5 s, solta o pointer lock), `sair()` (volta exatamente e trava o mouse de novo no PC), órbita ±25° (arrastar), zoom (roda / pinça) sem atravessar parede, `escolher(x, y)`, `arrastar.iniciar/mover/soltar` com encaixe, `ferramenta('chave'|'desencapador'|'mao'|null)` (gizmo que segue o cursor/dedo), `animarFerramenta`, eventos `ao('toque'|'pressionar'|'soltar'|'entrou'|'saiu'|'tecla', fn)`. Enquanto ativo a mira do jogo é `null` e o close fica com o teclado (Esc sai). Dev: `sim.close.demo('quadro'|'caixa')`, `sim.close.sair()`, `sim.close.estado()`; e2e: `node testes/e2e/close.e2e.mjs [url] [pasta]`.
+- **Montagem em close** (etapas 7 e 8): `src/cena/montagem3d.js` desenha cada caixa com fios e o quadro (`quadroDistribuicao` na posição de `fase.geometria.quadro`, porta aberta a 172°) sempre a partir de `estado.montagem` (descrição pura em `src/jogo/montagemVista.js`); `src/montagemClose.js` liga os eventos do close (`pressionar`/`soltar`/`toque`/`cancelar`) às funções puras de `montagem.js` com desfazer; `src/ui/closeLogica.js` (Vitest) decide alvo do toque, ação de cada ferramenta, mm do decape, encaixe no trilho, dica e inventário; `src/ui/closeUi.js` é a barra (ferramentas, inventário com preço, ações), dica, pendências, medidor do decape, etiquetas e marcadores. O close ganhou pan (botão direito/Shift ou dois dedos) e enquadra a peça no meio da área livre entre as barras. Etapa 9: o quadro do teste mostra os componentes **instalados** no trilho. e2e: `node testes/e2e/montagem.e2e.mjs [url] [pasta|-] [pc|toque|ambos]`.
 - **Som** (`som.js`, Web Audio sintetizado, nada de arquivo): `som.tocar('encaixe'|'catraca'|'disjuntorLiga'|'disjuntorDesarma'|'lampada'|'faisca'|'rasgar'|'chumbar'|'passo'|'interruptor')`, `som.loop('rasgar').parar()`, `som.mudo`. Liga no primeiro gesto; botão de mudo no topo do HUD (`src/ui/botaoMudo.js`, salvo em `localStorage` com try/catch). `src/somDoJogo.js` liga os sons ao estado: rasgar enquanto segura E na etapa 3, batida + poeira (`cena.efeitos.poeira`) ao chumbar, estalo do disjuntor, desarme + faísca, lâmpada e interruptor no teste. Dev: `sim.som.tocar(nome)`, `sim.som.passos(true)`.
 - **Teste**: a lâmpada é o bocal + bulbo de `pecas.js` (vidro com reflexo apagada; emissivo + halo aditivo acesa) e a luz do cômodo acende; tomada/interruptor aparecem montados (suporte, módulo e espelho do tamanho da caixa).
 
@@ -215,7 +237,8 @@ Instalacao = {
 // O interruptor guarda `comandaId` (id da luz que ele comanda).
 // DR: sem DR (temDR false), DR próprio (temDR true) ou DR geral do quadro (temDR true + drGeral true; o motor só lê temDR, o custo conta o DR geral uma vez).
 // estado.teste (etapa 9): { geral, disjuntores: { C1: 'ligado'|'desligado'|'desarmado' }, testados, interruptores, tentativas }; zera ao sair da etapa 9.
-// Save (localStorage 'simulador-eletricista:obra'): { versao: 2, faseId, salvoEm, tempoS, finalizado, estado }.
+// Save (localStorage 'simulador-eletricista:obra'; casa: '…:obra:casa-<projetoId>'): { versao: 3, faseId, salvoEm, tempoS, finalizado, assinaturaFase, estado }.
+// Versao 2: igual sem assinaturaFase (migra com assinatura null).
 // Versao 1 (7 etapas): etapas 1-6 iguais; quem estava no teste vai para "Ligar módulos"; montagem vazia.
 
 estado.montagem = {                       // etapas 7 e 8 (src/jogo/montagem.js); fora da instalacao

@@ -360,9 +360,12 @@ export function disjuntorDin({ polos = 1, correnteA = 10, curva = 'C' } = {}) {
   });
 }
 
-/** DR bipolar (2 modulos) com botao de teste (parte 'botao'). Bornes 'in:1','in:2','out:1','out:2'. */
-export function drBipolar({ correnteA = 40, sensibilidadeMa = 30 } = {}) {
-  return peca('drBipolar', { correnteA, sensibilidadeMa }, (c, m) => {
+/**
+ * DR bipolar (2 modulos) com botao de teste (parte 'botao'). Bornes 'in:1','in:2','out:1','out:2'.
+ * curva ('B'|'C'): disjuntor DR (DDR 1P+N), impresso 'C16 30mA' em vez de '40A 30mA'.
+ */
+export function drBipolar({ correnteA = 40, sensibilidadeMa = 30, curva = null } = {}) {
+  return peca('drBipolar', { correnteA, sensibilidadeMa, curva }, (c, m) => {
     const W = MODULO_DIN_CM * 2 - 0.04;
     corpoDin(c, m, W, { pescocoMat: m.cinzaClaro });
     for (let p = 1; p <= 2; p++) {
@@ -375,7 +378,7 @@ export function drBipolar({ correnteA = 40, sensibilidadeMa = 30 } = {}) {
     const b = c.parte('botao', [0.95, -0.2, PESCOCO.z]);
     b.add(m.botaoTeste, cilZ(0.34, 0.32, 16));
     etiquetaDin(c, m, W, -0.6);
-    return { extra: { larguraModulos: 2, polos: 2, correnteA, sensibilidadeMa }, apos: aposDin(`${correnteA}A ${sensibilidadeMa}mA`, 1.35, -0.6) };
+    return { extra: { larguraModulos: 2, polos: 2, correnteA, sensibilidadeMa, curva }, apos: aposDin(`${curva ? `${curva}${correnteA}` : `${correnteA}A`} ${sensibilidadeMa}mA`, 1.35, -0.6) };
   });
 }
 
@@ -862,6 +865,24 @@ export function espelho({ tipo = '4x2' } = {}) {
   });
 }
 
+/**
+ * Conector do chuveiro (barra de bornes com 3 posicoes F, N e PE): corpo branco, bornes de latao com parafuso na
+ * frente (+z) e o furo do fio em cima (o fio entra de cima: dir +y). Origem no centro do corpo.
+ */
+export function conectorChuveiro() {
+  return peca('conectorChuveiro', {}, (c, m) => {
+    c.cx(m.branco, [-3.3, 3.3], [-0.9, 0.9], [-0.7, 0.7], 0.12);
+    for (const [n, x] of [['F', -2.1], ['N', 0], ['PE', 2.1]]) {
+      c.cx(n === 'PE' ? m.terra : m.brancoFosco, [x - 0.85, x + 0.85], [-0.95, 0.95], [0.68, 0.72]);
+      c.add(m.latao, T(cilZ(0.5, 0.06, 14), x, 0, 0.7));
+      c.parafuso(`parafuso:${n}`, [x, 0, 0.74], { raio: 0.34 });
+      c.add(m.furo, T(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 12), x, 0.9, 0));
+      c.borne(n, [x, 0.9, 0], [0, 1, 0], `parafuso:${n}`);
+    }
+    return { extra: { posicoes: 2 } };
+  });
+}
+
 // ---------------- lampada ----------------
 let haloMat = null;
 function materialHalo() {
@@ -899,8 +920,14 @@ export function bocalLampada({ acesa = false } = {}) {
     for (const x of [-0.45, 0, 0.45]) c.add(m.filamento, T(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 5).rotateX(PI / 2), x, 0, 11.2));
     const v = c.parte('vidro', [0, 0, 0]);
     v.add(m.vidroApagado, tornoZ([[1.5, 7.7], [2.2, 8.4], [2.9, 9.7], [3.0, 11.0], [2.85, 12.4], [2.35, 13.8], [1.45, 14.9], [0, 15.4]], 28));
-    c.borne('F', [-1.3, 0, 0], [0, 0, -1]);
-    c.borne('N', [1.3, 0, 0], [0, 0, -1]);
+    // Bornes atras (no fundo da base): plaquinha de latao e parafuso de cada lado.
+    for (const [n, x] of [['F', -1.3], ['N', 1.3]]) {
+      const xp = x + Math.sign(x) * 0.9;
+      c.add(m.furo, T(cilZ(0.36, 0.02, 12), x, 0, -0.02));
+      c.add(m.latao, T(cilZ(0.45, 0.06, 12), xp, 0, -0.06));
+      c.parafuso(`parafuso:${n}`, [xp, 0, -0.06], { raio: 0.3, normal: '-z' });
+      c.borne(n, [x, 0, 0], [0, 0, -1], `parafuso:${n}`);
+    }
     return { extra: { centroLuz: cm(0, 0, 11.5) } };
   });
   g.userData.bornes.R = g.userData.bornes.F;
@@ -1208,6 +1235,8 @@ export const CATALOGO_PECAS = [
   { nome: 'Interruptor paralelo', criar: () => moduloInterruptor({ tipo: 'paralelo' }) },
   { nome: 'Espelho 4x2', criar: () => espelho({ tipo: '4x2' }) },
   { nome: 'Espelho 4x4', criar: () => espelho({ tipo: '4x4' }) },
+  { nome: 'Conector do chuveiro', criar: () => conectorChuveiro() },
+  { nome: 'Disjuntor DR (DDR) C16', criar: () => drBipolar({ correnteA: 16, curva: 'C' }) },
   { nome: 'Bocal + lampada (acesa)', criar: () => bocalLampada({ acesa: true }) },
   { nome: 'Bocal + lampada (apagada)', criar: () => bocalLampada({ acesa: false }) },
   { nome: 'Ponta de fio 2,5 mm2', criar: () => pontaDeFio({ cor: 'preto', decapeMm: 12 }) },

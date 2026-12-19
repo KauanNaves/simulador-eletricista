@@ -1,0 +1,106 @@
+// Descricao pura do que esta numa caixa ou no quadro durante a montagem (etapas 7 e 8): pontas com decape e borne,
+// bornes com os fios e o aperto, componentes do trilho com etiqueta e os circuitos que protegem. A cena
+// (src/cena/montagem3d.js) desenha isso e a UI do close (src/ui/closeUi.js) mostra rotulos e dicas.
+// Sem three.js e sem DOM.
+import {
+  QUADRO, GERAL_ETIQUETA, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
+  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos,
+} from './montagem.js';
+import { idCaixa } from './obra.js';
+
+/** Largura (modulos DIN de 18 mm) do componente. */
+export const larguraComponente = (c) => TIPOS_COMPONENTE[c.tipo]?.largura(c) ?? 1;
+
+// ---------- etiquetas ----------
+/** Texto curto da etiqueta: 'GERAL', 'C1 LUZ', 'C2 TUG', 'C3 CHUV.' (chuveiro) ou 'C4 TUE'. */
+export function textoEtiqueta(estado, alvo) {
+  if (!alvo) return '';
+  if (alvo === GERAL_ETIQUETA) return 'GERAL';
+  const c = estado.instalacao.circuitos.find((k) => k.id === alvo);
+  if (!c) return String(alvo);
+  const temChuveiro = estado.instalacao.pontos.some((p) => p.circuitoId === c.id && p.tipo === 'chuveiro');
+  const tipo = c.tipo === 'iluminacao' ? 'LUZ' : c.tipo === 'tug' ? 'TUG' : temChuveiro ? 'CHUV.' : 'TUE';
+  return `${c.id} ${tipo}`;
+}
+
+/** Escolhas da etiqueta: um item por circuito e o geral. */
+export function opcoesEtiqueta(estado) {
+  const nomeTipo = { iluminacao: 'iluminação', tug: 'tomadas (TUG)', tue: 'uso específico (TUE)' };
+  return [
+    ...estado.instalacao.circuitos.map((c) => ({ id: c.id, texto: textoEtiqueta(estado, c.id), nome: `${c.id} · ${c.nome || nomeTipo[c.tipo] || c.tipo}` })),
+    { id: GERAL_ETIQUETA, texto: 'GERAL', nome: 'Geral / DR geral' },
+  ];
+}
+
+// ---------- descricao do lugar (o que o 3D e a UI mostram) ----------
+const ORDEM_FUNCAO = { fase: 0, retorno: 1, neutro: 2, terra: 3 };
+const NOME_FUNCAO = { fase: 'fase', neutro: 'neutro', terra: 'terra', retorno: 'retorno' };
+export const nomeFuncao = (f) => NOME_FUNCAO[f] ?? f;
+
+function fiosDoLugar(estado, fase, onde, local, bornesValidos) {
+  const pontas = fiosEm(estado, fase, onde);
+  const porFio = new Map(local.ligacoes.filter((l) => bornesValidos.has(l.borne)).map((l) => [l.fio, l]));
+  return pontas
+    .map((p) => {
+      const l = porFio.get(p.id);
+      return { id: p.id, circuitoId: p.circuitoId, funcao: p.funcao, indice: p.indice, cor: p.cor, secaoMm2: p.secaoMm2, decapeMm: Number(local.decapados?.[p.id]) || 0, borne: l?.borne ?? null, apertado: !!l?.apertado };
+    })
+    .sort((a, b) => a.circuitoId.localeCompare(b.circuitoId) || (ORDEM_FUNCAO[a.funcao] ?? 9) - (ORDEM_FUNCAO[b.funcao] ?? 9) || a.indice - b.indice);
+}
+
+function bornesComFios(lista, fios) {
+  return lista.map((b) => {
+    const nele = fios.filter((f) => f.borne === b.id);
+    return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= MAX_FIOS_POR_BORNE };
+  });
+}
+
+/**
+ * Caixa: { onde, ponto, tipoCaixa, modulo, fixado, espelho, pedeEspelho, fios: [{ id, funcao, cor, secaoMm2, decapeMm,
+ * borne, apertado, circuitoId }], bornes: [{ id, nome, rotulo, papel, fios, apertado, cheio }], pendencias }.
+ */
+export function descreverCaixa(estado, fase, cx) {
+  const local = montagemDe(estado).caixas[cx] ?? { modulo: null, ligacoes: [], decapados: {}, fixado: false, espelho: false };
+  const lista = bornesDaCaixa(estado, cx);
+  const fios = fiosDoLugar(estado, fase, cx, local, new Set(lista.map((b) => b.id)));
+  const ponto = estado.instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
+  const caixa = (estado.instalacao.caixas || []).find((c) => c.id === cx);
+  return {
+    onde: cx,
+    ponto,
+    tipoCaixa: caixa?.tipo ?? '4x2',
+    modulo: local.modulo,
+    fixado: !!local.fixado,
+    espelho: !!local.espelho,
+    pedeEspelho: !!local.modulo && temEspelho(local.modulo.tipo),
+    fios,
+    bornes: bornesComFios(lista, fios),
+    pendencias: ponto ? pendenciasModulos(estado, fase).filter((p) => p.id === ponto.id) : [],
+  };
+}
+
+/**
+ * Quadro: { onde: 'quadro', trilho: [{ posicao, componente, largura, etiqueta, textoEtiqueta, circuitos }], fios,
+ * bornes (dos componentes e das barras, com fios/apertado), tampa, pendencias }.
+ */
+export function descreverQuadro(estado, fase) {
+  const q = montagemDe(estado).quadro;
+  const lista = bornesDoQuadro(estado);
+  const fios = fiosDoLugar(estado, fase, QUADRO, q, new Set(lista.map((b) => b.id)));
+  const prot = protecaoDosCircuitos(estado, fase);
+  const circuitosDe = (id) => [...prot].filter(([, p]) => p.protecao?.id === id).map(([cid]) => cid);
+  const trilho = [...q.trilho]
+    .sort((a, b) => a.posicao - b.posicao)
+    .map((t) => ({ posicao: t.posicao, componente: t.componente, largura: larguraComponente(t.componente), etiqueta: q.etiquetas[t.componente.id] ?? null, textoEtiqueta: textoEtiqueta(estado, q.etiquetas[t.componente.id]), circuitos: circuitosDe(t.componente.id) }));
+  return { onde: QUADRO, trilho, fios, bornes: bornesComFios(lista, fios), tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase) };
+}
+
+/** Rotulo do borne para mostrar ao lado dele (caixa: L, N, ⏚...; quadro: 'saída', 'entrada', 'N 3', '⏚ 3'). */
+export function rotuloBorne(b) {
+  if (b.rotulo) return b.rotulo;
+  if (b.lado === 'barra') return `${b.barra === 'terra' ? '⏚' : 'N'}${b.furo}`;
+  if (b.lado === 'terra') return '⏚';
+  if (b.lado === 'saida') return b.polo && b.id.endsWith(`:${b.polo}`) ? `saída ${b.polo}` : 'saída';
+  return 'entrada';
+}
+

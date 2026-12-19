@@ -7,6 +7,7 @@ import { sincronizarComprimentos, rotaCircuito } from './circuitos.js';
 import { distribuirCircuitos, fiosPuxados } from './fios.js';
 import { distanciasAoQuadro } from './tracado.js';
 import { instalacaoMontada, verificarMontagem } from './montagem.js';
+import { avisosNormaComodos } from './normaComodos.js';
 
 export const GERAL = 'geral';
 
@@ -21,12 +22,15 @@ export function prepararInstalacao(estado, fase) {
   return distribuirCircuitos(sincronizarComprimentos(estado, fase), fase).instalacao;
 }
 
-/** Motor (com os disjuntores e DR instalados) + falhas da montagem. Itens 'boa_pratica' da montagem viram avisos. */
+/**
+ * Motor (com os disjuntores e DR instalados) + falhas da montagem. Itens 'boa_pratica' da montagem viram avisos.
+ * Modo livre (casa sem pedido): os minimos da NBR 5410 por comodo entram como avisos (normaComodos.js).
+ */
 export function resultadoDoTeste(estado, fase, regras) {
   const r = testarInstalacao(instalacaoMontada(estado, fase), fase, regras);
   const m = verificarMontagem(estado, fase, regras);
   const falhas = [...r.falhas, ...m.filter((f) => f.tipo !== 'boa_pratica')];
-  const avisos = [...r.avisos, ...m.filter((f) => f.tipo === 'boa_pratica')];
+  const avisos = [...r.avisos, ...m.filter((f) => f.tipo === 'boa_pratica'), ...avisosNormaComodos(estado.instalacao, fase, regras)];
   return { ...r, aprovado: falhas.length === 0, falhas, avisos };
 }
 

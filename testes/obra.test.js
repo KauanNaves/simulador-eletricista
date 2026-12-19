@@ -121,3 +121,30 @@ describe('etapa 3: caixinhas', () => {
     expect(v.instalacao).toBe(e.instalacao);
   });
 });
+
+import { projetoParaFase } from '../src/jogo/planta/fase.js';
+import { projetoCasaL } from './fixtures/casaL.js';
+
+describe('casa: comodo em L (varios retangulos em geometria.areas)', () => {
+  const casa = projetoParaFase(projetoCasaL()).fase;
+  it('a sala em L tem dois retangulos e e um comodo so', () => {
+    expect(casa.geometria.areas.filter((a) => a.comodo === 'sala')).toHaveLength(2);
+    expect(casa.comodos.map((c) => c.id)).toEqual(['sala', 'quarto']);
+  });
+  it('a emenda entre os retangulos nao e parede (no trecho comum), o resto do mesmo lado e', () => {
+    // z = 292.5: lado de baixo do retangulo grande; de x 7.5 a 192.5 continua a perna do L (emenda)
+    expect(superficieEm(casa, { x: 100, y: 120, z: 292.5 })).toBeNull();
+    expect(superficieEm(casa, { x: 300, y: 120, z: 292.5 })).toMatchObject({ tipo: 'parede', comodo: 'sala', normal: { x: 0, y: 0, z: -1 } });
+    // parede da perna do L (x = 192.5) e a do fundo da perna (z = 492.5)
+    expect(superficieEm(casa, { x: 192.5, y: 120, z: 400 })).toMatchObject({ comodo: 'sala', normal: { x: -1, y: 0, z: 0 } });
+    expect(superficieEm(casa, { x: 60, y: 120, z: 492.5 })).toMatchObject({ comodo: 'sala', normal: { x: 0, y: 0, z: -1 } });
+  });
+  it('encaixa na face do retangulo certo e marca ponto em qualquer parede de qualquer comodo', () => {
+    let e = irParaEtapa(criarEstado(casa), 'marcar-pontos');
+    e = marcarPonto(e, casa, 'tomada', { x: 191.8, y: 30.4, z: 420 });
+    e = marcarPonto(e, casa, 'tomada', { x: 593, y: 30, z: 150 });
+    e = marcarPonto(e, casa, 'luz', { x: 100, y: 270, z: 400 });
+    e = marcarPonto(e, casa, 'tomada', { x: 100, y: 30, z: 292.5 }); // ar (emenda): nao marca
+    expect(e.instalacao.pontos.map((p) => [p.comodo, p.posicao.x, p.posicao.z])).toEqual([['sala', 192.5, 420], ['quarto', 592.5, 150], ['sala', 100, 400]]);
+  });
+});

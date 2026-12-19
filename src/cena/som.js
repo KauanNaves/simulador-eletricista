@@ -7,7 +7,7 @@
 //       const h = som.loop('rasgar'); h.parar() // som continuo (rasgar parede enquanto segura)
 //       som.mudo = true / som.alternarMudo() / som.aoMudar(fn)
 // Nomes: encaixe, catraca, disjuntorLiga, disjuntorDesarma, lampada, faisca, rasgar (tiro ou loop), passo,
-//        interruptor, chumbar (rasgo terminou + caixa assentada).
+//        interruptor, chumbar (rasgo terminou + caixa assentada), cliqueCatraca, tranco, decapar, estalo.
 
 const CHAVE_MUDO = 'simulador-eletricista:mudo';
 const VOLUME = 0.55;
@@ -183,6 +183,28 @@ const SONS = {
   passo(t) {
     rajada(t, { dur: 0.05, freq: varia(240, 0.2), q: 0.6, tipo: 'lowpass', ganho: 0.35 });
     rajada(t + 0.01, { dur: 0.03, freq: varia(2600, 0.3), q: 0.8, ganho: 0.05 });
+  },
+  // Um clique da catraca (enquanto segura a chave no parafuso).
+  cliqueCatraca(t) {
+    rajada(t, { dur: 0.01, freq: varia(5200, 0.12), q: 4, ganho: 0.4 });
+    tom(t, { f0: varia(2600), dur: 0.012, ganho: 0.06 });
+  },
+  // Parafuso chegou no fim: tranco seco.
+  tranco(t) {
+    tom(t, { f0: 180, f1: 90, dur: 0.05, ganho: 0.3 });
+    rajada(t, { dur: 0.02, freq: 1800, q: 1, ganho: 0.4 });
+  },
+  // Desencapador: aperto do alicate e a isolacao saindo (chiado curto).
+  decapar(t) {
+    rajada(t, { dur: 0.015, freq: varia(3800), q: 3, ganho: 0.45 });
+    rajada(t + 0.02, { dur: 0.09, freq: varia(1600), q: 0.7, ganho: 0.3, ataque: 0.01 });
+    tom(t + 0.1, { f0: 900, f1: 500, dur: 0.03, ganho: 0.08 });
+  },
+  // Espelho/tampa encaixando: estalo plastico forte.
+  estalo(t) {
+    rajada(t, { dur: 0.02, freq: varia(2800), q: 1.6, ganho: 0.9 });
+    tom(t, { f0: varia(1200), f1: 500, dur: 0.05, ganho: 0.3 });
+    rajada(t + 0.03, { dur: 0.015, freq: varia(4200), q: 2.5, ganho: 0.4 });
   },
   // Interruptor: clique duplo (tecla + contato).
   interruptor(t) {
