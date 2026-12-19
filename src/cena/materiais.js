@@ -209,6 +209,8 @@ export function criarMateriais() {
     corte: new THREE.MeshBasicMaterial({ color: 0x2b2d31 }),
     // ---- acabamentos e moveis ----
     granito: pbr('granito', { envMapIntensity: 0.6 }),
+    // Tampo do balcao (rodada 9): granito escuro simples (o mesmo granito, tingido).
+    granitoEscuro: pbr('granito', { color: 0x4a4a52, envMapIntensity: 0.7 }),
     madeira: pbr('madeira'),
     madeiraEscura: pbr('madeira', { color: 0x8a6a55 }),
     tecido: pbr('tecido', { color: 0x6f7378 }),
@@ -262,7 +264,7 @@ export function definirAmbiente(renderer) {
     ambiente = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
   }
-  for (const k of ['suporte', 'louca', 'metalCromado', 'aluminio', 'inox', 'esmalteBranco', 'vidroPreto', 'telaTV', 'vidro', 'granito', 'azulejo', 'porcelanato']) {
+  for (const k of ['suporte', 'louca', 'metalCromado', 'aluminio', 'inox', 'esmalteBranco', 'vidroPreto', 'telaTV', 'vidro', 'granito', 'granitoEscuro', 'azulejo', 'porcelanato']) {
     m[k].envMap = ambiente;
     m[k].needsUpdate = true;
   }

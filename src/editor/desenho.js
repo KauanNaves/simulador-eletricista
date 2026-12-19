@@ -5,7 +5,7 @@ import { TIPOS_COMODO } from '../jogo/planta/catalogo.js';
 import { folhaDaPorta } from '../jogo/planta/simbolos.js';
 
 const COR = {
-  papel: '#f2f0ea', grade: 'rgba(40, 50, 70, 0.07)', gradeForte: 'rgba(40, 50, 70, 0.16)', parede: '#2f3136', virtual: '#8a8f99',
+  papel: '#f2f0ea', grade: 'rgba(40, 50, 70, 0.07)', gradeForte: 'rgba(40, 50, 70, 0.16)', parede: '#2f3136', virtual: '#6b7280', balcao: '#8c7a66', tampo: '#3d3b40',
   cota: '#1d4ed8', texto: '#23262c', texto2: '#5d6068', selecao: '#f2b705', erro: '#d92d20', movel: 'rgba(80, 88, 100, 0.16)', movelBorda: 'rgba(60, 66, 76, 0.55)',
   box: 'rgba(29, 78, 216, 0.14)', janela: '#bcd7ea', quadro: '#f2b705',
 };
@@ -153,9 +153,25 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
 
   // ---------- paredes ----------
   ctx.beginPath();
-  for (const s of analise.solidos) ret(ctx, v, s);
+  for (const s of analise.solidos) if (!s.balcao) ret(ctx, v, s);
   ctx.fillStyle = COR.parede;
   ctx.fill();
+  // Balcao (meia-parede): bloco mais claro com o contorno escuro do tampo e a altura no meio.
+  const balcoes = analise.solidos.filter((s) => s.balcao);
+  if (balcoes.length) {
+    ctx.beginPath();
+    for (const s of balcoes) ret(ctx, v, s);
+    ctx.fillStyle = COR.balcao;
+    ctx.fill();
+    ctx.strokeStyle = COR.tampo;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    for (const s of balcoes) {
+      if (s.tipo !== 'parede' || (s.ate - s.de) * v.escala < 70) continue;
+      const m = paraTela(v, (s.x1 + s.x2) / 2, (s.z1 + s.z2) / 2);
+      texto(ctx, `Balcão ${s.alturaCm}`, m.x, m.y - (s.eixo === 'x' ? 14 : 0), { tam: 10, peso: 700, cor: '#4a3f33', fundo: 'rgba(242,240,234,0.85)' });
+    }
+  }
   for (const s of analise.segmentos) {
     if (!s.virtual) continue;
     const a = paraTela(v, s.x1, s.z1), b = paraTela(v, s.x2, s.z2);

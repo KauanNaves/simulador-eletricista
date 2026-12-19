@@ -8,13 +8,14 @@ import {
   definirComodo, apagarComodo, definirBox, definirPeDireito, definirMobiliar, renomear, encaixar, ortogonal, paredeProxima,
   aberturaProxima, criarHistorico, registrar, desfazer, refazer,
 } from '../jogo/planta/projeto.js';
-import { TIPOS_COMODO, PORTAS, JANELAS, BOXES, PE_DIREITO, medidasAbertura } from '../jogo/planta/catalogo.js';
+import { TIPOS_COMODO, PORTAS, JANELAS, BOXES, PE_DIREITO, BALCAO, TIPOS_PAREDE, tipoParede, medidasAbertura } from '../jogo/planta/catalogo.js';
 import { salvarProjeto, exportarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
 import { contem } from '../jogo/planta/geometria.js';
 
 const ICONE = {
   selecionar: '<path d="M5 3l14 7-6 2-2 6z"/>',
   parede: '<path d="M3 6h18v4H3zM3 14h8v4H3zM13 14h8v4h-8z"/>',
+  divisao: '<path d="M3 4h18v16H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v2.5M12 10.5v3M12 16.5V19" stroke="currentColor" stroke-width="2.4"/>',
   porta: '<path d="M5 20V4h9v16M5 20h15M14 4a10 10 0 0 1 0 16" fill="none" stroke="currentColor" stroke-width="2"/>',
   janela: '<path d="M3 8h18v8H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/>',
   quadro: '<path d="M6 3h12v18H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 6l-3 6h3l-2 5 4-7h-3z"/>',
@@ -23,12 +24,13 @@ const ICONE = {
   apagar: '<path d="M6 7h12l-1 14H7zM9 4h6l1 3H8z" fill="none" stroke="currentColor" stroke-width="2"/>',
 };
 const FERRAMENTAS = [
-  ['selecionar', 'Mover'], ['parede', 'Parede'], ['porta', 'Porta'], ['janela', 'Janela'],
+  ['selecionar', 'Mover'], ['parede', 'Parede'], ['divisao', 'Divisão'], ['porta', 'Porta'], ['janela', 'Janela'],
   ['quadro', 'Quadro'], ['comodo', 'Cômodo'], ['box', 'Box'], ['apagar', 'Apagar'],
 ];
 const DICAS = {
   selecionar: 'Toque numa parede, porta, janela ou cômodo para editar. Arraste um vértice para mover; arraste o vazio para mover a vista.',
-  parede: 'Toque ponto a ponto (ou arraste) para desenhar. Toque de novo no último ponto ou em Terminar para parar.',
+  parede: 'Toque ponto a ponto (ou arraste) para desenhar. Toque de novo no último ponto ou em Terminar para parar. Balcão: meia-parede com tampo.',
+  divisao: 'Divisão sem parede (ex.: cozinha e sala abertas): desenhe como a parede, de parede a parede. Cada lado vira um cômodo com nome próprio.',
   porta: 'Toque numa parede para pôr a porta; depois arraste para ajustar a posição.',
   janela: 'Toque numa parede para pôr a janela; depois arraste para ajustar a posição.',
   quadro: 'Toque numa parede para pôr o quadro de distribuição (centro a 150 cm do piso).',
@@ -36,7 +38,9 @@ const DICAS = {
   box: 'Toque perto do canto do banheiro onde vai o box.',
   apagar: 'Toque no que quer apagar (porta, janela, parede, box ou tipo do cômodo).',
 };
-const ESPESSURAS = [['externa', 'Externa 15', { espessuraCm: 15 }], ['interna', 'Interna 12', { espessuraCm: 12 }], ['virtual', 'Linha virtual', { virtual: true }]];
+// Tipos de parede (rodada 9): a antiga "Linha virtual" e a Divisao (sem parede); Balcao = meia-parede.
+const ROTULO_TIPO = { externa: 'Externa 15', interna: 'Interna 12', divisao: 'Divisão (sem parede)', balcao: 'Balcão' };
+const ESPESSURAS = Object.keys(TIPOS_PAREDE).map((id) => [id, ROTULO_TIPO[id], TIPOS_PAREDE[id].campos]);
 
 const el = (tag, attrs = {}, filhos = []) => {
   const e = document.createElement(tag);
@@ -65,7 +69,15 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
   let inicioCadeia = null;
   let previa = null;
   let destaques = new Set();
-  let opcoes = { espessura: 'externa', porta: 'p80', janela: 'correr120', box: { larguraCm: 90, profundidadeCm: 90 } };
+  let opcoes = { espessura: 'externa', alturaBalcao: BALCAO.alturaPadraoCm, porta: 'p80', janela: 'correr120', box: { larguraCm: 90, profundidadeCm: 90 } };
+  const desenhaParede = () => ferramenta === 'parede' || ferramenta === 'divisao';
+  const tipoDesenho = () => (ferramenta === 'divisao' ? 'divisao' : opcoes.espessura);
+  /** Campos da parede que o desenho cria agora (o balcao leva a altura escolhida). */
+  const camposDesenho = () => {
+    const t = tipoDesenho();
+    return t === 'balcao' ? { balcao: true, alturaCm: opcoes.alturaBalcao } : TIPOS_PAREDE[t].campos;
+  };
+  const espessuraDesenho = () => ({ externa: 15, interna: 12, divisao: 0, balcao: BALCAO.espessuraCm })[tipoDesenho()];
   let vista = criarVista();
   let arrastando = false; // analise leve (sem mobilia) durante arrasto
   let cacheAnalise = { p: null, leve: null, a: null };
@@ -181,7 +193,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     const a = analise();
     desenharPlanta(ctx, w, h, vista, projeto(), a, {
       ferramenta, selecao, hover, cadeia, previa, mira, destaques, pendencias: a.pendencias,
-      mostrarVertices: ferramenta === 'selecionar' || ferramenta === 'parede',
+      mostrarVertices: ferramenta === 'selecionar' || desenhaParede(),
     });
   }
   const pedirDesenho = () => {
@@ -210,9 +222,10 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     if (sel?.tipo === 'parede') {
       const p = projeto().paredes.find((q) => q.id === sel.id);
       if (!p) return [];
-      const atual = p.virtual ? 'virtual' : p.espessuraCm === 12 ? 'interna' : 'externa';
+      const atual = tipoParede(p);
       lista.push(el('span', { class: 'ed-rot', texto: 'Parede' }));
       for (const [id, rot, campos] of ESPESSURAS) lista.push(chip(rot, atual === id, () => aplicar(alterarParede(projeto(), p.id, campos))));
+      if (atual === 'balcao') lista.push(controleAltura(p.alturaCm, (cm) => aplicar(alterarParede(projeto(), p.id, { alturaCm: cm }))));
       lista.push(chip('Apagar', false, () => apagarSelecao(), 'perigo'));
     } else if (sel?.tipo === 'abertura') {
       const ab = a.aberturas.find((q) => q.id === sel.id);
@@ -241,7 +254,11 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
       }
       if (c.etiqueta) lista.push(chip('Tirar tipo', false, () => (aplicar(apagarComodo(projeto(), c.etiqueta.id)), (selecao = null), atualizarUi()), 'perigo'));
     } else if (ferramenta === 'parede') {
-      for (const [id, rot] of ESPESSURAS) lista.push(chip(rot, opcoes.espessura === id, () => ((opcoes.espessura = id), atualizarUi())));
+      for (const [id, rot] of ESPESSURAS) if (id !== 'divisao') lista.push(chip(rot, opcoes.espessura === id, () => ((opcoes.espessura = id), atualizarUi())));
+      if (opcoes.espessura === 'balcao') lista.push(controleAltura(opcoes.alturaBalcao, (cm) => ((opcoes.alturaBalcao = cm), atualizarUi())));
+      if (cadeia) lista.push(chip('Terminar', false, () => terminarCadeia(), 'forte'));
+    } else if (ferramenta === 'divisao') {
+      lista.push(el('span', { class: 'ed-rot', texto: 'Divisão sem parede · tracejada' }));
       if (cadeia) lista.push(chip('Terminar', false, () => terminarCadeia(), 'forte'));
     } else if (ferramenta === 'porta') {
       for (const [id, m] of Object.entries(PORTAS)) lista.push(chip(m.nome, opcoes.porta === id, () => ((opcoes.porta = id), atualizarUi())));
@@ -252,6 +269,15 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
       lista.push(chip('Girar', false, () => ((opcoes.box = { larguraCm: opcoes.box.profundidadeCm, profundidadeCm: opcoes.box.larguraCm }), atualizarUi())));
     }
     return lista;
+  }
+
+  /** Altura do balcao: deslizante de 90 a 120 cm (passo de 5). */
+  function controleAltura(valor, aoMudar) {
+    const out = el('output', { texto: `${valor} cm` });
+    const r = el('input', { type: 'range', min: BALCAO.alturaMinCm, max: BALCAO.alturaMaxCm, step: 5, value: valor, 'aria-label': 'Altura do balcão', 'data-campo': 'altura-balcao' });
+    r.addEventListener('input', () => (out.textContent = `${r.value} cm`));
+    r.addEventListener('change', () => aoMudar(Number(r.value)));
+    return el('label', { class: 'ed-campo ed-altura' }, [el('span', { texto: 'Altura' }), r, out]);
   }
 
   function trocarModelo(ab, modelo) {
@@ -359,6 +385,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     const a = analise();
     const alvo = paredeProxima(projeto(), cm.x, cm.z, tolCm(), (p) => !p.virtual);
     if (!alvo) return avisar('Toque em cima de uma parede.', true);
+    if (alvo.parede.balcao) return avisar('O balcão não leva porta, janela nem quadro.', true);
     const modelo = tipo === 'porta' ? opcoes.porta : tipo === 'janela' ? opcoes.janela : 'qd';
     const L = medidasAbertura({ tipo, modelo }).larguraCm;
     const centro = posicaoNaParede(a, alvo.parede.id, alvo.t, L);
@@ -406,7 +433,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     }
     if (pt.x === cadeia.x && pt.z === cadeia.z) return terminarCadeia();
     const fim = ortogonal(cadeia, pt);
-    const r = adicionarParede(projeto(), cadeia, fim, ESPESSURAS.find((e) => e[0] === opcoes.espessura)[2]);
+    const r = adicionarParede(projeto(), cadeia, fim, camposDesenho());
     aplicar(r.projeto);
     if (inicioCadeia && fim.x === inicioCadeia.x && fim.z === inicioCadeia.z) return terminarCadeia();
     cadeia = fim;
@@ -474,7 +501,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
       gesto = { tipo: 'toque-ou-pan', inicio: p, ultimo: p, cm };
       return;
     }
-    if (ferramenta === 'parede') {
+    if (desenhaParede()) {
       gesto = { tipo: 'parede', a: encaixar(projeto(), cm.x, cm.z, tolCm()), inicio: p };
       return;
     }
@@ -520,17 +547,15 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     if (gesto?.tipo === 'parede') {
       const b = encaixar(projeto(), cm.x, cm.z, tolCm());
       if (Math.hypot(p.x - gesto.inicio.x, p.y - gesto.inicio.y) > 10) gesto.arrastou = true;
-      const esp = ESPESSURAS.find((x) => x[0] === opcoes.espessura)[2].espessuraCm ?? 0;
-      previa = gesto.arrastou ? { a: gesto.a, b: ortogonal(gesto.a, b), espessura: esp } : null;
+      previa = gesto.arrastou ? { a: gesto.a, b: ortogonal(gesto.a, b), espessura: espessuraDesenho() } : null;
       mira = b;
       return pedirDesenho();
     }
     // sem botao: hover/mira (mouse)
     if (e.pointerType === 'mouse') {
-      if (ferramenta === 'parede') {
+      if (desenhaParede()) {
         mira = encaixar(projeto(), cm.x, cm.z, tolCm());
-        const esp = ESPESSURAS.find((x) => x[0] === opcoes.espessura)[2].espessuraCm ?? 0;
-        previa = cadeia ? { a: cadeia, b: ortogonal(cadeia, mira), espessura: esp } : null;
+        previa = cadeia ? { a: cadeia, b: ortogonal(cadeia, mira), espessura: espessuraDesenho() } : null;
       } else {
         mira = null;
         const v = ferramenta === 'selecionar' ? verticeSob(cm) : null;
@@ -562,7 +587,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     if (g.tipo === 'parede') {
       if (g.arrastou) {
         const b = encaixar(projeto(), cm.x, cm.z, tolCm());
-        const r = adicionarParede(projeto(), g.a, ortogonal(g.a, b), ESPESSURAS.find((x) => x[0] === opcoes.espessura)[2]);
+        const r = adicionarParede(projeto(), g.a, ortogonal(g.a, b), camposDesenho());
         aplicar(r.projeto);
         previa = null;
         terminarCadeia();
@@ -638,7 +663,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
         atualizarUi();
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') apagarSelecao();
-    else if (/^[1-8]$/.test(e.key)) escolher(FERRAMENTAS[Number(e.key) - 1][0]);
+    else if (/^[1-9]$/.test(e.key)) escolher(FERRAMENTAS[Number(e.key) - 1][0]);
     else if (e.key === 'Enter' && cadeia) terminarCadeia();
   });
   document.addEventListener('keyup', (e) => {

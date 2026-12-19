@@ -388,6 +388,36 @@ export function terrenoDaFase(fase) {
   return { ret: t, cerca };
 }
 
+/** Tampos de granito dos balcoes (rodada 9), numa malha so. Fica no grupo das paredes (a mira acerta). */
+function tamposDaFase(fase, mat) {
+  const ts = fase.geometria.tampos || [];
+  if (!ts.length) return null;
+  const m = new THREE.Mesh(mergeGeometries(ts.map((t) => caixaCm(t).geometry)), mat.granitoEscuro);
+  m.name = 'tampos';
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+// Junta no contrapiso onde passa uma Divisao (sem parede): marca de leve onde um comodo acaba e o outro comeca.
+const JUNTA_CM = 1.2;
+const materialJunta = new THREE.MeshStandardMaterial({ color: 0x3b3833, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+export function juntasDasDivisoes(fase) {
+  const ds = fase.geometria.divisoes || [];
+  if (!ds.length) return null;
+  const e = JUNTA_CM / 2;
+  const geos = ds.map((d) => {
+    const r = d.eixo === 'x' ? { x1: d.x1, x2: d.x2, z1: d.z1 - e, z2: d.z1 + e } : { x1: d.x1 - e, x2: d.x1 + e, z1: d.z1, z2: d.z2 };
+    const g = new THREE.PlaneGeometry((r.x2 - r.x1) * CM, (r.z2 - r.z1) * CM).rotateX(-Math.PI / 2);
+    g.translate(((r.x1 + r.x2) / 2) * CM, 0.0005, ((r.z1 + r.z2) / 2) * CM);
+    return g;
+  });
+  const m = new THREE.Mesh(mergeGeometries(geos), materialJunta);
+  m.name = 'juntas-divisao';
+  m.receiveShadow = true;
+  return m;
+}
+
 function construirCasa(fase, mat) {
   const obra = new THREE.Group();
   obra.name = 'obra';
@@ -396,6 +426,8 @@ function construirCasa(fase, mat) {
   // Os retangulos de cada comodo seguem em geometria.pisos para a proxima rodada (piso acabado por comodo).
   const contrapiso = caixasFundidas(geo.lajes, -8, 0, mat.contrapiso, 'contrapiso');
   obra.add(contrapiso);
+  const juntas = juntasDasDivisoes(fase);
+  if (juntas) obra.add(juntas);
   const terreno = terrenoDaFase(fase);
   const chao = new THREE.Mesh(new THREE.PlaneGeometry((terreno.ret.x2 - terreno.ret.x1) * CM, (terreno.ret.z2 - terreno.ret.z1) * CM), mat.terreno);
   chao.geometry.rotateX(-Math.PI / 2).translate(((terreno.ret.x1 + terreno.ret.x2) / 2) * CM, -0.04, ((terreno.ret.z1 + terreno.ret.z2) / 2) * CM);
@@ -411,7 +443,10 @@ function construirCasa(fase, mat) {
   teto.add(laje);
   obra.add(teto);
 
-  obra.add(paredes(fase, mat));
+  const grupoParedes = paredes(fase, mat);
+  const tampos = tamposDaFase(fase, mat);
+  if (tampos) grupoParedes.add(tampos);
+  obra.add(grupoParedes);
   obra.add(revestimentoBox(fase, mat));
   const moveis = moveisDaCasa(fase);
   obra.add(moveis.grupo);
