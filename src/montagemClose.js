@@ -316,8 +316,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         m3d.decapeAoVivo(g.fio, null);
         return executar(acaoDoToque(g.alvo, ctx));
       }
-      // Soltar fixa o que o medidor mostrava (celular lento: o valor nao pula depois de soltar).
-      const mm = g.mmVisto ?? mmDoDecape(dur);
+      // Tempo entre os eventos (timeStamp do pressionar e do soltar), nao entre quadros.
+      const mm = mmDoDecape(dur);
       const mudou = aplicar(decapar, fase, g.fio, mm);
       if (!mudou) m3d.decapeAoVivo(g.fio, null);
       close.animarFerramenta('decapar');
@@ -460,7 +460,6 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       const dur = (performance.now() - g.tPerf) / 1000;
       if (dur >= TOQUE_MAX_S) {
         const mm = mmDoDecape(dur);
-        g.mmVisto = mm;
         m3d.decapeAoVivo(g.fio, mm);
         const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
         tela.medidor({ mm, faixa: avaliarDecape(mm, regras), maxMm: Math.min(DECAPE_MAX_MM, 25), idealMin: idealMinMm, idealMax: idealMaxMm, okMin: idealMinMm - folgaMm, okMax: idealMaxMm + folgaMm });

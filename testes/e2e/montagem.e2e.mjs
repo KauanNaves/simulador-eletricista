@@ -51,6 +51,7 @@ async function jogar(modo) {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   const cdp = toque ? await ctx.newCDPSession(page) : null;
+  const cdpPc = toque ? null : await ctx.newCDPSession(page);
   const espera = (ms) => page.waitForTimeout(ms);
   const dedo = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] : [] });
   const tag = toque ? 'toque' : 'pc';
@@ -77,24 +78,21 @@ async function jogar(modo) {
     }
     await espera(250);
   }
-  /** Segura na ponta com o desencapador e solta quando o medidor ao vivo passa de `mmSoltar` (como o jogador faz). */
-  async function decaparAte(p, mmSoltar = 9.5) {
-    if (toque) await dedo('touchStart', p);
+  /**
+   * Segura na ponta com o desencapador 1,25 s (11 mm). Eventos reais no canvas, mas com o timestamp do CDP: no Chrome
+   * de software (swiftshader) um quadro leva ~0,5 s e o atraso de entrega viraria mm a mais; o jogo mede pelo
+   * timeStamp dos eventos.
+   */
+  async function decaparAte(p, seg = 1.25) {
+    const t = Date.now() / 1000;
+    if (toque) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: t, touchPoints: [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] });
     else {
-      await page.mouse.move(p.x, p.y);
-      await page.mouse.down();
+      await cdpPc.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, timestamp: t - 0.01 });
+      await cdpPc.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1, timestamp: t });
     }
-    const t0 = Date.now();
-    while (Date.now() - t0 < 3000) {
-      const mm = await page.evaluate(() => {
-        const el = document.querySelector('.close-ui .cl-medida');
-        return el && !el.hidden ? parseFloat(el.querySelector('strong').textContent.replace(',', '.')) : 0;
-      });
-      if (mm >= mmSoltar) break;
-      await espera(30);
-    }
-    if (toque) await dedo('touchEnd');
-    else await page.mouse.up();
+    await espera(seg * 1000 + 100);
+    if (toque) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: t + seg, touchPoints: [] });
+    else await cdpPc.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', buttons: 0, clickCount: 1, timestamp: t + seg });
     await espera(250);
   }
   async function arrastar(de, ate) {
@@ -272,7 +270,7 @@ async function jogar(modo) {
     return ['geral', 'C1', 'C2', 'C3'].every((k) => alvos.has(k));
   }), `${tag}: quadro do teste com os disjuntores instalados`);
   if (PASTA && !toque) {
-    await page.evaluate(() => window.sim.posicionar(150, 200, 30, 32));
+    await page.evaluate(() => window.sim.posicionar(160, 200, 39, 36));
     await espera(600);
     await page.screenshot({ path: `${PASTA}/lampada-acesa-1366.png` });
   }
