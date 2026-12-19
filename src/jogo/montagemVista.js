@@ -3,7 +3,7 @@
 // (src/cena/montagem3d.js) desenha isso e a UI do close (src/ui/closeUi.js) mostra rotulos e dicas.
 // Sem three.js e sem DOM.
 import {
-  QUADRO, GERAL_ETIQUETA, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
+  QUADRO, GERAL_ETIQUETA, ETIQUETAS_LIVRE, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
   bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos,
 } from './montagem.js';
 import { idCaixa } from './obra.js';
@@ -26,6 +26,7 @@ export function textoEtiqueta(estado, alvo) {
 /** Escolhas da etiqueta: um item por circuito e o geral. */
 export function opcoesEtiqueta(estado) {
   const nomeTipo = { iluminacao: 'iluminação', tug: 'tomadas (TUG)', tue: 'uso específico (TUE)' };
+  if (estado.modo === 'livre') return [...ETIQUETAS_LIVRE.map((t) => ({ id: t, texto: t, nome: t })), { id: GERAL_ETIQUETA, texto: 'GERAL', nome: 'Geral / DR' }];
   return [
     ...estado.instalacao.circuitos.map((c) => ({ id: c.id, texto: textoEtiqueta(estado, c.id), nome: `${c.id} · ${c.nome || nomeTipo[c.tipo] || c.tipo}` })),
     { id: GERAL_ETIQUETA, texto: 'GERAL', nome: 'Geral / DR geral' },
@@ -73,6 +74,7 @@ export function descreverCaixa(estado, fase, cx) {
     fixado: !!local.fixado,
     espelho: !!local.espelho,
     pedeEspelho: !!local.modulo && temEspelho(local.modulo.tipo),
+    livre: estado.modo === 'livre',
     fios,
     bornes: bornesComFios(lista, fios),
     pendencias: ponto ? pendenciasModulos(estado, fase).filter((p) => p.id === ponto.id) : [],

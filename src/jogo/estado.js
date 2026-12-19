@@ -160,7 +160,7 @@ export function alternarVista(estado) {
  * Guarda o estado e avisa quem assinou. A cena e o HUD usam isto.
  * Ex.: const jogo = criarJogo(fase); jogo.assinar((e) => ...); jogo.aplicar(avancarEtapa);
  */
-export function criarJogo(fase) {
+export function criarJogo(fase, { depois = null } = {}) {
   let estado = criarEstado(fase);
   const ouvintes = new Set();
   return {
@@ -168,8 +168,10 @@ export function criarJogo(fase) {
     get estado() {
       return estado;
     },
+    // depois(novo, anterior): pos-processa cada mudanca (modo Livre: a energia ao vivo grava os desarmes).
     aplicar(transicao, ...args) {
-      const novo = transicao(estado, ...args);
+      let novo = transicao(estado, ...args);
+      if (depois && novo !== estado) novo = depois(novo, estado);
       if (novo === estado) return estado;
       const anterior = estado;
       estado = novo;
