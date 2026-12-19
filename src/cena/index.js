@@ -7,9 +7,11 @@ import { criarVistaPlanta } from './vistaPlanta.js';
 import { obstaculosDaFase, posicaoInicial } from './planta.js';
 import { criarEletrica } from './eletrica.js';
 import { criarTeste3d } from './teste3d.js';
-import { escolherQualidade } from './qualidade.js';
-import { criarMateriais, definirAmbiente } from './materiais.js';
-import { definirResolucaoTexturas } from './texturas.js';
+import { escolherQualidade, ESCALA_MIN } from './qualidade.js';
+import { criarMateriais, definirAmbiente, aplicarAberturas, versaoDasAberturas } from './materiais.js';
+import { configurarTexturas, progressoTexturas, aoProgressoTexturas } from './texturas.js';
+import { criarEscalonador } from './resolucao.js';
+import { assinaturaCena } from './sobDemanda.js';
 import { lampadaPendente, colocar } from './moveis.js';
 import { criarClose } from './close.js';
 import { criarPoeira } from './poeira.js';
@@ -66,9 +68,8 @@ function iluminacaoObra(fase, qualidade) {
   return { grupo: g, luzes };
 }
 
-// Casa: uma lampada de obra por comodo, mas so LUZES_CASA luzes de verdade (as mais perto do jogador,
+// Casa: uma lampada de obra por comodo, mas so qualidade.luzesCasa luzes de verdade (as mais perto do jogador,
 // o comodo atual primeiro). O numero de luzes nao muda: nada de recompilar shader quando o jogador anda.
-const LUZES_CASA = { alta: 4, baixa: 2 };
 
 function iluminacaoCasa(fase, qualidade, renderer) {
   const g = new THREE.Group();
@@ -89,7 +90,7 @@ function iluminacaoCasa(fase, qualidade, renderer) {
     o.receiveShadow = false;
   });
   g.add(malhas);
-  const n = Math.min(lampadas.length, LUZES_CASA[qualidade.nome] ?? 2);
+  const n = Math.min(lampadas.length, qualidade.luzesCasa ?? 2);
   const luzes = [];
   for (let i = 0; i < n; i++) {
     const luz = new THREE.PointLight(0xfff0dc, 0, 0, 2);
@@ -135,9 +136,13 @@ function iluminacaoCasa(fase, qualidade, renderer) {
 
 export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true }) {
   const qualidade = escolherQualidade(qualidadePedida);
-  definirResolucaoTexturas(qualidade.nome === 'baixa' ? 0.67 : 1); // so vale antes do 1o criarMateriais
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1)); // leve para video integrado
+  // Texturas por perfil (so vale antes do 1o criarMateriais; o cache serve as cenas seguintes da pagina).
+  configurarTexturas({ fator: qualidade.texturas, anisotropia: qualidade.anisotropia, mipmap: qualidade.mipmap, simples: qualidade.mapasSimples });
+  const renderer = new THREE.WebGLRenderer({ antialias: !!qualidade.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  // Resolucao: pixelRatio entre ESCALA_MIN e o maximo do perfil, guiado pelo tempo de quadro (resolucao.js).
+  const prMax = () => Math.max(ESCALA_MIN, Math.min(window.devicePixelRatio || 1, qualidade.pixelRatioMax ?? 1));
+  const escalonador = criarEscalonador({ min: ESCALA_MIN, max: prMax(), alvoFps: qualidade.alvoFps ?? 60 });
+  renderer.setPixelRatio(escalonador.escala);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = qualidade.exposicao;
@@ -158,6 +163,12 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   cena.add(new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
   const { obra, teto, obstaculos } = construirObra(fase);
   cena.add(obra);
+  // A obra e estatica (so liga/desliga visible): matrizes calculadas uma vez.
+  obra.updateMatrixWorld(true);
+  obra.traverse((o) => {
+    o.matrixAutoUpdate = false;
+    o.matrixWorldAutoUpdate = false;
+  });
   const terreno = obra.getObjectByName('terreno');
   // Fora de `obra`: a mira (raycast) nao enxerga a lampada nem o fio.
   const casa = fase.tipo === 'casa';
@@ -192,14 +203,19 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   const montagem3d = comEletrica ? criarMontagem3d({ fase, obra, camera: camFP, canvas: renderer.domElement }) : null;
   if (montagem3d) cena.add(montagem3d.grupo);
 
+  // Medicao (e2e de desempenho): fixo = desenha todo quadro na resolucao maxima do perfil.
+  let fixo = false;
   let vista = 'primeira-pessoa';
   let largura = 1;
   let altura = 1;
 
+  let forcarQuadro = true; // proximo quadro desenha mesmo sem mudanca (resize, sombra, textura)
   function redimensionar() {
     largura = container.clientWidth || window.innerWidth;
     altura = container.clientHeight || window.innerHeight;
+    if (!fixo) renderer.setPixelRatio(escalonador.limites(ESCALA_MIN, prMax()));
     renderer.setSize(largura, altura);
+    forcarQuadro = true;
     camFP.aspect = largura / altura;
     camFP.fov = fovVertical(camFP.aspect);
     camFP.updateProjectionMatrix();
@@ -228,11 +244,51 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     if (emPlanta) controles.soltar();
   }
 
+  // Progresso das texturas completas (geradas no worker): aviso discreto no canto ate terminar.
+  const aviso = document.createElement('div');
+  aviso.className = 'carregando-texturas';
+  aviso.setAttribute('role', 'status');
+  Object.assign(aviso.style, {
+    position: 'absolute', right: '12px', bottom: '12px', padding: '6px 10px', borderRadius: '8px', font: '600 12px system-ui, sans-serif',
+    color: '#f3f1ea', background: 'rgba(21,23,27,0.78)', pointerEvents: 'none', zIndex: 5, transition: 'opacity .4s',
+  });
+  const mostrarProgresso = (p) => {
+    aviso.textContent = `Carregando texturas ${Math.round((100 * p.prontas) / Math.max(1, p.pedidas))}%`;
+    if (p.completas) {
+      aviso.style.opacity = '0';
+      setTimeout(() => aviso.remove(), 450);
+    }
+  };
+  let desligarProgresso = null;
+  if (!progressoTexturas().completas) {
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    container.appendChild(aviso);
+    mostrarProgresso(progressoTexturas());
+    desligarProgresso = aoProgressoTexturas((p) => {
+      mostrarProgresso(p);
+      forcarQuadro = true;
+      if (p.completas) desligarProgresso?.();
+    });
+  }
+
   const relogio = new THREE.Timer();
   const aoQuadro = [];
+  // Render sob demanda: so desenha quando a assinatura da cena muda (ou a cada BATIMENTO_S, por seguranca).
+  const BATIMENTO_S = 2;
+  let assinatura = [NaN, NaN];
+  let semDesenhar = 0;
+  let desenhouAntes = false;
+  let versaoAbert = -1;
+  const est = { desenhados: 0, pulados: 0 };
+  const infoQuadro = { renderizou: false };
   function quadro() {
     relogio.update();
     const dt = relogio.getDelta();
+    // Caixas mudaram: recorta a boca na malha da parede (e refaz a sombra).
+    if (versaoDasAberturas() !== versaoAbert) {
+      versaoAbert = versaoDasAberturas();
+      if (aplicarAberturas(obra) && qualidade.sombras) renderer.shadowMap.needsUpdate = true;
+    }
     if (close.ativo || close.emTransicao) close.atualizar(dt);
     else controles.atualizar(dt);
     poeira.atualizar(dt);
@@ -241,13 +297,27 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     eletrica.animar(dt);
     teste3d.animar(dt);
     montagem3d?.animar(dt);
-    if (vista === 'planta') {
-      planta.atualizar(camFP.position, controles.yaw(), largura, altura);
-      renderer.render(cena, planta.camera);
-    } else {
-      renderer.render(cena, camFP);
-    }
-    for (const fn of aoQuadro) fn(dt);
+    const emPlanta = vista === 'planta';
+    if (emPlanta) planta.atualizar(camFP.position, controles.yaw(), largura, altura);
+    const cam = emPlanta ? planta.camera : camFP;
+    const nova = assinaturaCena(cena, cam);
+    semDesenhar += dt;
+    const desenhar = fixo || forcarQuadro || (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) || nova[0] !== assinatura[0] || nova[1] !== assinatura[1] || semDesenhar >= BATIMENTO_S;
+    infoQuadro.renderizou = desenhar;
+    if (desenhar) {
+      renderer.render(cena, cam);
+      assinatura = nova;
+      forcarQuadro = false;
+      semDesenhar = 0;
+      est.desenhados++;
+      // Tempo de quadro so entre dois quadros desenhados seguidos (parado nao conta).
+      if (desenhouAntes && !fixo) {
+        const pr = escalonador.amostra(dt * 1000);
+        if (pr != null) renderer.setPixelRatio(pr);
+      }
+    } else est.pulados++;
+    desenhouAntes = desenhar;
+    for (const fn of aoQuadro) fn(dt, infoQuadro);
   }
   renderer.setAnimationLoop(quadro);
   ilum.atualizar?.(camFP.position, 0, true);
@@ -255,6 +325,8 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   /** Para o laco e libera a GPU (trocar de casa ou voltar ao editor). */
   function destruir() {
     renderer.setAnimationLoop(null);
+    desligarProgresso?.();
+    aviso.remove();
     window.removeEventListener('resize', redimensionar);
     window.removeEventListener('orientationchange', aoGirar);
     observador?.disconnect();
@@ -282,7 +354,24 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     get vista() {
       return vista;
     },
-    /** Registra uma funcao chamada a cada quadro com o dt (FPS, mira, progresso). */
+    /** Qualidade escolhida (perfil, motivo, GPU), resolucao atual e medicao. */
+    desempenho: {
+      qualidade,
+      /** fixar(true): desenha todo quadro na resolucao maxima (medir); fixar(false): sob demanda + escala dinamica. */
+      fixar(v = true) {
+        fixo = !!v;
+        renderer.setPixelRatio(fixo ? prMax() : escalonador.limites(ESCALA_MIN, prMax()));
+        escalonador.reiniciar();
+        forcarQuadro = true;
+      },
+      /** Pede um quadro novo (algo mudou fora do que a assinatura enxerga). */
+      redesenhar: () => (forcarQuadro = true),
+      info: () => ({
+        perfil: qualidade.nome, motivo: qualidade.motivo, gpu: qualidade.gpu, pixelRatio: renderer.getPixelRatio(), escala: escalonador.escala,
+        antialias: !!qualidade.antialias, fixo, ...est, texturas: progressoTexturas(),
+      }),
+    },
+    /** Registra uma funcao chamada a cada quadro com (dt, { renderizou }) (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
     /** O que esta sob a mira (centro da tela), em cm. */
     mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, montagem3d?.ativo ? [...teste3d.alvos, ...montagem3d.alvos] : teste3d.alvos) : null),
@@ -318,6 +407,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
       fovHorizontalGraus: fovHorizontal(camFP.fov, camFP.aspect),
       yawGraus: THREE.MathUtils.radToDeg(controles.yaw()),
       qualidade: qualidade.nome,
+      pixelRatio: renderer.getPixelRatio(),
       chamadas: renderer.info.render.calls,
       triangulos: renderer.info.render.triangles,
     }),
