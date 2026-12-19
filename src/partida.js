@@ -295,8 +295,12 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
     /** Deixa um tracado em andamento (aparece em branco com a previa do proximo trecho). */
     tracadoEmAndamento: (de, passagens = [], diametroMm = 20) =>
       interacao.definirTracado(passagens.reduce((t, p) => adicionarPassagem(t, fase, p), iniciarTracado(jogo.estado, fase, de, diametroMm))),
-    /** Instalacao exemplo do banheiro (so faz sentido no treino). */
+    /**
+     * Instalacao exemplo do banheiro (so faz sentido no treino). Sempre parte de uma obra limpa (mantem so a
+     * etapa e a vista): aplicado por cima de pontos ja marcados, os ids e os fios do exemplo nao batiam.
+     */
     exemplo: (ate = 'eletrodutos') => {
+      if (ehModoLivre(fase) || fase.tipo === 'casa') throw new Error('sim.exemplo() é só do banheiro do treino: as posições do exemplo não existem nesta planta.');
       const f = {
         'marcar-pontos': marcarExemplo,
         caixinhas: (e) => chumbarExemplo(marcarExemplo(e, fase)),
@@ -310,7 +314,7 @@ export function criarPartida({ fase, regras, storage, raizHud, container, rotulo
         'montagem-erros': montarExemploMontagemComErros, // projeto certo, cada regra da montagem errada
       }[ate];
       if (!f) throw new Error(`Exemplo desconhecido: ${ate}`);
-      jogo.aplicar((e) => f(e, fase));
+      jogo.aplicar((e) => f({ ...criarEstado(fase), etapa: e.etapa, vista: e.vista }, fase));
     },
     // Etapas 7 e 8 por codigo (src/jogo/montagem.js). cx: 'cx-<pontoId>'; fio e borne: ids de fios()/bornes().
     montagem: {

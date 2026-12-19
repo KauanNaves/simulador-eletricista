@@ -782,8 +782,8 @@ async function cenarioToque(g) {
   const ped = await sim(() => { const b = document.querySelector('#hud .modal .modal-rodape .botao:not(.secundario)'); const r = b.getBoundingClientRect(); return { y2: r.bottom, x2: r.right, h: r.height }; });
   ok(ped.y2 <= H && ped.x2 <= W, `${tag}: botão "Começar" do pedido visível (${JSON.stringify(ped)})`);
   await g.botao('#hud .modal .modal-rodape .botao:not(.secundario)');
-  // sim.exemplo() parte de uma obra vazia: guarda o estado inicial e volta a ele antes de cada exemplo
-  await sim(() => { window.__s0 = structuredClone(window.sim.jogo.estado); window.__ex = (ex, et) => { window.sim.jogo.aplicar(() => structuredClone(window.__s0)); if (ex) window.sim.exemplo(ex); window.sim.etapa(et); }; });
+  // sim.exemplo() sempre parte de uma obra limpa (aplicado um por cima do outro aqui); sem exemplo, volta ao estado inicial
+  await sim(() => { window.__s0 = structuredClone(window.sim.jogo.estado); window.__ex = (ex, et) => { if (ex) window.sim.exemplo(ex); else window.sim.jogo.aplicar(() => structuredClone(window.__s0)); window.sim.etapa(et); }; });
 
   const botoesHud = () => sim(({ W, H }) => [...document.querySelectorAll('#hud button, #hud [role="button"]')]
     .filter((b) => { const s = getComputedStyle(b); const r = b.getBoundingClientRect(); return b.offsetParent && s.visibility !== 'hidden' && r.width > 0 && !b.closest('[hidden]'); })
