@@ -1,7 +1,7 @@
 // Etapa 4: eletrodutos como grafo. Nos = quadro (QD) e caixas; cada eletroduto liga dois nos.
 // Funcoes puras (sem three.js, sem DOM), em cm. O eletroduto fica em estado.instalacao.eletrodutos
 // no formato do motor ({ id, diametroMm, circuitos }) mais o tracado: { de, ate, caminho: [{x,y,z,normal}] }.
-import { superficieEm, encaixar, proximoId, idCaixa } from './obra.js';
+import { superficieEm, encaixar, proximoId, idCaixa, PROFUNDIDADE_PISO_CM } from './obra.js';
 
 export const QUADRO_ID = 'QD';
 /** Modo Livre: entrada do cabo do padrao (face interna da parede externa; fase.geometria.padrao). */
@@ -14,10 +14,12 @@ export const DIAMETROS = Object.freeze([
 ]);
 
 const ehLaje = (p) => p.normal?.y === -1;
+const ehPiso = (p) => p.normal?.y === 1;
 const mesmoPonto = (a, b) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.z - b.z) < 0.5;
 const eixoNormal = (n) => (n.x !== 0 ? 'x' : 'z');
 const comp = (p) => ({ x: p.x, y: p.y, z: p.z, normal: { ...p.normal } });
 const LAJE = { x: 0, y: -1, z: 0 };
+const PISO = { x: 0, y: 1, z: 0 };
 
 /** Ponto de saida do quadro: em cima da caixa do QD, na face da parede. */
 export function noDoQuadro(fase) {
@@ -77,16 +79,43 @@ function naLaje(a, b, pe, primeiro) {
   return [c, comp(b)];
 }
 
+// No contrapiso (embutido, a PROFUNDIDADE_PISO_CM da face), de `a` ate `b` andando nos eixos: a quina do
+// meio (se houver) e `b`. Os pes de parede guardam a normal da parede (o rasgo dela vai ate o piso).
+function noPiso(a, b, primeiro) {
+  const y = -PROFUNDIDADE_PISO_CM;
+  const c = primeiro === 'x' ? { x: b.x, y, z: a.z, normal: PISO } : { x: a.x, y, z: b.z, normal: PISO };
+  return mesmoPonto(c, a) || mesmoPonto(c, b) ? [comp(b)] : [c, comp(b)];
+}
+// Pe da parede: onde o eletroduto entra no contrapiso, rente a face.
+const pe_ = (p) => ({ x: p.x, y: -PROFUNDIDADE_PISO_CM, z: p.z, normal: { ...p.normal } });
+/** Ate onde a parede do ponto sobe (balcao: a altura dele; o resto: pe-direito). */
+function topoDe(p, fase) {
+  if (ehLaje(p) || ehPiso(p)) return fase.peDireitoCm;
+  return superficieEm(fase, p)?.topoCm ?? fase.peDireitoCm;
+}
+
 /**
  * Caminho ortogonal de `de` ate `ate` (ambos { x, y, z, normal }). Devolve os pontos depois de `de`,
- * terminando em `ate`. Na parede: trechos so horizontais ou verticais (ordem 'vertical' ou 'horizontal'
- * primeiro). Na laje: trechos nos eixos x e z. Parede -> laje sobe pela quina; parede -> outra parede
- * passa pela laje.
+ * terminando em `ate`, ou null se nao ha rota (balcao ou piso ate a laje, sem parede inteira no meio).
+ * Na parede: trechos so horizontais ou verticais (ordem 'vertical' ou 'horizontal' primeiro). Na laje e no
+ * piso (contrapiso): trechos nos eixos x e z. Parede -> laje sobe pela quina; parede -> piso desce pelo pe da
+ * parede; parede -> outra parede passa pela laje, ou pelo piso quando uma delas e balcao (nao chega na laje).
  */
 export function rotaOrtogonal(de, ate, fase, ordem = 'horizontal') {
   const pe = fase.peDireitoCm;
   let pts;
-  if (ehLaje(de) && ehLaje(ate)) {
+  const baixo = (p) => !ehLaje(p) && !ehPiso(p) && topoDe(p, fase) < pe - 0.5;
+  if ((ehPiso(de) && ehLaje(ate)) || (ehLaje(de) && ehPiso(ate)) || (baixo(de) && ehLaje(ate)) || (ehLaje(de) && baixo(ate))) return null;
+  if (ehPiso(de) && ehPiso(ate)) {
+    pts = noPiso(de, ate, 'x');
+  } else if (!ehPiso(de) && ehPiso(ate) && !ehLaje(de)) {
+    const p0 = pe_(de);
+    pts = [p0, ...noPiso(p0, ate, eixoNormal(de.normal))]; // desce e sai perpendicular a parede
+  } else if (ehPiso(de) && !ehPiso(ate) && !ehLaje(ate)) {
+    const p1 = pe_(ate);
+    const paralelo = eixoNormal(ate.normal) === 'x' ? 'z' : 'x'; // chega perpendicular a parede
+    pts = [...noPiso(de, p1, paralelo), comp(ate)];
+  } else if (ehLaje(de) && ehLaje(ate)) {
     pts = naLaje(de, ate, pe, 'x');
   } else if (!ehLaje(de) && ehLaje(ate)) {
     const quina = { x: de.x, y: pe, z: de.z, normal: { ...de.normal } };
@@ -101,6 +130,10 @@ export function rotaOrtogonal(de, ate, fase, ordem = 'horizontal') {
     if (mesmaParede) {
       const canto = ordem === 'vertical' ? { ...comp(de), y: ate.y } : { ...comp(ate), y: de.y };
       pts = [canto, comp(ate)];
+    } else if (baixo(de) || baixo(ate)) {
+      // balcao: nao chega na laje, desce para o contrapiso
+      const p0 = pe_(de), p1 = pe_(ate);
+      pts = [p0, ...noPiso(p0, p1, eixo), comp(ate)];
     } else {
       const q1 = { x: de.x, y: pe, z: de.z, normal: { ...de.normal } };
       const q2 = { x: ate.x, y: pe, z: ate.z, normal: { ...ate.normal } };
@@ -140,7 +173,8 @@ export function adicionarPassagem(tracado, fase, pos) {
   const alvo = { ...encaixar(fase, pos, sup), normal: sup.normal };
   const ultimo = tracado.caminho[tracado.caminho.length - 1];
   if (mesmoPonto(ultimo, alvo)) return tracado;
-  return { ...tracado, caminho: [...tracado.caminho, ...rotaOrtogonal(ultimo, alvo, fase, ordemDo(tracado))] };
+  const rota = rotaOrtogonal(ultimo, alvo, fase, ordemDo(tracado));
+  return rota ? { ...tracado, caminho: [...tracado.caminho, ...rota] } : tracado;
 }
 
 /** Como ficaria o tracado se o jogador clicasse em `pos` (ou terminasse no no `noId`). */
@@ -153,7 +187,7 @@ export function previaTracado(tracado, estado, fase, { pos, noId } = {}) {
     if (sup) alvo = { ...encaixar(fase, pos, sup), normal: sup.normal };
   }
   if (!alvo) return [ultimo];
-  return [ultimo, ...rotaOrtogonal(ultimo, alvo, fase, ordemDo(tracado))];
+  return [ultimo, ...(rotaOrtogonal(ultimo, alvo, fase, ordemDo(tracado)) ?? [])];
 }
 
 /** Termina no no `noId` e grava o eletroduto. No invalido ou igual ao inicio: estado igual. */
@@ -162,7 +196,9 @@ export function concluirTracado(estado, fase, tracado, noId) {
   const fim = posicaoNo(estado, fase, noId);
   if (!fim) return estado;
   const ultimo = tracado.caminho[tracado.caminho.length - 1];
-  const caminho = [...tracado.caminho, ...rotaOrtogonal(ultimo, fim, fase, ordemDo(tracado))];
+  const rota = rotaOrtogonal(ultimo, fim, fase, ordemDo(tracado));
+  if (!rota) return estado;
+  const caminho = [...tracado.caminho, ...rota];
   if (!mesmoPonto(caminho[caminho.length - 1], fim)) caminho.push(fim);
   const eletroduto = {
     id: proximoId(estado.instalacao.eletrodutos, 'E'),

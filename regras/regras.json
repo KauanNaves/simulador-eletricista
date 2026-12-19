@@ -199,5 +199,17 @@
       "distanciaMinimaCm": 25,
       "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra ideal, a resistencia de aterramento nao e calculada" }
     }
+  },
+  "obraCivil": {
+    "descricao": "Rodada 9 (pedido do Kauan): divisao sem parede, balcao/meia-parede e eletroduto pelo contrapiso. A validar pelo Kauan (VALIDACAO.md, itens 88-94).",
+    "balcao": {
+      "alturaPadraoCm": 110,
+      "alturaMinCm": 90,
+      "alturaMaxCm": 120,
+      "espessuraCm": 15,
+      "folgaTopoCm": 12,
+      "tampo": { "espessuraCm": 3, "beiralCm": 3, "material": "granito escuro" }
+    },
+    "eletrodutoPiso": { "profundidadeCm": 3, "nota": "eixo do eletroduto abaixo da face do contrapiso, na canaleta aberta (ainda sem argamassa)" }
   }
 }

@@ -2,7 +2,7 @@
 // e orcamento. Puro (sem three.js, sem DOM). Contrato: docs/LIVRE.md.
 // Reaproveita o formato da Obra guiada (instalacao + montagem) para a cena e o close funcionarem iguais; os fios
 // do sandbox ficam em estado.livre.fios e montagem.fiosDaObra devolve as pontas deles (estado.modo === 'livre').
-import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO } from './obra.js';
+import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO, FOLGA_TOPO_BALCAO_CM } from './obra.js';
 import { QUADRO_ID, PADRAO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, adicionarPassagem, concluirTracado } from './tracado.js';
 import {
   QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDaCaixa, bornesDoQuadro, encaixarComponente,
@@ -242,7 +242,8 @@ export function validarColocacao(estado, fase, chave, pos) {
   const sup = pos && superficieEm(fase, pos);
   if (!sup) return 'Mire numa parede ou na laje.';
   if (item.onde === 'laje' && sup.tipo !== 'laje') return `${item.nome}: vai na laje (teto).`;
-  if (item.onde === 'parede' && sup.tipo !== 'parede') return `${item.nome}: vai na parede.`;
+  if (item.onde === 'parede' && sup.tipo !== 'parede') return `${item.nome}: vai na parede${sup.tipo === 'piso' ? ' (pelo piso só passa conduíte)' : ''}.`;
+  if (sup.tipo === 'parede' && sup.balcao && (pos.y < 10 || pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM)) return `Muito perto do piso ou do topo do balcão (deixe 10 cm do piso e ${FOLGA_TOPO_BALCAO_CM} cm do topo).`;
   if (sup.tipo === 'parede' && (pos.y < 10 || pos.y > fase.peDireitoCm - 12)) return 'Muito perto do piso ou do teto.';
   const p = encaixar(fase, pos, sup);
   if (pontoProximo(estado, p, 11)) return 'Já tem uma caixa aqui.';
@@ -341,6 +342,7 @@ export function validarQuadro(estado, fase, regras, modulos, pos) {
   if (livreDe(estado).quadro) return 'Já tem um quadro instalado: tire com Remover para trocar.';
   const l = lugarDoQuadro(fase, tipo, pos);
   if (!l) return 'O quadro vai embutido numa parede.';
+  if (l.sup.balcao) return 'O quadro vai numa parede inteira, não no balcão.';
   const { posicao: c, normal: n, sup } = l;
   const t = { x: n.z, z: -n.x }; // ao longo da parede
   const L = tipo.larguraCm, H = tipo.alturaCm;
