@@ -6,6 +6,8 @@ import regras from '../regras/regras.json';
 import { criarTelaInicial } from './ui/telaInicial.js';
 import { carregar } from './jogo/salvamento.js';
 import { criarPartida } from './partida.js';
+import { criarPartidaLivre } from './partidaLivre.js';
+import { carregarLivre } from './jogo/livre.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -23,6 +25,8 @@ const storage = storageSeguro();
 
 // Modo dev: `npm run dev` ou ?dev=1 na URL (contador de FPS e funcoes de debug em window.sim).
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
+// Contador de FPS: so com ?dev=1 na URL (tela limpa).
+const FPS = new URLSearchParams(location.search).get('dev') === '1';
 
 const raizHud = document.querySelector('#hud');
 const container = document.querySelector('#cena');
@@ -36,12 +40,12 @@ try {
 // Um toque em qualquer lugar (tela inicial, editor) tambem conta: a casa nasce ja no modo toque.
 window.addEventListener('touchstart', () => (telaDeToque = true), { once: true, capture: true, passive: true });
 
-const partida = criarPartida({ fase, regras, storage, raizHud, container, rotulos, dev: DEV, telaDeToque });
+const partida = criarPartida({ fase, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque });
 
 // "Construir casa": o banheiro para e libera o 3D; o modo casa usa o mesmo #cena, #rotulos e #hud.
 // Voltar ao inicio recarrega a pagina (o banheiro volta do jeito que estava salvo).
 let modoCasa = null;
-async function abrirCasa() {
+async function abrirCasa({ livre = false } = {}) {
   if (modoCasa) return modoCasa;
   partida.destruir();
   const { abrirModoCasa } = await import('./casa/modoCasa.js');
@@ -51,6 +55,8 @@ async function abrirCasa() {
     regras,
     raizHud,
     dev: DEV,
+    fps: FPS,
+    livre,
     aoInicio: () => location.reload(),
     ehToque: () => telaDeToque || document.documentElement.classList.contains('toque'),
     // Casa construida: window.sim passa a falar com a partida da casa (sim.jogo, sim.montagem, sim.resultado()...).
@@ -62,17 +68,37 @@ async function abrirCasa() {
   return modoCasa;
 }
 
+// Livre (sandbox) no banheiro pronto: a partida guiada para e libera o 3D (voltar ao inicio recarrega).
+let livre = null;
+function abrirLivre() {
+  if (livre) return livre;
+  partida.destruir();
+  livre = criarPartidaLivre({ fase, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque: telaDeToque || document.documentElement.classList.contains('toque'), aoSair: () => location.reload() });
+  livre.iniciar(carregarLivre(storage, fase.id));
+  if (window.sim) window.sim = { ...livre.sim, abrirCasa: window.sim.abrirCasa, abrirLivre: () => livre.sim };
+  return livre;
+}
+
 const save = carregar(storage, fase.id);
-criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => partida.iniciar(continuar ? save : null), save, () => abrirCasa());
+criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => partida.iniciar(continuar ? save : null), save, () => abrirCasa(), {
+  aoBanheiro: () => abrirLivre(),
+  aoCasas: () => abrirCasa({ livre: true }),
+  temSave: !!carregarLivre(storage, fase.id),
+});
 
 if (DEV) {
   window.sim = {
     ...partida.sim,
     iniciar: () => document.querySelector('#botao-iniciar')?.click(),
     /** Abre "Construir casa" (devolve a API do modo casa: lista, editor, construir, info...). */
-    abrirCasa: () => {
+    abrirCasa: (opcoes) => {
       document.querySelector('#tela-inicial').hidden = true;
-      return abrirCasa();
+      return abrirCasa(opcoes);
+    },
+    /** Abre o Livre no banheiro pronto (devolve a API de debug do Livre; window.sim passa a ser ela). */
+    abrirLivre: () => {
+      document.querySelector('#tela-inicial').hidden = true;
+      return abrirLivre().sim;
     },
   };
 }

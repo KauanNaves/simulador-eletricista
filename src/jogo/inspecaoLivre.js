@@ -1,0 +1,93 @@
+// Inspecao do modo Livre (botao "Inspecao" / tecla F): a NBR 5410 no que esta montado, sem travar nada.
+// Puro (sem three.js, sem DOM). Reaproveita verificarMontagem (bornes, decape, aperto, polaridade, terra, neutro no
+// interruptor), normaComodos (minimos por comodo) e as regras do motor (secao minima, capacidade, DR em area
+// molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
+import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa } from './montagem.js';
+import { avisosNormaComodos } from './normaComodos.js';
+import { circuitosLivres, energiaLivre } from './livre.js';
+import { idCaixa, NOME_PONTO } from './obra.js';
+import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
+
+const GRAVIDADE = { choque: 0, desarme: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5 };
+const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
+
+/**
+ * Lista curta de problemas: [{ tipo: 'choque'|'desarme'|'aquecimento'|'fora_da_norma'|'incompleto'|'aviso', texto,
+ * pontoId?, componenteId? }], do mais grave para o menos. Nada aqui trava o jogador.
+ */
+export function inspecionarLivre(estado, fase, regras) {
+  const r = [];
+  const ja = new Set();
+  const add = (tipo, texto, extra = {}) => {
+    if (ja.has(texto)) return;
+    ja.add(texto);
+    r.push({ tipo, texto, ...extra });
+  };
+  const m = montagemDe(estado);
+  const pontos = estado.instalacao.pontos;
+  const porId = new Map(pontos.map((p) => [p.id, p]));
+
+  // ---------- montagem das caixas (verificarMontagem: so caixas com modulo e com fios) ----------
+  const fiosEm = new Set((estado.livre?.fios ?? []).flatMap((f) => [f.de, f.ate]));
+  for (const f of verificarMontagem(estado, fase, regras)) {
+    const p = f.pontoId && porId.get(f.pontoId);
+    if (p && (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id)))) continue; // passagem ou caixa ainda sem fio
+    if (f.regra === 'montagem_acabamento') continue; // espelho/etiqueta/tampa: acabamento, fica de fora da lista curta
+    add(f.tipo === 'boa_pratica' ? 'aviso' : f.tipo, f.mensagem.replace(/ de Circuito (F\d+)/g, ' (fio $1)'), { pontoId: f.pontoId });
+  }
+
+  // ---------- cores pela funcao real do borne ----------
+  const cores = regras.cores;
+  const papelDoBorne = (borne) => {
+    if (borne.startsWith('barra-neutro')) return 'neutro';
+    if (borne.startsWith('barra-terra') || borne.endsWith(':pe')) return 'terra';
+    if (borne.startsWith('dj:')) return /:(in|out):2$/.test(borne) ? 'neutro' : 'fase';
+    if (borne.startsWith('mod:')) {
+      const [, cx, nome] = borne.split(':');
+      const b = bornesDaCaixa(estado, cx).find((k) => k.nome === nome);
+      return b?.papel === 'terra' ? 'terra' : b?.papel === 'neutro' ? 'neutro' : 'fase';
+    }
+    return null;
+  };
+  for (const onde of [QUADRO, ...Object.keys(m.caixas)]) {
+    const local = onde === QUADRO ? m.quadro : m.caixas[onde];
+    for (const l of local.ligacoes) {
+      const fio = (estado.livre?.fios ?? []).find((f) => `${f.id}@${onde}` === l.fio);
+      if (!fio) continue;
+      const papel = papelDoBorne(l.borne);
+      if (papel === 'neutro' && !cores.neutro.includes(fio.cor)) add('fora_da_norma', `Fio ${fio.id} (${fio.cor}) faz papel de neutro: o neutro é azul-claro.`);
+      else if (papel === 'terra' && !cores.terra.includes(fio.cor)) add('fora_da_norma', `Fio ${fio.id} (${fio.cor}) faz papel de terra: o terra é verde-amarelo.`);
+      else if (papel === 'fase' && cores.proibidasFaseRetorno.includes(fio.cor)) add('fora_da_norma', `Fio ${fio.id} (${fio.cor}) leva fase: azul-claro e verde-amarelo não podem ser fase nem retorno.`);
+    }
+  }
+
+  // ---------- circuitos (o que esta em cada disjuntor) ----------
+  const molhado = (p) => fase.comodos.find((c) => c.id === p.comodo)?.areaMolhada
+    || [].concat(fase.box || []).some((b) => b.comodo === p.comodo && distanciaHorizontalAoBoxCm(p.posicao, b) <= (regras.areaMolhada?.distanciaMinimaBoxCm ?? 60));
+  const tensao = Number(fase.tensaoV) || 220;
+  for (const c of circuitosLivres(estado, fase, regras)) {
+    const nome = `${c.componenteId} (${c.componente.curva ?? ''}${c.componente.correnteA} A)`;
+    const pts = c.pontos.map((id) => porId.get(id)).filter(Boolean);
+    const tipos = new Set(pts.map((p) => p.tipo));
+    const iz = regras.capacidadeConducaoA[String(c.secaoMinMm2)];
+    const minimo = tipos.has('tomada') || tipos.has('chuveiro') ? regras.secaoMinimaMm2.tug : regras.secaoMinimaMm2.iluminacao;
+    if (c.secaoMinMm2 && c.secaoMinMm2 < minimo) add('fora_da_norma', `${nome}: fio de ${mm2(c.secaoMinMm2)} — ${tipos.has('tomada') || tipos.has('chuveiro') ? 'tomadas e chuveiro pedem' : 'iluminação pede'} pelo menos ${mm2(minimo)}.`, { componenteId: c.componenteId });
+    if (iz && c.componente.correnteA > iz) add('aquecimento', `${nome} é maior do que o fio aguenta (${mm2(c.secaoMinMm2)} = ${iz} A): numa sobrecarga o fio esquenta antes de o disjuntor desarmar.`, { componenteId: c.componenteId });
+    const ib = c.cargaW / tensao;
+    if (ib > c.componente.correnteA) add('desarme', `${nome}: a carga prevista (${Math.round(c.cargaW)} W = ${ib.toFixed(1).replace('.', ',')} A) passa do disjuntor — ele desarma com tudo ligado.`, { componenteId: c.componenteId });
+    if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
+    if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
+  }
+  const comProtecao = new Set(circuitosLivres(estado, fase, regras).flatMap((c) => c.pontos));
+  for (const p of pontos) {
+    if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;
+    if (!comProtecao.has(p.id) && p.tipo !== 'interruptor') add('incompleto', `${NOME_PONTO[p.tipo] ?? 'Ponto'} ${p.id}: não chega fio de nenhum disjuntor.`, { pontoId: p.id });
+  }
+
+  // ---------- energia ao vivo (o que esta acontecendo agora) ----------
+  for (const a of energiaLivre(estado, fase, regras).avisos) add(a.tipo, a.texto, { pontoId: a.pontoId });
+  // ---------- minimos por comodo (aviso) ----------
+  for (const a of avisosNormaComodos(estado.instalacao, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
+
+  return r.sort((a, b) => GRAVIDADE[a.tipo] - GRAVIDADE[b.tipo]);
+}

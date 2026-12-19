@@ -1,0 +1,220 @@
+// Modo Livre no 3D: energia ao vivo por cima da montagem (src/cena/montagem3d.js, sempre ativa no Livre):
+// alavanca do geral e de cada componente do trilho, lampada acesa (bocal + luz de verdade), tecla do interruptor,
+// chuveiro (agua quando liga, brasa quando o fio esquenta), faisca e clarao no desarme, LED da tomada mirada e a
+// previa fantasma do ponto na mira (encaixada na parede/laje). So desenha o que recebe (estado e energiaLivre).
+import * as THREE from 'three';
+import { ligarDisjuntor, acenderLampada, ligarInterruptor } from './pecas.js';
+import { idCaixa } from '../jogo/obra.js';
+
+const CM = 0.01;
+const v3 = (p, n = { x: 0, y: 0, z: 0 }, d = 0) => new THREE.Vector3((p.x + n.x * d) * CM, (p.y + n.y * d) * CM, (p.z + n.z * d) * CM);
+function orientar(obj, n) {
+  if (n.y === -1) obj.rotation.set(Math.PI / 2, 0, 0);
+  else obj.rotation.set(0, Math.atan2(n.x, n.z), 0);
+}
+function texturaBrilho(interno, externo) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, interno);
+  r.addColorStop(0.35, externo);
+  r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** cena: o que criarCena devolve (cena3d, montagem3d, camera). fase: a fase (quadro). */
+export function criarLivre3d({ cena, fase }) {
+  const grupo = new THREE.Group();
+  grupo.name = 'livre';
+  cena.cena3d.add(grupo);
+  const m3d = cena.montagem3d;
+
+  // ---------- previa fantasma ----------
+  const matOk = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthWrite: false });
+  const matErro = new THREE.MeshBasicMaterial({ color: 0xff5a4e, transparent: true, opacity: 0.5, depthWrite: false });
+  const geoFant = {
+    '4x2': new THREE.BoxGeometry(5.6, 10.2, 1.4),
+    '4x4': new THREE.BoxGeometry(10.2, 10.2, 1.4),
+    octogonal: new THREE.CylinderGeometry(5.2, 5.2, 1.4, 8).rotateX(Math.PI / 2),
+  };
+  const fant = new THREE.Mesh(geoFant['4x2'], matOk);
+  fant.scale.setScalar(CM);
+  fant.visible = false;
+  fant.renderOrder = 4;
+  grupo.add(fant);
+  /** { tipoCaixa, pos (cm, ja encaixada), normal, valido } ou null. */
+  function definirFantasma(f) {
+    if (!f?.pos || !f.normal) {
+      fant.visible = false;
+      return;
+    }
+    fant.geometry = geoFant[f.tipoCaixa] ?? geoFant['4x2'];
+    fant.material = f.valido ? matOk : matErro;
+    fant.position.copy(v3(f.pos, f.normal, 0.8));
+    orientar(fant, f.normal);
+    fant.visible = true;
+  }
+
+  // ---------- luzes (contagem fixa: nao recompila shader) ----------
+  const luzes = [new THREE.PointLight(0xffe2b0, 0, 0, 2), new THREE.PointLight(0xffe2b0, 0, 0, 2)];
+  const clarao = new THREE.PointLight(0xbfe0ff, 0, 3, 1.6);
+  grupo.add(...luzes, clarao);
+
+  // ---------- LED da tomada mirada ----------
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0x3fe06a }));
+  led.scale.setScalar(CM);
+  led.visible = false;
+  grupo.add(led);
+  /** LED ao lado da tomada: { ponto, ligado } ou null. */
+  function definirLed(x) {
+    if (!x) {
+      led.visible = false;
+      return;
+    }
+    const p = x.ponto;
+    const lado = p.normal.y === -1 ? { x: 1, y: 0, z: 0 } : { x: p.normal.z, y: 0, z: -p.normal.x };
+    led.position.copy(v3(p.posicao, p.normal, 1.2)).add(new THREE.Vector3(lado.x * 0.045, 0.045, lado.z * 0.045));
+    led.material.color.set(x.ligado ? 0x3fe06a : 0xd9302c);
+    led.visible = true;
+  }
+
+  // ---------- chuveiro (corpo e agua) ----------
+  const matChuveiro = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.35 });
+  const matQuente = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.35, emissive: 0xff5a1a, emissiveIntensity: 0.8 });
+  const matAgua = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35, depthWrite: false });
+  const geoCorpo = new THREE.CylinderGeometry(8, 9, 6, 18);
+  const geoBraco = new THREE.CylinderGeometry(1.1, 1.1, 30, 10).rotateX(Math.PI / 2).translate(0, 0, 15);
+  const geoAgua = new THREE.CylinderGeometry(7, 18, 120, 16, 1, true).translate(0, -60, 0);
+  const chuveiros = new Map(); // pontoId -> { g, corpo, agua }
+  function chuveiro(p, s) {
+    let c = chuveiros.get(p.id);
+    if (!c) {
+      const g = new THREE.Group();
+      const braco = new THREE.Mesh(geoBraco, matChuveiro);
+      const corpo = new THREE.Mesh(geoCorpo, matChuveiro);
+      corpo.position.set(0, -4, 30);
+      const agua = new THREE.Mesh(geoAgua, matAgua);
+      agua.position.set(0, -7, 30);
+      g.add(braco, corpo, agua);
+      g.scale.setScalar(CM);
+      grupo.add(g);
+      c = { g, corpo, agua };
+      chuveiros.set(p.id, c);
+    }
+    c.g.position.copy(v3(p.posicao));
+    c.g.rotation.set(0, Math.atan2(p.normal.x, p.normal.z), 0);
+    c.agua.visible = !!s?.ligado;
+    c.corpo.material = s?.aquecendo ? matQuente : matChuveiro;
+  }
+
+  // ---------- energia ----------
+  let ultimo = { estado: null, energia: null };
+  /** Aplica a energia (energiaLivre) nas pecas da montagem; chamar depois de cada cena.desenharMontagem. */
+  function aplicar(estado, energia) {
+    ultimo = { estado, energia };
+    if (!m3d) return;
+    const comp = energia.componentes;
+    const q = m3d.estacao('quadro');
+    if (q?.geral) {
+      q.geral.userData.acionar = 'GERAL';
+      ligarDisjuntor(q.geral, comp.GERAL === 'ligado');
+    }
+    for (const [id, reg] of q?.componentes ?? []) {
+      reg.peca.userData.acionar = id;
+      if (reg.peca.userData.partes?.alavanca) ligarDisjuntor(reg.peca, comp[id] === 'ligado');
+    }
+    const acesas = new Set(energia.luzes);
+    const ativos = new Set();
+    for (const p of estado.instalacao.pontos) {
+      const est = m3d.estacao(idCaixa(p.id));
+      const tipo = estado.montagem.caixas[idCaixa(p.id)]?.modulo?.tipo;
+      if (est?.modulo && (tipo === 'bocal' || tipo === 'plafon')) acenderLampada(est.modulo, acesas.has(p.id));
+      if (est?.modulo && tipo?.startsWith('interruptor')) {
+        const pos = energia.interruptores[p.id];
+        ligarInterruptor(est.modulo, pos === true || pos === 2);
+      }
+      if (tipo === 'chuveiro') {
+        chuveiro(p, energia.chuveiros[p.id]);
+        ativos.add(p.id);
+      }
+    }
+    for (const [id, c] of chuveiros) {
+      if (ativos.has(id)) continue;
+      grupo.remove(c.g);
+      chuveiros.delete(id);
+    }
+  }
+
+  // ---------- faisca do desarme ----------
+  const texFaisca = texturaBrilho('rgba(255,255,255,1)', 'rgba(140,200,255,0.85)');
+  let faiscas = []; // { s, t, pos }
+  function posDoLugar(estado, onde) {
+    if (onde === 'quadro') {
+      const fq = fase.geometria.quadro;
+      const n = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] }[fq.voltadoPara] ?? [0, 1];
+      return new THREE.Vector3((fq.x + n[0] * 12) * CM, fq.yCentroCm * CM, (fq.z + n[1] * 12) * CM);
+    }
+    const p = estado.instalacao.pontos.find((k) => idCaixa(k.id) === onde);
+    return p ? v3(p.posicao, p.normal, 5) : null;
+  }
+  /** Faisca e clarao nos lugares do desarme (['quadro' | 'cx-...']). */
+  function faisca(estado, lugares) {
+    for (const onde of lugares ?? []) {
+      const pos = posDoLugar(estado, onde);
+      if (!pos) continue;
+      const sm = new THREE.SpriteMaterial({ map: texFaisca, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const s = new THREE.Sprite(sm);
+      s.position.copy(pos);
+      s.scale.setScalar(0.25);
+      grupo.add(s);
+      faiscas.push({ s, t: 0, pos });
+    }
+  }
+
+  let tempo = 0;
+  const cam = new THREE.Vector3();
+  function animar(dt) {
+    tempo += dt;
+    // Luz de verdade nas lampadas acesas mais perto da camera.
+    const { estado, energia } = ultimo;
+    if (estado && energia) {
+      cena.camera.getWorldPosition(cam);
+      const acesas = estado.instalacao.pontos.filter((p) => energia.luzes.includes(p.id)).map((p) => ({ p, pos: v3(p.posicao, p.normal, 14) }))
+        .sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam));
+      luzes.forEach((l, i) => {
+        const a = acesas[i];
+        l.intensity = a ? 5 : 0;
+        if (a) l.position.copy(a.pos);
+      });
+    }
+    let brilho = 0;
+    for (const f of faiscas) {
+      f.t += dt;
+      const pisca = f.t < 0.9 ? 0.35 + Math.random() * 0.65 : 0;
+      f.s.visible = pisca > 0.05;
+      f.s.material.opacity = pisca;
+      f.s.scale.setScalar(0.1 + pisca * 0.25);
+      f.s.material.rotation = Math.random() * Math.PI;
+      if (pisca > brilho) {
+        brilho = pisca;
+        clarao.position.copy(f.pos);
+      }
+    }
+    clarao.intensity = brilho * 3;
+    faiscas = faiscas.filter((f) => {
+      if (f.t < 0.9) return true;
+      grupo.remove(f.s);
+      f.s.material.dispose();
+      return false;
+    });
+    void tempo;
+  }
+  cena.aoQuadro(animar);
+
+  return { grupo, definirFantasma, definirLed, aplicar, faisca, info: () => ({ luzes: luzes.map((l) => l.intensity), faiscas: faiscas.length, chuveiros: chuveiros.size, fantasma: fant.visible }) };
+}

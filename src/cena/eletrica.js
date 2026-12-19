@@ -554,7 +554,10 @@ export function criarEletrica(fase, obra) {
     if (!h) return null;
     nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
     const normal = { x: Math.round(nrm.x), y: Math.round(nrm.y), z: Math.round(nrm.z) };
-    return { ...h.object.userData.alvo, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance };
+    // Modo Livre: o que da para acionar na peca mirada (disjuntor/geral do quadro: userData.acionar num ancestral).
+    let acionar = null;
+    for (let o = h.object; o && acionar == null; o = o.parent) acionar = o.userData?.acionar ?? null;
+    return { ...h.object.userData.alvo, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance, acionar };
   }
 
   // Eletroduto aquecendo: vermelho-alaranjado pulsando.

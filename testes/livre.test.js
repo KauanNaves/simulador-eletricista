@@ -9,6 +9,7 @@ import {
 } from '../src/jogo/livre.js';
 import { decapar, ligar, apertar, fiosDaObra, montagemDe, colocarModulo, bornesDaCaixa } from '../src/jogo/montagem.js';
 import { criarJogo } from '../src/jogo/estado.js';
+import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 
 const POS = { int: { x: 185, y: 120, z: 250 }, luz: { x: 100, y: 270, z: 125 }, tomada: { x: 200, y: 120, z: 170 }, chuveiro: { x: 45, y: 220, z: 0 } };
 
@@ -249,5 +250,21 @@ describe('modo Livre: modelo', () => {
     expect(jogo.estado.livre.fios.map((k) => k.id)).toContain(f);
     const tomada = colocarModulo(e, cxL, { tipo: 'tomada', correnteA: 10 });
     expect(tomada.montagem.caixas[cxL].modulo.tipo).toBe('tomada');
+  });
+
+  it('inspecao: lista curta pela NBR 5410 sem travar (DR no banheiro, cor do neutro, disjuntor maior que o fio)', () => {
+    const { e, q, pI, fN } = montarLuz();
+    const lista = inspecionarLivre(ligarTudo(e, q, pI), fase, regras);
+    expect(lista.some((i) => i.tipo === 'choque' && /DR/.test(i.texto))).toBe(true);
+    expect(lista.every((i) => typeof i.texto === 'string' && i.tipo)).toBe(true);
+    // Neutro com fio preto: cor errada.
+    const preto = { ...e, livre: { ...e.livre, fios: e.livre.fios.map((f) => (f.id === fN ? { ...f, cor: 'preto' } : f)) } };
+    expect(inspecionarLivre(preto, fase, regras).some((i) => /neutro é azul-claro/.test(i.texto))).toBe(true);
+    // Disjuntor de 32 A num fio de 1,5 mm2.
+    let e2 = removerComponenteLivre(e, q);
+    let q2;
+    ({ estado: e2, componenteId: q2 } = colocarComponente(e2, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 32 }));
+    e2 = ligarPonta(e2, `${e2.livre.fios[0].id}@quadro`, `dj:${q2}:out`);
+    expect(inspecionarLivre(e2, fase, regras).some((i) => i.tipo === 'aquecimento' && /maior do que o fio/.test(i.texto))).toBe(true);
   });
 });

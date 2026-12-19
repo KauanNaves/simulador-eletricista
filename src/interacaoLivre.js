@@ -1,0 +1,516 @@
+// Modo Livre: mouse/teclado (e toque) -> acoes do sandbox. Le a mira da cena, chama as funcoes puras de
+// src/jogo/livre.js e entrega ao HUD (src/ui/hudLivre.js) um resumo a cada quadro. Sem three.js aqui.
+// Barra de 9 posicoes (teclas 1-9 e roda); o item da posicao atual diz o que o clique faz:
+//   ponto -> coloca (caixa chumbada + modulo) | componente -> encaixa no quadro | eletroduto -> traca (QD/caixa ->
+//   parede/laje -> caixa) | fio -> origem e destino | mao -> aciona (disjuntor, interruptor, tomada) ou monta de
+//   perto (close) | desencapador/chave/etiqueta -> close com a ferramenta | marreta -> abre a parede (caixa 4x2) |
+//   remover -> tira o que esta na mira. E = montar de perto. Ctrl+Z desfaz. Tab/I material, F inspecao.
+import {
+  catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
+  alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
+  BARRA_PADRAO, GERAL_LIVRE, estadoComponente, lugar,
+} from './jogo/livre.js';
+import { inspecionarLivre } from './jogo/inspecaoLivre.js';
+import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
+import { QUADRO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo } from './jogo/tracado.js';
+import { montagemDe, QUADRO } from './jogo/montagem.js';
+import { nomeComponente } from './ui/closeLogica.js';
+
+const LIMITE_DESFAZER = 60;
+const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta' };
+const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
+
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false }) {
+  const catalogo = catalogoLivre(regras);
+  const porId = new Map(catalogo.map((i) => [i.id, i]));
+  const ui = {
+    barra: barraInicial && barraInicial.length === 9 ? [...barraInicial] : [...BARRA_PADRAO],
+    slot: 0,
+    tracado: null,
+    historicoTracado: [],
+    fioOrigem: null, // 'quadro' | 'cx-...'
+    mensagem: null,
+    mensagemAte: 0,
+    forcarMira: false,
+    toque: false,
+  };
+  const historico = []; // estados antes de cada acao de obra (Ctrl+Z)
+  let alvo = null;
+  const ouvintesVm = [];
+  const estado = () => jogo.estado;
+  const item = () => porId.get(ui.barra[ui.slot]) ?? null;
+  const tx = (pc, toque) => (ui.toque ? toque : pc);
+  const ativo = () => pronto() && estado().vista === 'primeira-pessoa' && !painelAberto() && !hud.painelAberto && !cena.close.ativo && !cena.close.emTransicao
+    && (ui.forcarMira || ui.toque || cena.controles.pointer.isLocked);
+
+  function avisar(texto, ms = 2400) {
+    ui.mensagem = texto;
+    ui.mensagemAte = performance.now() + ms;
+  }
+
+  /** Aplica uma acao de obra guardando o estado de antes (desfazer). fn devolve estado ou { estado, erro }. */
+  function obra(fn, ...args) {
+    const antes = estado();
+    let erro = null;
+    let extra = null;
+    jogo.aplicar((e) => {
+      const r = fn(e, ...args);
+      if (r && r.estado) {
+        erro = r.erro ?? null;
+        extra = r;
+        return r.estado;
+      }
+      return r;
+    });
+    if (erro) {
+      avisar(erro, 3200);
+      som?.tocar('encaixe', { volume: 0.2 });
+      return null;
+    }
+    if (estado() !== antes) {
+      historico.push(antes);
+      if (historico.length > LIMITE_DESFAZER) historico.shift();
+    }
+    return extra ?? estado();
+  }
+
+  function desfazer() {
+    if (ui.tracado) {
+      ui.tracado = ui.historicoTracado.pop() ?? null;
+      if (!ui.tracado) ui.historicoTracado = [];
+      redesenhar();
+      return true;
+    }
+    if (ui.fioOrigem) {
+      ui.fioOrigem = null;
+      return true;
+    }
+    const e = historico.pop();
+    if (!e) {
+      avisar('Nada para desfazer.', 1200);
+      return false;
+    }
+    // A energia (geral, disjuntores, interruptores) fica como esta: so a obra volta.
+    jogo.aplicar(() => ({ ...e, livre: { ...e.livre, energia: estado().livre.energia } }));
+    avisar('Desfeito.', 1000);
+    return true;
+  }
+
+  // ---------- o que esta na mira ----------
+  /** No do grafo (QD ou caixa) mirado. */
+  function noMirado() {
+    if (!alvo) return null;
+    if (alvo.tipo === 'quadro' || alvo.acionar) return QUADRO_ID;
+    if (alvo.tipo === 'caixa') return alvo.id;
+    if (alvo.tipo === 'ponto') {
+      const id = idCaixa(alvo.id);
+      return (estado().instalacao.caixas || []).some((c) => c.id === id) ? id : null;
+    }
+    return alvo.pos ? noProximo(estado(), fase, alvo.pos, 12) : null;
+  }
+  const pontoDaCaixa = (cx) => estado().instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
+  const moduloDe = (cx) => montagemDe(estado()).caixas[cx]?.modulo ?? null;
+  const naSuperficie = () => alvo && (alvo.tipo === 'superficie' || alvo.tipo === 'eletroduto') && alvo.pos && superficieEm(fase, alvo.pos);
+  const nomeLugar = (onde) => (onde === QUADRO || onde === QUADRO_ID ? 'quadro' : (NOME_PONTO[pontoDaCaixa(onde)?.tipo] ?? 'caixa').toLowerCase());
+
+  function nomeAcionavel(id) {
+    if (id === GERAL_LIVRE) return 'Disjuntor geral';
+    const t = montagemDe(estado()).quadro.trilho.find((k) => k.componente.id === id);
+    return t ? `${id} · ${nomeComponente(t.componente)}` : id;
+  }
+
+  // ---------- acoes ----------
+  function entrarClose(onde, ferramenta = null) {
+    const mc = montagem();
+    if (!mc) return false;
+    if (!mc.entrar(onde)) return false;
+    if (ferramenta) mc.ferramenta(ferramenta);
+    return true;
+  }
+
+  /** Mao: aciona disjuntor / interruptor / aparelho; senao entra no close da caixa ou do quadro. */
+  function usarMao() {
+    if (alvo?.acionar) {
+      const id = alvo.acionar;
+      const antes = estadoComponente(estado(), id);
+      jogo.aplicar(alternarComponente, id);
+      const s = estadoComponente(estado(), id);
+      if (s === 'desarmado') avisar(`${nomeAcionavel(id)} desarmou!`, 2600);
+      else if (antes !== s) {
+        som?.tocar('disjuntorLiga');
+        avisar(`${nomeAcionavel(id)} ${s === 'ligado' ? 'ligado' : 'desligado'}.`, 1300);
+      }
+      return;
+    }
+    const no = noMirado();
+    if (no && no !== QUADRO_ID) {
+      const mod = moduloDe(no);
+      const p = pontoDaCaixa(no);
+      if (mod?.tipo.startsWith('interruptor')) {
+        jogo.aplicar(alternarInterruptorLivre, p.id);
+        som?.tocar('interruptor');
+        return;
+      }
+      if (mod?.tipo === 'tomada' || mod?.tipo === 'chuveiro') {
+        jogo.aplicar(alternarAparelho, p.id);
+        const en = energiaLivre(estado(), fase, regras);
+        const ligado = mod.tipo === 'tomada' ? en.tomadas[p.id]?.aparelho : en.chuveiros[p.id]?.aparelho;
+        som?.tocar('interruptor');
+        avisar(mod.tipo === 'tomada' ? (ligado ? 'Aparelho ligado na tomada (600 VA).' : 'Aparelho desligado da tomada.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1500);
+        return;
+      }
+      entrarClose(no);
+      return;
+    }
+    if (no === QUADRO_ID) return void entrarClose(QUADRO);
+    avisar(tx('Mire num disjuntor, interruptor, tomada ou caixa e clique.', 'Mire num disjuntor, interruptor, tomada ou caixa e toque em Usar.'), 1800);
+  }
+
+  function removerMirado() {
+    if (!alvo) return avisar('Mire no que quer tirar.', 1400);
+    if (alvo.acionar && alvo.acionar !== GERAL_LIVRE) {
+      if (obra(removerComponenteLivre, alvo.acionar)) {
+        som?.tocar('encaixe');
+        avisar(`${alvo.acionar} tirado do quadro.`, 1400);
+      }
+      return;
+    }
+    if (alvo.tipo === 'eletroduto') {
+      const n = estado().livre.fios.filter((f) => f.eletrodutos.includes(alvo.id)).length;
+      if (obra(removerEletrodutoLivre, alvo.id)) avisar(`Eletroduto ${alvo.id} removido${n ? ` (com ${n} fio${n > 1 ? 's' : ''})` : ''}.`, 1600);
+      return;
+    }
+    const no = noMirado();
+    if (no && no !== QUADRO_ID) {
+      const p = pontoDaCaixa(no);
+      if (p && obra(removerPontoLivre, p.id)) {
+        som?.tocar('encaixe');
+        avisar(`${NOME_PONTO[p.tipo] ?? 'Caixa'} removid${p.tipo === 'caixa' ? 'a' : 'o'}.`, 1400);
+      }
+      return;
+    }
+    avisar('Aqui não tem o que tirar.', 1200);
+  }
+
+  function colocarItemPonto(it) {
+    const no = noMirado();
+    const chave = it.dados.chave;
+    // Mirando uma caixa sem modulo: o modulo vai nela.
+    if (no && no !== QUADRO_ID && it.dados.modulo && !moduloDe(no)) {
+      if (obra(colocarPonto, fase, chave, null, { caixaId: no })) {
+        som?.tocar('encaixe');
+        avisar(`${it.nome} na caixa.`, 1300);
+      }
+      return;
+    }
+    if (!alvo?.pos || alvo.tipo === 'quadro') return avisar('Mire numa parede ou na laje.', 1400);
+    const r = obra(colocarPonto, fase, chave, alvo.pos);
+    if (r) avisar(`${it.nome} colocad${it.dados.tipo === 'luz' ? 'a' : it.nome.startsWith('Caixa') || it.nome.startsWith('Tomada') || it.nome.startsWith('Octo') || it.nome.startsWith('Arand') ? 'a' : 'o'}.`, 1200);
+  }
+
+  function usarEletroduto(it) {
+    const no = noMirado();
+    if (!ui.tracado) {
+      if (!no) return avisar('Comece o conduíte no quadro ou numa caixa.', 1800);
+      ui.tracado = iniciarTracado(estado(), fase, no, it.dados.diametroMm);
+      ui.historicoTracado = [];
+      return;
+    }
+    if (no && no !== ui.tracado.de) {
+      if (obra(concluirTracado, fase, ui.tracado, no)) avisar('Conduíte passado.', 1200);
+      ui.tracado = null;
+      ui.historicoTracado = [];
+      return;
+    }
+    if (no === ui.tracado.de) return avisar('Termine em outra caixa ou no quadro.', 1500);
+    if (!naSuperficie()) return avisar('O conduíte passa pela parede ou pela laje.', 1500);
+    const novo = adicionarPassagem(ui.tracado, fase, alvo.pos);
+    if (novo !== ui.tracado) {
+      ui.historicoTracado.push(ui.tracado);
+      ui.tracado = novo;
+    }
+  }
+
+  function usarFio(it) {
+    const no = noMirado();
+    if (!no) return avisar(ui.fioOrigem ? 'Mire na caixa (ou no quadro) do fim do fio.' : 'Mire no quadro ou numa caixa: é a origem do fio.', 1800);
+    const onde = lugar(no === QUADRO_ID ? QUADRO : no);
+    if (!ui.fioOrigem) {
+      ui.fioOrigem = onde;
+      som?.tocar('encaixe', { volume: 0.4 });
+      return;
+    }
+    if (onde === ui.fioOrigem) return avisar('Escolha outra caixa (ou o quadro) para o fim do fio.', 1500);
+    const r = obra(passarFio, fase, regras, it.dados, ui.fioOrigem, onde);
+    if (r) {
+      som?.tocar('encaixe');
+      avisar(`Fio ${r.fioId} (${mm2(it.dados.secaoMm2)} ${it.dados.cor}) passado: ${nomeLugar(ui.fioOrigem)} → ${nomeLugar(onde)}. Ligue as pontas de perto (E).`, 2600);
+      ui.fioOrigem = null;
+    }
+  }
+
+  function primaria() {
+    if (!ativo()) return;
+    const it = item();
+    if (!it) return avisar(tx('Posição vazia: abra o Material (Tab) e escolha um item.', 'Posição vazia: toque em Material e escolha um item.'), 2200);
+    if (it.tipo === 'ferramenta') {
+      const f = it.dados.ferramenta;
+      if (f === 'mao') return usarMao();
+      if (f === 'remover') return removerMirado();
+      if (f === 'marreta') {
+        const sup = alvo?.pos && superficieEm(fase, alvo.pos);
+        const chave = sup?.tipo === 'laje' ? 'caixa-octogonal' : 'caixa-4x2';
+        if (!alvo?.pos) return avisar('Mire numa parede ou na laje.', 1400);
+        som?.tocar('rasgar');
+        if (obra(colocarPonto, fase, chave, alvo.pos)) avisar('Parede aberta: caixa chumbada.', 1300);
+        return;
+      }
+      const no = noMirado();
+      if (!no) return avisar('Mire numa caixa ou no quadro.', 1500);
+      entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
+      return;
+    }
+    if (it.tipo === 'ponto') return colocarItemPonto(it);
+    if (it.tipo === 'componente') {
+      if (noMirado() !== QUADRO_ID) return avisar(`Mire no quadro para encaixar ${it.nome}.`, 1800);
+      const r = obra(colocarComponente, it.dados);
+      if (r) {
+        som?.tocar('disjuntorLiga');
+        avisar(`${it.nome} encaixado no trilho (${r.componenteId}).`, 1500);
+      }
+      return;
+    }
+    if (it.tipo === 'eletroduto') return usarEletroduto(it);
+    if (it.tipo === 'fio') return usarFio(it);
+  }
+
+  /** E: monta de perto a caixa ou o quadro mirado (qualquer ferramenta). */
+  function abrir() {
+    if (!ativo()) return;
+    const no = noMirado();
+    if (!no) return avisar('Mire numa caixa ou no quadro.', 1400);
+    entrarClose(no === QUADRO_ID ? QUADRO : no);
+  }
+
+  /** Clique direito / Delete: desfaz o passo do tracado, cancela o fio ou tira o mirado. */
+  function remover() {
+    if (!ativo()) return;
+    if (ui.tracado || ui.fioOrigem) return void desfazer();
+    removerMirado();
+  }
+  function cancelar() {
+    if (ui.tracado) {
+      ui.tracado = null;
+      ui.historicoTracado = [];
+      avisar('Conduíte cancelado.', 1200);
+      return true;
+    }
+    if (ui.fioOrigem) {
+      ui.fioOrigem = null;
+      avisar('Fio cancelado.', 1200);
+      return true;
+    }
+    return false;
+  }
+
+  function escolher(n) {
+    if (n < 1 || n > 9) return;
+    if (ui.slot !== n - 1) cancelar();
+    ui.slot = n - 1;
+  }
+  function rolar(deltaY) {
+    cancelar();
+    ui.slot = (ui.slot + (deltaY > 0 ? 1 : 8)) % 9;
+  }
+  /** Menu de equipamentos: o item vai para a posicao atual da barra. */
+  function definirItem(id, slot = ui.slot) {
+    if (!porId.has(id)) return false;
+    cancelar();
+    ui.barra[slot] = id;
+    ui.slot = slot;
+    return true;
+  }
+
+  // ---------- desenho ----------
+  let energiaCache = null;
+  function energia() {
+    if (!energiaCache || energiaCache.e !== estado()) energiaCache = { e: estado(), v: energiaLivre(estado(), fase, regras) };
+    return energiaCache.v;
+  }
+  function redesenhar() {
+    const en = energia();
+    cena.desenharEletrica(estado(), { tracado: ui.tracado, aquecidos: new Set(en.eletrodutosQuentes) });
+    cena.desenharMontagem(estado(), { ativo: true, foco: montagem()?.onde ?? null });
+    livre3d.aplicar(estado(), en);
+  }
+  let eventosVistos = estado().livre?.energia?.eventos ?? 0;
+  jogo.assinar((novo) => {
+    const ev = novo.livre?.energia?.eventos ?? 0;
+    if (ev > eventosVistos) {
+      const u = novo.livre.energia.ultimo;
+      livre3d.faisca(novo, u?.lugares);
+      som?.tocar('disjuntorDesarma');
+      if (u?.motivo === 'curto') som?.tocar('faisca');
+      const porque = { curto: `curto-circuito (fase com ${u.entre === 'terra' ? 'o terra' : 'o neutro'})`, sobrecarga: 'sobrecarga', fuga: 'fuga de corrente (o neutro ou a fase saiu do DR)' }[u?.motivo] ?? 'desarme';
+      avisar(`${nomeAcionavel(u?.protecaoId)} desarmou: ${porque}.`, 3600);
+    }
+    eventosVistos = ev;
+    redesenhar();
+  });
+
+  // ---------- eventos ----------
+  const emCampo = (e) => e.target?.closest?.('input, select, textarea');
+  const aoMouse = (e) => {
+    if (!ativo() || !cena.controles.pointer.isLocked) return;
+    if (e.button === 0) primaria();
+    else if (e.button === 2) remover();
+  };
+  const aoRoda = (e) => {
+    if (ativo()) rolar(e.deltaY);
+  };
+  const aoTecla = (e) => {
+    if (!pronto() || emCampo(e)) return;
+    if (cena.close.ativo || cena.close.emTransicao) return;
+    if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      if (!painelAberto() && !hud.painelAberto) desfazer();
+      return;
+    }
+    if (e.repeat || painelAberto() || hud.painelAberto) return;
+    if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('button')) return;
+    const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
+    if (m) escolher(Number(m[1]));
+    else if (e.code === 'KeyE') abrir();
+    else if (e.code === 'Delete') remover();
+    else if (e.code === 'Escape') cancelar();
+  };
+  document.addEventListener('mousedown', aoMouse);
+  document.addEventListener('wheel', aoRoda);
+  document.addEventListener('keydown', aoTecla);
+  cena.controles.pointer.addEventListener('unlock', () => cancelar());
+
+  // ---------- a cada quadro ----------
+  function dicaContextual(it, en) {
+    if (!it) return { texto: tx('Posição vazia · Tab abre o Material', 'Posição vazia · toque em Material') };
+    const clique = tx('Clique', 'Usar');
+    if (it.tipo === 'ponto') {
+      const no = noMirado();
+      if (no && no !== QUADRO_ID && it.dados.modulo && !moduloDe(no)) return { texto: `${clique}: ${it.nome.toLowerCase()} nesta caixa` };
+      if (!alvo?.pos || alvo.tipo === 'quadro') return { texto: `${it.nome}: mire na ${it.dados.onde === 'laje' ? 'laje' : 'parede'}` };
+      const erro = validarColocacao(estado(), fase, it.dados.chave, alvo.pos);
+      return erro ? { texto: erro, erro: true } : { texto: `${clique} para colocar: ${it.nome.toLowerCase()}` };
+    }
+    if (it.tipo === 'componente') return noMirado() === QUADRO_ID ? { texto: `${clique} para encaixar ${it.nome} no trilho` } : { texto: `${it.nome}: mire no quadro` };
+    if (it.tipo === 'eletroduto') {
+      const no = noMirado();
+      if (!ui.tracado) return no ? { texto: `${clique}: começa o conduíte no ${nomeLugar(no)}` } : { texto: 'Conduíte: mire no quadro ou numa caixa para começar' };
+      if (no && no !== ui.tracado.de) return { texto: `${clique}: termina no ${nomeLugar(no)}` };
+      return { texto: tx('Clique na parede/laje: passa · noutra caixa: termina · Esc cancela', 'Usar na parede/laje: passa · noutra caixa: termina') };
+    }
+    if (it.tipo === 'fio') {
+      const no = noMirado();
+      const nome = `${mm2(it.dados.secaoMm2)} ${it.dados.cor}`;
+      if (!ui.fioOrigem) return no ? { texto: `${clique}: fio ${nome} sai do ${nomeLugar(no)}` } : { texto: `Fio ${nome}: mire no quadro ou numa caixa (origem)` };
+      return no && lugar(no === QUADRO_ID ? QUADRO : no) !== ui.fioOrigem ? { texto: `${clique}: fio vai até o ${nomeLugar(no)}` } : { texto: `Fio saindo do ${nomeLugar(ui.fioOrigem)}: mire na caixa de destino` };
+    }
+    const f = it.dados.ferramenta;
+    if (f === 'mao') {
+      if (alvo?.acionar) {
+        const s = en.componentes[alvo.acionar] ?? 'desligado';
+        return { texto: `${nomeAcionavel(alvo.acionar)} · ${s} — ${clique.toLowerCase()} ${s === 'ligado' ? 'desliga' : s === 'desarmado' ? 'rearma' : 'liga'}` };
+      }
+      const no = noMirado();
+      if (no && no !== QUADRO_ID) {
+        const mod = moduloDe(no);
+        const p = pontoDaCaixa(no);
+        if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
+        if (mod?.tipo === 'tomada') {
+          const t = en.tomadas[p.id];
+          return { texto: `Tomada ${t?.tensaoV > 150 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${t?.aparelho ? ' · aparelho ligado' : ''} — ${clique.toLowerCase()} liga/desliga aparelho`, led: { ponto: p, ligado: t?.tensaoV > 150 } };
+        }
+        if (mod?.tipo === 'chuveiro') return { texto: `Chuveiro ${en.chuveiros[p.id]?.ligado ? 'funcionando' : 'sem energia'} — ${clique.toLowerCase()} liga/desliga` };
+        return { texto: `${clique}: montar de perto (${nomeLugar(no)})` };
+      }
+      if (no === QUADRO_ID) return { texto: `${clique}: montar o quadro de perto · mire num disjuntor para ligar` };
+      return { texto: '' };
+    }
+    if (f === 'remover') {
+      if (alvo?.acionar && alvo.acionar !== GERAL_LIVRE) return { texto: `${clique}: tira ${alvo.acionar} do quadro`, erro: true };
+      if (alvo?.tipo === 'eletroduto') return { texto: `${clique}: tira o eletroduto ${alvo.id}`, erro: true };
+      const no = noMirado();
+      if (no && no !== QUADRO_ID) return { texto: `${clique}: tira a caixa (e o que liga nela)`, erro: true };
+      return { texto: 'Remover: mire no que quer tirar' };
+    }
+    if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
+    return { texto: noMirado() ? `${clique}: montar de perto com ${it.nome.toLowerCase()}` : `${it.nome}: mire numa caixa ou no quadro` };
+  }
+
+  function aCadaQuadro() {
+    alvo = ativo() ? cena.mirar() : null;
+    const it = item();
+    const en = energia();
+    // Previa fantasma do ponto e do conduite.
+    if (it?.tipo === 'ponto' && alvo?.pos && alvo.tipo !== 'quadro' && !(noMirado() && it.dados.modulo && !moduloDe(noMirado()))) {
+      const sup = superficieEm(fase, alvo.pos);
+      livre3d.definirFantasma(sup ? { tipoCaixa: PONTOS_LIVRES[it.dados.chave].caixa, pos: encaixar(fase, alvo.pos, sup), normal: sup.normal, valido: !validarColocacao(estado(), fase, it.dados.chave, alvo.pos) } : null);
+    } else livre3d.definirFantasma(null);
+    if (ui.tracado && alvo) {
+      const no = noMirado();
+      const opc = no && no !== ui.tracado.de ? { noId: no } : naSuperficie() ? { pos: alvo.pos } : null;
+      cena.definirPrevia(opc ? previaTracado(ui.tracado, estado(), fase, opc) : null);
+    } else if (ui.fioOrigem && alvo?.pos) {
+      const de = posicaoNo(estado(), fase, ui.fioOrigem === QUADRO ? QUADRO_ID : ui.fioOrigem);
+      cena.definirPrevia(de ? [de, { ...alvo.pos, normal: alvo.normal }] : null);
+    } else cena.definirPrevia(null);
+    const d = ativo() ? dicaContextual(it, en) : { texto: '' };
+    livre3d.definirLed(d.led ?? null);
+    const vm = {
+      barra: ui.barra,
+      slot: ui.slot,
+      mira: ativo() ? (d.erro ? 'erro' : noMirado() || alvo?.acionar ? 'ok' : 'neutra') : null,
+      dica: d.texto,
+      dicaErro: !!d.erro,
+      orcamento: orcamentoLivre(estado(), fase, regras).texto,
+      planta: estado().vista === 'planta',
+      close: cena.close.ativo || cena.close.emTransicao,
+      painel: painelAberto(),
+      mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
+      toque: ui.toque ? { acao: 'usar', botoes: ['material', 'abrir', ...(ui.tracado || ui.fioOrigem ? ['cancelar'] : []), ...(historico.length ? ['desfazer'] : [])] } : null,
+    };
+    hud.render(vm);
+    for (const fn of ouvintesVm) fn(vm);
+  }
+  cena.aoQuadro(aCadaQuadro);
+  redesenhar();
+
+  return {
+    ui,
+    catalogo,
+    get alvo() {
+      return alvo;
+    },
+    primaria,
+    usar: primaria,
+    abrir,
+    remover,
+    desfazer,
+    cancelar,
+    escolher,
+    ferramenta: escolher,
+    rolar,
+    definirItem,
+    redesenhar,
+    avisar,
+    energia,
+    inspecionar: () => inspecionarLivre(estado(), fase, regras),
+    historico: () => historico.length,
+    aoVm: (fn) => ouvintesVm.push(fn),
+    painelAberto,
+    destruir() {
+      document.removeEventListener('mousedown', aoMouse);
+      document.removeEventListener('wheel', aoRoda);
+      document.removeEventListener('keydown', aoTecla);
+    },
+    dev,
+  };
+}

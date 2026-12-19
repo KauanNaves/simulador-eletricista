@@ -18,11 +18,13 @@ const ROTULOS = {
   prancheta: ['Prancheta', 'Abrir a prancheta'],
   bancada: ['Bancada', 'Abrir a bancada de carretéis'],
   montagem: ['Montar (dev)', 'Montagem automática da etapa (só modo dev)'],
+  material: ['Material', 'Abrir o menu de equipamentos'],
+  abrir: ['Abrir', 'Montar de perto a caixa ou o quadro'],
 };
 const SENSIBILIDADE_OLHAR = 1.1;
 // Onde o arrasto NAO vira olhar: controles, campos e areas que rolam. Todo o resto da tela olha
 // (inclusive por cima de paineis do HUD que nao sao botao), sem depender de area "livre".
-const NAO_OLHA = 'button, a, input, select, textarea, label, summary, .toque-joystick, .faixa-meio, .hud-ferramentas, .painel-cheio, .modal, .close-ui';
+const NAO_OLHA = 'button, a, input, select, textarea, label, summary, .toque-joystick, .faixa-meio, .hud-ferramentas, .painel-cheio, .modal, .close-ui, .livre-barra, .livre-material, .livre-inspecao, .hud-menu, .hud-ajuda';
 const ATIVO = { passive: false };
 const ehDedo = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
 
@@ -68,7 +70,7 @@ function aoTocar(alvo, fn) {
  * acoes: { usar, segurarInicio, segurarFim, remover, desfazer, cancelar, ajustarAltura, painelDaEtapa,
  *          alternarPlanta, alternarPedido }. contexto(): { iniciado, vista, pedidoAberto, painel }.
  */
-export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, rotuloPedido = 'Pedido' }) {
+export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, semTopo = false, rotuloPedido = 'Pedido' }) {
   const dedos = criarDedos();
   let naObra = false; // atualizado no render: jogando em primeira pessoa, sem painel nem pedido
 
@@ -293,7 +295,7 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
     const novaChave = [jogando, naObra, ctx.vista, t.acao, t.botoes.join(','), emPe.matches, girarDispensado, ctx.iniciado].join('|');
     if (novaChave === chave) return;
     chave = novaChave;
-    topo.hidden = !jogando;
+    topo.hidden = !jogando || semTopo;
     botaoPlanta.textContent = ctx.vista === 'planta' ? 'Obra' : 'Planta';
     joystick.hidden = !naObra;
     if (!naObra) zerar();
