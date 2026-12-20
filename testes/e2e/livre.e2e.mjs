@@ -35,6 +35,8 @@ const CAPTURAS11 = process.env.CAPTURAS11 || null;
 if (CAPTURAS11) mkdirSync(CAPTURAS11, { recursive: true });
 const CAPTURAS12 = process.env.CAPTURAS12 || null; // rodada 12: no maximo 1 (o conector no close)
 if (CAPTURAS12) mkdirSync(CAPTURAS12, { recursive: true });
+const CAPTURAS13 = process.env.CAPTURAS13 || null; // rodada 13: no maximo 1 (o rabicho no close)
+if (CAPTURAS13) mkdirSync(CAPTURAS13, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -498,6 +500,8 @@ async function cenarioPc(g) {
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: tirando o curto e rearmando, a lâmpada acende de novo`);
   // Rodada 12: derivacao com conector de alavanca na octogonal de passagem (fase e neutro) para duas lampadas.
   await emendaNaOctogonal(g, tag, q);
+  // Rodada 13: rabicho do conector ate o bocal na octogonal; Remover tira um fio sozinho.
+  await rabichoNoBocal(g, tag);
   // Save: recarregar volta igual (com o quadro do jogador).
   await sim(() => window.sim.salvarAgora());
   const antes = await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]));
@@ -600,6 +604,75 @@ async function emendaNaOctogonal(g, tag, q) {
   ok(/Conector 3 vias · FAS \+ 3 fios/.test(dicaMira), `${tag} emenda: mirando o conector, a dica mostra "${dicaMira}"`);
   const insp = await sim(() => window.sim.inspecao().filter((i) => /conector|emenda|caixa cheia/i.test(i.texto)).map((i) => i.texto));
   ok(!insp.length, `${tag} emenda: inspeção sem problema de emenda (${insp.join(' | ')})`);
+}
+
+/** Rodada 13: conectores 5 e 3 vias numa octogonal com bocal; rabichos (botao do close) ate o bocal; Remover um fio. */
+async function rabichoNoBocal(g, tag) {
+  const { page, sim, espera } = g;
+  const L = { pos: { x: 150, y: 270, z: 220 }, normal: { x: 0, y: -1, z: 0 } };
+  const ids = await sim(() => {
+    const s = window.sim;
+    s.colocar('luz-teto', 150, 270, 220);
+    const cxL = 'cx-' + s.estado().instalacao.pontos.at(-1).id;
+    s.componente({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 });
+    const qn = s.estado().montagem.quadro.trilho.at(-1).componente.id;
+    s.conduite('QD', [], cxL);
+    const f = { F: s.fio(1.5, 'preto', 'quadro', cxL), N: s.fio(1.5, 'azul-claro', 'quadro', cxL) };
+    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro:4');
+    s.acionar(qn);
+    return { cxL, qn, f };
+  });
+  const { cxL, f } = ids;
+  // Conector 5 vias pela mira (abre o close), conector 3 vias pela barra do close.
+  await sim(() => window.sim.item('emenda:conector:5', 8));
+  await page.keyboard.press('Digit9');
+  await g.olharPara(L.pos, L.normal);
+  await g.clicar();
+  await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 });
+  await espera(400);
+  await g.botao('.close-ui [data-item="emenda:conector:3"]');
+  ok((await g.montagem()).caixas[cxL]?.emendas?.map((e) => e.vias).join() === '5,3', `${tag} rabicho: conectores 5 e 3 vias na octogonal da luz`);
+  await sim(({ cxL, f }) => { window.sim.ligarPonta(`${f.F}@${cxL}`, `em:${cxL}:EM1:1`); window.sim.ligarPonta(`${f.N}@${cxL}`, `em:${cxL}:EM2:1`); }, { cxL, f });
+  // Rabicho da fase: sem fio na barra, 1,5 mm2 preto, 20 cm. Rabicho do neutro: fio azul-claro escolhido na barra.
+  await g.botao('.close-ui [data-acao="rabicho"]');
+  await sim(() => window.sim.item('fio:1.5:azul-claro', 8));
+  await espera(300);
+  await g.botao('.close-ui [data-acao="rabicho"]');
+  const rab = await sim(() => window.sim.estado().livre.fios.filter((k) => k.rabicho));
+  ok(rab.length === 2 && rab.every((k) => k.de === cxL && k.ate === cxL && k.comprimentoCm === 20) && rab[0].cor === 'preto' && rab[1].cor === 'azul-claro',
+    `${tag} rabicho: dois rabichos de 20 cm na mesma caixa (${rab.map((k) => `${k.id} ${k.cor}`).join(', ')})`);
+  const [rF, rN] = rab.map((k) => k.id);
+  await sim(({ cxL, rF, rN }) => {
+    const s = window.sim;
+    s.ligarPonta(`${rF}@${cxL}#1`, `em:${cxL}:EM1:2`); s.ligarPonta(`${rF}@${cxL}#2`, `mod:${cxL}:F`);
+    s.ligarPonta(`${rN}@${cxL}#1`, `em:${cxL}:EM2:2`); s.ligarPonta(`${rN}@${cxL}#2`, `mod:${cxL}:N`);
+  }, { cxL, rF, rN });
+  await espera(400);
+  const a = (await g.estadoClose()).alvos.find((k) => k.tipo === 'ponta' && k.id === `${rF}@${cxL}#2`);
+  if (a) { await page.mouse.move(a.x - 3, a.y - 3); await page.mouse.move(a.x, a.y); await espera(250); }
+  const dicaClose = (await g.estadoClose()).dica ?? '';
+  ok(/Rabicho 1,5 mm² preto · 20 cm/.test(dicaClose), `${tag} rabicho: no close, o mouse na ponta mostra "${dicaClose}"`);
+  if (CAPTURAS13) {
+    await espera(400);
+    await page.screenshot({ path: `${CAPTURAS13}/rabicho-no-close.png` });
+    nota(`captura ${CAPTURAS13}/rabicho-no-close.png`);
+  }
+  await g.sairDoClose();
+  ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} rabicho: conector 5 vias → rabicho → bocal, a lâmpada acende`);
+  // Remover: mirando a ponta de um fio, tira o fio inteiro (Ctrl+Z volta).
+  const extra = await sim(({ cxL }) => { const id = window.sim.fio(2.5, 'preto', 'quadro', cxL); window.sim.etiquetar({ tipo: 'fio', id }, 'TESTE'); return id; }, { cxL });
+  await sim(() => window.sim.item('ferr:remover', 8));
+  await page.keyboard.press('Digit9');
+  const mirou = await g.mirarPonta(`${extra}@${cxL}`, L.normal);
+  const dicaRem = await sim(() => window.sim.dica());
+  ok(mirou && /^Remover: Fio 2,5 mm² preto · TESTE/.test(dicaRem), `${tag} remover fio: a dica mostra "${dicaRem}"`);
+  await g.clicar();
+  const tem = () => sim((id) => window.sim.estado().livre.fios.some((k) => k.id === id), extra);
+  ok(!(await tem()) && (await sim((id) => window.sim.etiqueta({ tipo: 'fio', id }), extra)) === '', `${tag} remover fio: o fio ${extra} saiu inteiro (com a etiqueta)`);
+  await page.keyboard.press('Control+z');
+  ok(await tem(), `${tag} remover fio: Ctrl+Z devolve o fio`);
+  await sim((id) => window.sim.removerFio(id), extra);
+  ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} rabicho: a lâmpada continua acesa`);
 }
 
 // ---------------------------------------------------------------- toque (844x390, resumido)
