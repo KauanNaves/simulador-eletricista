@@ -11,6 +11,8 @@
 //         comprimento e curvas) e a etiqueta "FAS" na fase do circuito (ferramenta Etiqueta pela mira; a dica mostra
 //         FAS mirando a ponta no quadro e, no close, nas pontas do quadro e da caixa).
 //   toque 844x390: o mesmo, resumido (barra, Material e Usar pelo toque; o resto por sim). Etiqueta pelo campo grande.
+// Rodada 12 (pc): conector 3 vias na octogonal de passagem derivando fase e neutro para duas lampadas (Material +
+//         mira, close com alavanca, dica com a etiqueta na mira e no close). CAPTURAS12=pasta: 1 captura.
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
 // Mira: o Playwright nao trava o ponteiro; a mira e forcada (sim.forcarMira) e o clique e sim.clicar()
 // (a mesma acao do mousedown com o mouse travado). Teclas (1-9, Tab, E, Esc) sao reais.
@@ -31,6 +33,8 @@ const PASTA = process.argv[4] && process.argv[4] !== '-' ? process.argv[4] : nul
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 const CAPTURAS11 = process.env.CAPTURAS11 || null;
 if (CAPTURAS11) mkdirSync(CAPTURAS11, { recursive: true });
+const CAPTURAS12 = process.env.CAPTURAS12 || null; // rodada 12: no maximo 1 (o conector no close)
+if (CAPTURAS12) mkdirSync(CAPTURAS12, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -492,6 +496,8 @@ async function cenarioPc(g) {
   await g.mirarAcionavel('Q2');
   await g.clicar();
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: tirando o curto e rearmando, a lâmpada acende de novo`);
+  // Rodada 12: derivacao com conector de alavanca na octogonal de passagem (fase e neutro) para duas lampadas.
+  await emendaNaOctogonal(g, tag, q);
   // Save: recarregar volta igual (com o quadro do jogador).
   await sim(() => window.sim.salvarAgora());
   const antes = await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]));
@@ -503,6 +509,97 @@ async function cenarioPc(g) {
   ok((await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]))) === antes, `${tag}: o save do Livre volta igual`);
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: depois de recarregar a lâmpada continua acesa`);
   ok((await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' }))) === 'FAS', `${tag}: a etiqueta FAS volta com o save`);
+}
+
+/** Rodada 12: conector 3 vias (Material + mira) numa octogonal de passagem, ligado no close, derivando para 2 lampadas. */
+async function emendaNaOctogonal(g, tag, q) {
+  const { page, sim, espera } = g;
+  const O = { pos: { x: 60, y: 270, z: 200 }, normal: { x: 0, y: -1, z: 0 } };
+  const ids = await sim(() => {
+    const s = window.sim;
+    const novo = (chave, x, z) => { s.colocar(chave, x, 270, z); return 'cx-' + s.estado().instalacao.pontos.at(-1).id; };
+    const cxO = novo('caixa-octogonal', 60, 200), cxA = novo('luz-teto', 40, 60), cxB = novo('luz-teto', 160, 60);
+    s.componente({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 });
+    const qn = s.estado().montagem.quadro.trilho.at(-1).componente.id;
+    s.conduite('QD', [], cxO); s.conduite(cxO, [], cxA); s.conduite(cxO, [], cxB);
+    const f = { F: s.fio(1.5, 'preto', 'quadro', cxO), N: s.fio(1.5, 'azul-claro', 'quadro', cxO), FA: s.fio(1.5, 'preto', cxO, cxA), NA: s.fio(1.5, 'azul-claro', cxO, cxA), FB: s.fio(1.5, 'preto', cxO, cxB), NB: s.fio(1.5, 'azul-claro', cxO, cxB) };
+    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro:3');
+    s.ligarPonta(`${f.FA}@${cxA}`, `mod:${cxA}:F`); s.ligarPonta(`${f.NA}@${cxA}`, `mod:${cxA}:N`);
+    s.ligarPonta(`${f.FB}@${cxB}`, `mod:${cxB}:F`); s.ligarPonta(`${f.NB}@${cxB}`, `mod:${cxB}:N`);
+    s.acionar(qn);
+    return { cxO, cxA, cxB, qn, f };
+  });
+  const { cxO, f } = ids;
+  ok(!(await sim(() => window.sim.energia().luzes)).some((l) => `cx-${l}` === ids.cxA || `cx-${l}` === ids.cxB), `${tag} emenda: sem emenda na octogonal as duas lâmpadas ficam apagadas`);
+  // Material: conector 3 vias na barra, mira na octogonal: a dica diz que a emenda vai dentro da caixa; clicar solta e abre o close.
+  await sim(() => window.sim.item('emenda:conector:3', 8));
+  await page.keyboard.press('Digit9');
+  await g.olharPara(q.pos, q.normal, 70);
+  const fora = await sim(() => window.sim.dica());
+  ok(/só dentro de caixa/.test(fora), `${tag} emenda: mirando o quadro, "emenda só dentro de caixa" (${fora})`);
+  await g.olharPara(O.pos, O.normal);
+  const dentro = await sim(() => window.sim.dica());
+  ok(/dentro da caixa/.test(dentro), `${tag} emenda: mirando a octogonal, solta o conector dentro da caixa (${dentro})`);
+  await g.clicar();
+  await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 });
+  await espera(400);
+  ok((await g.montagem()).caixas[cxO]?.emendas?.[0]?.vias === 3, `${tag} emenda: conector 3 vias na octogonal, close aberto`);
+  // Segundo conector pelo inventario do close (neutro).
+  await g.botao('.close-ui [data-item="emenda:conector:3"]');
+  ok((await g.montagem()).caixas[cxO].emendas.length === 2, `${tag} emenda: segundo conector pela barra do close`);
+  // Fase do quadro na via 1 pelo close de verdade: pega, descasca ~11 mm, leva na via, toca na alavanca (clique).
+  const ponta = `${f.F}@${cxO}`, via = `em:${cxO}:EM1:1`;
+  await g.ferramenta('mao');
+  await g.tocar(await g.alvo('ponta', ponta));
+  await g.ferramenta('desencapador');
+  await g.decaparAte(await g.alvo('ponta', ponta));
+  const dec = (await g.montagem()).caixas[cxO].decapados[ponta];
+  ok(dec >= 9 && dec <= 13, `${tag} emenda: ponta descascada ${dec} mm`);
+  await g.ferramenta('mao');
+  await g.tocar(await g.alvo('borne', via));
+  await g.tocar(await g.alvo('alavanca', via));
+  const l1 = (await g.montagem()).caixas[cxO].ligacoes.find((k) => k.fio === ponta);
+  ok(l1?.borne === via && l1.apertado, `${tag} emenda: fase na via 1 com a alavanca fechada (${JSON.stringify(l1)})`);
+  // O resto pelas mesmas funcoes (sim): fase para A e B no EM1, neutros no EM2.
+  await sim(({ cxO, f }) => {
+    const s = window.sim;
+    s.ligarPonta(`${f.FA}@${cxO}`, `em:${cxO}:EM1:2`); s.ligarPonta(`${f.FB}@${cxO}`, `em:${cxO}:EM1:3`);
+    s.ligarPonta(`${f.N}@${cxO}`, `em:${cxO}:EM2:1`); s.ligarPonta(`${f.NA}@${cxO}`, `em:${cxO}:EM2:2`); s.ligarPonta(`${f.NB}@${cxO}`, `em:${cxO}:EM2:3`);
+  }, { cxO, f });
+  await sim(({ cxO }) => window.sim.etiquetar({ tipo: 'emenda', id: `${cxO}/EM1` }, 'FAS'), { cxO });
+  await espera(400);
+  const a = (await g.estadoClose()).alvos.find((k) => k.tipo === 'emenda' && k.id === `${cxO}/EM1`);
+  if (a) { await page.mouse.move(a.x - 3, a.y - 3); await page.mouse.move(a.x, a.y); await espera(250); }
+  const dicaClose = (await g.estadoClose()).dica ?? '';
+  ok(/Conector 3 vias · FAS \+ 3 fios/.test(dicaClose), `${tag} emenda: no close, o mouse no conector mostra "${dicaClose}"`);
+  if (CAPTURAS12) {
+    await espera(400);
+    await page.screenshot({ path: `${CAPTURAS12}/conector-no-close.png` });
+    nota(`captura ${CAPTURAS12}/conector-no-close.png`);
+  }
+  await g.sairDoClose();
+  const luzes = await sim(() => window.sim.energia().luzes);
+  ok([ids.cxA, ids.cxB].every((cx) => luzes.includes(cx.slice(3))), `${tag} emenda: com os conectores, as duas lâmpadas acendem (${luzes.join(', ')})`);
+  // Mira no conector (de baixo): "Conector 3 vias · FAS + 3 fios".
+  const pc = await sim(({ cxO }) => {
+    const p = window.sim.cena.montagem3d.estacao(cxO)?.emendas?.get('EM1')?.peca;
+    if (!p) return null;
+    p.updateMatrixWorld(true);
+    const v = p.localToWorld(p.position.clone().set(0, 0, 0.004));
+    return { x: v.x * 100, y: v.y * 100, z: v.z * 100 };
+  }, { cxO });
+  let dicaMira = '';
+  if (pc) {
+    await page.keyboard.press('Digit1');
+    for (const d of [30, 45, 20]) {
+      await g.olharPara(pc, O.normal, d);
+      dicaMira = await sim(() => window.sim.dica());
+      if (/Conector/.test(dicaMira)) break;
+    }
+  }
+  ok(/Conector 3 vias · FAS \+ 3 fios/.test(dicaMira), `${tag} emenda: mirando o conector, a dica mostra "${dicaMira}"`);
+  const insp = await sim(() => window.sim.inspecao().filter((i) => /conector|emenda|caixa cheia/i.test(i.texto)).map((i) => i.texto));
+  ok(!insp.length, `${tag} emenda: inspeção sem problema de emenda (${insp.join(' | ')})`);
 }
 
 // ---------------------------------------------------------------- toque (844x390, resumido)

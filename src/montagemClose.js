@@ -9,16 +9,16 @@
 // (ou um componente encaixado) ate o trilho = encaixa (fora do trilho = tira). Arrastar no vazio orbita; pinca da zoom.
 import {
   colocarModulo, removerModulo, fixarModulo, soltarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
-  removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO,
+  removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO, colocarEmenda, removerEmenda, torcerEmenda, passarFita,
 } from './jogo/montagem.js';
 import {
   FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
   descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
   ocupacaoTrilho, dicaCaixa, dicaQuadro, empilhar, areaLivre, tituloDoLugar, botoesDoLugar, motivoNaoFixar, opcoesEtiqueta,
-  nomeComponente, nomeFuncao,
+  nomeComponente, nomeFuncao, inventarioEmendas,
 } from './ui/closeLogica.js';
 import { criarCloseUi } from './ui/closeUi.js';
-import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { fiosDaObra } from './jogo/montagem.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
@@ -150,16 +150,14 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       som.tocar('encaixe');
       if (acao.aviso) avisar(acao.aviso, 1600);
     } else if (acao.tipo === 'deselecionar') selecionar(null);
-    else if (acao.tipo === 'ligar') {
-      const d = desc();
-      const b = d.bornes.find((k) => k.id === acao.borne);
-      if (b?.cheio && !b.fios.includes(acao.fio)) return avisar('Esse borne já tem 2 fios.');
-      if (aplicar(ligar, fase, acao.fio, acao.borne)) {
-        som.tocar('encaixe');
-        selecionar(null);
-        ferramenta('chave'); // proximo passo natural: apertar
+    else if (acao.tipo === 'ligar') ligarNoBorne(acao.fio, acao.borne);
+    else if (acao.tipo === 'alavanca') {
+      if (acao.fechada) return avisar('Alavanca fechada ✓', 1200);
+      if (aplicar(apertar, acao.borne)) {
+        som.tocar('estalo');
+        avisar('Clique! Alavanca fechada.', 1300);
       }
-    } else if (acao.tipo === 'desligar') {
+    } else if (acao.tipo === 'dicaEmenda') mostrarDicaItem({ tipo: 'emenda', id: acao.id }, 2400); else if (acao.tipo === 'desligar') {
       if (aplicar(desligar, acao.fio)) {
         som.tocar('encaixe');
         selecionar(acao.fio);
@@ -173,9 +171,32 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     } else if (acao.tipo === 'aviso') avisar(acao.texto);
   }
 
+  /** Liga a ponta no borne ou na via da emenda (rodada 12: conector cheio / emenda torcida recusam). */
+  function motivoNaoLigar(borne, fio) {
+    const d = desc();
+    const b = d.bornes.find((k) => k.id === borne);
+    if (!b) return null;
+    if (b.papel !== 'emenda') return b.cheio && !b.fios.includes(fio) ? 'Esse borne já tem 2 fios.' : null;
+    const em = d.emendas.find((e) => e.id === b.emenda);
+    if (em?.tipo === 'torcida' && em.torcaoS > 0) return 'Emenda já torcida: tire uma ponta (Mão no fio) para refazer.';
+    const livres = d.bornes.filter((k) => k.emenda === b.emenda && !k.fios.length).length;
+    return !livres && !b.fios.includes(fio) ? (em?.tipo === 'conector' ? `Conector cheio: as ${em.vias} vias estão ocupadas.` : 'A emenda torcida leva no máximo 3 pontas.') : null;
+  }
+  function ligarNoBorne(fio, borne) {
+    const motivo = motivoNaoLigar(borne, fio);
+    if (motivo) return void avisar(motivo, 2200);
+    if (!aplicar(ligar, fase, fio, borne)) return;
+    som.tocar('encaixe');
+    selecionar(null);
+    const b = desc().bornes.find((k) => k.id === borne);
+    if (b?.papel !== 'emenda') return void ferramenta('chave'); // proximo passo natural: apertar
+    ferramenta('mao');
+    if (b.tipoEmenda === 'conector') avisar('Na via ✓ — toque na alavanca laranja para fechar.', 2000);
+  }
+
   // ---------- etiquetas (rodada 11): campo de texto; a dica mostra o nome do fio e a etiqueta ----------
   const pontaDe = (id) => fiosDaObra(estado(), faseAgora()).find((p) => p.id === id) ?? null;
-  const dicaDoItem = (item) => dicaComEtiqueta(estado(), item, item.tipo === 'fio' ? { fio: pontaDe(item.id) } : undefined);
+  const dicaDoItem = (item) => (item.tipo === 'emenda' ? `${dicaEmenda(estado(), item.id, regras)} · emenda só dentro de caixa` : dicaComEtiqueta(estado(), item, item.tipo === 'fio' ? { fio: pontaDe(item.id) } : undefined));
   function abrirEtiqueta(item) {
     const nome = nomeItem(estado(), item, item.tipo === 'fio' ? { fio: pontaDe(item.id) } : undefined);
     etiquetas.abrir({
@@ -218,17 +239,34 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
     } else if (id === 'abrir-tampa') {
       if (aplicar(abrirTampa)) som.tocar('encaixe');
+    } else if (id === 'remover-emenda') {
+      const ultima = d.emendas?.at(-1);
+      if (ultima && aplicar(removerEmenda, ui.onde, ultima.id)) {
+        som.tocar('encaixe');
+        avisar(`${ultima.tipo === 'conector' ? `Conector ${ultima.vias} vias` : 'Emenda torcida'} tirado da caixa (os fios ficam soltos).`, 2000);
+      }
     }
   }
 
   function itensDoInventario() {
     if (ui.onde === QUADRO) return inventarioQuadro(regras, { categoria: ui.categoria, polos: ui.polos, curva: ui.curva });
-    return inventarioModulos(regras);
+    // Caixa: modulos (sem modulo) e, no Livre, as emendas (com ou sem modulo, enquanto a caixa esta aberta).
+    const d = desc();
+    return [...(d.modulo ? [] : inventarioModulos(regras)), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
   }
 
   // Inventario: na caixa, toque encaixa o modulo; no quadro, arrastar ate o trilho (ou tocar e depois tocar no trilho).
   function itemPressionado(item, e) {
     if (!ui.onde) return;
+    if (ui.onde !== QUADRO && item.emenda) {
+      if (aplicar(colocarEmenda, ui.onde, item.emenda.tipo, item.emenda.vias)) {
+        som.tocar('encaixe');
+        selecionar(null);
+        ferramenta('mao');
+        avisar(item.emenda.tipo === 'conector' ? `${item.nome} na caixa: descasque cada ponta (~11 mm), leve até uma via e feche a alavanca.` : 'Emenda torcida: leve 2 ou 3 pontas descascadas, segure para torcer e de novo para a fita.', 3200);
+      } else avisar('Não cabe mais emenda nesta caixa.', 1800);
+      return;
+    }
     if (ui.onde !== QUADRO) {
       if (aplicar(colocarModulo, ui.onde, item.modulo)) {
         som.tocar('encaixe');
@@ -271,8 +309,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const g = ui.gesto;
     if (!g && ui.onde && close.ativo && !close.emTransicao && e.pointerType === 'mouse') {
       // Passar o mouse numa ponta de fio: nome do fio e etiqueta (as duas pontas mostram a mesma).
-      const c = escolherAlvo(m3d.naTela(ui.onde), e.clientX, e.clientY, { ferramenta: 'desencapador', raioPx: raioPx() });
+      const cands = m3d.naTela(ui.onde);
+      const c = escolherAlvo(cands, e.clientX, e.clientY, { ferramenta: 'desencapador', raioPx: raioPx() });
       if (c) mostrarDicaItem({ tipo: 'fio', id: c.id }, 1200);
+      else {
+        const em = escolherAlvo(cands.filter((k) => k.tipo === 'emenda'), e.clientX, e.clientY, { ferramenta: 'etiqueta', raioPx: raioPx() * 1.3 });
+        if (em) mostrarDicaItem({ tipo: 'emenda', id: em.id }, 1200);
+      }
     }
     if (!g || !ui.onde) return;
     if (!close.arrastar.ativo) return cancelarGesto();
@@ -363,6 +406,27 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       if (faixa === 'ideal' || faixa === 'aceitavel') ferramenta('mao');
       return;
     }
+    if (g.tipo === 'torcer') {
+      if (dur < TOQUE_MAX_S) return executar(acaoDoToque(g.alvo, ctx));
+      const [cx, emId] = g.id.split('/');
+      const em = desc().emendas.find((k) => k.id === emId);
+      if (!em) return;
+      const T = regras.montagem.emendas.torcida;
+      if (!(em.torcaoS > 0)) {
+        if (em.fios < 2) return avisar('Leve 2 ou 3 pontas descascadas até a emenda antes de torcer.', 2400);
+        if (aplicar(torcerEmenda, cx, emId, dur)) {
+          som.tocar('catraca', { cliques: 6 });
+          avisar(dur >= T.torcaoMinS ? 'Torcida ✓ — agora segure de novo para passar a fita.' : 'Torção curta: mau contato e aquecimento (Ctrl+Z e torça de novo).', 2600);
+        }
+        return;
+      }
+      if (aplicar(passarFita, cx, emId, dur)) {
+        som.tocar('decapar');
+        const ok = (desc().emendas.find((k) => k.id === emId)?.fitaS ?? 0) >= T.fitaMinS;
+        avisar(ok ? 'Fita ✓ — emenda isolada.' : 'Pouca fita: ainda sobra cobre exposto (choque). Segure mais.', 2400);
+      }
+      return;
+    }
     if (g.tipo === 'aperto') {
       if (dur >= TEMPO_APERTO_S) {
         m3d.apertoAoVivo(g.borne, 1);
@@ -377,13 +441,16 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (g.tipo === 'arrastarFio' && g.movido) {
-      if (g.snap && aplicar(ligar, fase, g.fio, g.snap)) {
+      const motivo = g.snap && motivoNaoLigar(g.snap, g.fio);
+      if (g.snap && !motivo && aplicar(ligar, fase, g.fio, g.snap)) {
+        const b = desc().bornes.find((k) => k.id === g.snap);
         som.tocar('encaixe');
         selecionar(null);
-        ferramenta('chave');
+        ferramenta(b?.papel === 'emenda' ? 'mao' : 'chave');
+        if (b?.tipoEmenda === 'conector') avisar('Na via ✓ — toque na alavanca laranja para fechar.', 2000);
       } else {
         m3d.soltarPonta(g.fio);
-        if (g.snap) avisar('Esse borne já tem 2 fios.');
+        if (g.snap) avisar(motivo || 'Esse borne já tem 2 fios.');
       }
       return;
     }
@@ -426,6 +493,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvoToque = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
     if (alvoToque && (alvoToque.tipo === 'ponta' || alvoToque.tipo === 'fio')) mostrarDicaItem({ tipo: 'fio', id: alvoToque.id }, 2200);
+    if (alvoToque?.tipo === 'emenda') mostrarDicaItem({ tipo: 'emenda', id: alvoToque.id }, 2400);
     executar(acaoDoToque(alvoToque, ctx));
   });
 
@@ -444,14 +512,14 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   let chaveUi = '';
   function renderUi(forcar = false) {
     const d = desc();
-    const itens = itensDoInventario().map((i) => ({ ...i, ativo: ui.onde !== QUADRO && d.modulo && i.modulo.tipo === d.modulo.tipo && (i.modulo.correnteA ?? null) === (d.modulo.correnteA ?? null), armado: ui.armado?.chave === i.chave }));
+    const itens = itensDoInventario().map((i) => ({ ...i, ativo: !!(ui.onde !== QUADRO && d.modulo && i.modulo && i.modulo.tipo === d.modulo.tipo && (i.modulo.correnteA ?? null) === (d.modulo.correnteA ?? null)), armado: ui.armado?.chave === i.chave }));
     const vm = {
       titulo: tituloDoLugar(d),
       dica: dicaAtual(d),
       pendencias: d.pendencias.map((p) => p.texto),
       ferramenta: ui.ferramenta,
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
-      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : d.modulo ? 'nenhum' : 'modulos', itens: ui.onde !== QUADRO && d.modulo ? [] : itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
+      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
       botoes: botoesDoLugar(d),
       podeDesfazer: ui.historico.length > 0,
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
@@ -482,9 +550,15 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         if (ui.onde === QUADRO && !quer && !c.id.includes(':out') && !c.id.endsWith(':pe')) continue;
         // Furos da barra lado a lado: so o primeiro livre de cada barra leva o rotulo (sem rotulos encavalados).
         const barra = c.id.startsWith('barra-') ? c.id.split(':')[0] : null;
-        const rotular = (quer || ui.onde !== QUADRO) && !(barra && barrasRotuladas.has(barra));
+        const rotular = (quer || (ui.onde !== QUADRO && !c.emenda)) && !(barra && barrasRotuladas.has(barra)); // vias da emenda: numero so com a ponta na mao
         if (barra && rotular) barrasRotuladas.add(barra);
         lista.push({ x: c.x, y: c.y, classe: `borne${barra ? ' barra' : ''}${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: rotular ? c.rotulo : '' });
+      } else if (c.tipo === 'alavanca' && (f === 'mao' || f === 'chave') && !sel) {
+        lista.push({ x: c.x, y: c.y, classe: `parafuso${c.apertado ? ' ok' : ' alvo'}`, texto: '' });
+      } else if (c.tipo === 'emenda' && c.tipoEmenda === 'torcida' && f === 'mao' && !sel && c.fios >= 2 && !(c.torcida && c.fitaOk)) {
+        lista.push({ x: c.x, y: c.y, classe: 'parafuso alvo', texto: c.torcida ? 'fita' : 'torcer' });
+      } else if (c.tipo === 'emenda' && f === 'etiqueta') {
+        lista.push({ x: c.x, y: c.y, classe: 'componente alvo', texto: '' });
       } else if (c.tipo === 'parafuso' && f === 'chave') {
         lista.push({ x: c.x, y: c.y, classe: `parafuso${c.apertado ? ' ok' : ' alvo'}`, texto: '' });
       } else if (c.tipo === 'componente' && f === 'etiqueta') {
@@ -506,6 +580,19 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         m3d.decapeAoVivo(g.fio, mm);
         const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
         tela.medidor({ mm, faixa: avaliarDecape(mm, regras), maxMm: Math.min(DECAPE_MAX_MM, 25), idealMin: idealMinMm, idealMax: idealMaxMm, okMin: idealMinMm - folgaMm, okMax: idealMaxMm + folgaMm });
+      }
+    } else if (g?.tipo === 'torcer') {
+      const dur = (performance.now() - g.tPerf) / 1000;
+      if (dur >= TOQUE_MAX_S) {
+        const em = desc().emendas?.find((k) => `${ui.onde}/${k.id}` === g.id);
+        const T = regras.montagem.emendas.torcida;
+        const frac = Math.min(1, dur / (em?.torcaoS > 0 ? T.fitaMinS : T.torcaoMinS));
+        const n = Math.floor(frac * 6);
+        if (n > g.cliques && frac < 1) {
+          g.cliques = n;
+          som.tocar('cliqueCatraca');
+        }
+        tela.anelAperto({ x: g.x0, y: g.y0, frac });
       }
     } else if (g?.tipo === 'aperto') {
       const dur = (performance.now() - g.tPerf) / 1000;

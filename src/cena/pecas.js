@@ -86,6 +86,10 @@ function M() {
     vidroApagado: new THREE.MeshPhysicalMaterial({ color: 0xf4f1e8, roughness: 0.06, metalness: 0, transmission: 0, transparent: true, opacity: 0.42, envMap: env, envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false }),
     filamento: std(0x6b5a3a, 0.6),
     vidroAceso: new THREE.MeshStandardMaterial({ color: 0xfff6de, emissive: 0xffd79a, emissiveIntensity: 2.6, roughness: 0.25 }),
+    // Rodada 12: conector de alavanca (corpo translucido, alavancas laranja) e fita isolante.
+    conectorCorpo: std(0xdfe8ec, 0.22, 0, { transparent: true, opacity: 0.55, depthWrite: false }),
+    laranja: std(0xf08a1c, 0.45),
+    fita: std(0x141416, 0.62),
   };
   return mats;
 }
@@ -883,6 +887,58 @@ export function conectorChuveiro() {
   });
 }
 
+// ---------------- emendas (rodada 12) ----------------
+/**
+ * Conector de alavanca generico (sem marca), `vias` 2, 3 ou 5: corpo translucido de ~0,62 cm por via, 1,5 cm de
+ * altura e 0,85 cm de espessura; uma alavanca laranja por via na frente (+z). Bornes '1'..'n' em cima (os fios entram
+ * por cima), com a alavanca como "parafuso" ('alavanca:n'): fechada = deitada no corpo, aberta = levantada.
+ * Geometria simples (caixas), boa para o perfil baixo.
+ */
+export function conectorAlavanca({ vias = 3 } = {}) {
+  const pv = 0.62;
+  const w = vias * pv + 0.16;
+  return peca('conectorAlavanca', { vias }, (c, m) => {
+    c.cx(m.conectorCorpo, [-w / 2, w / 2], [-0.75, 0.75], [-0.42, 0.42], 0.08);
+    for (let k = 1; k <= vias; k++) {
+      const x = -w / 2 + 0.08 + pv * (k - 0.5);
+      c.cx(m.cobre, [x - 0.12, x + 0.12], [-0.45, 0.35], [-0.12, 0.12]); // barra de contato (vista pelo corpo)
+      c.cx(m.furo, [x - 0.2, x + 0.2], [0.72, 0.77], [-0.2, 0.2]);
+      const a = c.parte(`alavanca:${k}`, [x, 0.62, 0.42]);
+      a.cx(m.laranja, [-pv / 2 + 0.06, pv / 2 - 0.06], [-1.25, 0], [0, 0.16], 0.04);
+      c.borne(String(k), [x, 0.78, 0], [0, 1, 0], `alavanca:${k}`);
+    }
+    return { apos: (g) => { for (let k = 1; k <= vias; k++) { const p = g.userData.partes[`alavanca:${k}`]; p.userData.alavanca = true; p.rotation.x = -ANG_ALAVANCA_CONECTOR; } } };
+  });
+}
+export const ANG_ALAVANCA_CONECTOR = 1.05;
+
+/**
+ * Emenda torcida (ate 3 pontas): bornes '1'..'3' em cima. Partes 'cobre' (as pontas torcidas, aparece ao torcer) e
+ * 'fita' (fita isolante preta: definirFitaEmenda(peca, frac) mostra quanto cobriu).
+ */
+export function emendaTorcida() {
+  return peca('emendaTorcida', {}, (c, m) => {
+    c.cx(m.furo, [-0.35, 0.35], [0.95, 1.0], [-0.12, 0.12]); // marca de onde entram as pontas
+    for (let k = 1; k <= 3; k++) c.borne(String(k), [(k - 2) * 0.22, 1.0, 0], [0, 1, 0], null);
+    const cobre = c.parte('cobre', [0, 0, 0]);
+    cobre.add(m.cobre, T(new THREE.CylinderGeometry(0.06, 0.2, 1.7, 8), 0, 0.15, 0));
+    for (let i = 0; i < 5; i++) cobre.add(m.cobre, T(new THREE.TorusGeometry(0.19 - i * 0.025, 0.035, 4, 10), 0, -0.45 + i * 0.32, 0, { rx: PI / 2 + 0.35 }));
+    const fita = c.parte('fita', [0, 1.0, 0]);
+    fita.add(m.fita, T(new THREE.CylinderGeometry(0.2, 0.3, 2.0, 10), 0, -1.0, 0));
+    return { apos: (g) => definirFitaEmenda(g, 0, false) };
+  });
+}
+/** Emenda torcida: torcida (cobre a mostra) e quanto da fita foi passado (0 a 1; a fita cresce de cima para baixo). */
+export function definirFitaEmenda(peca, frac = 0, torcida = true) {
+  const { cobre, fita } = peca.userData.partes;
+  const k = Math.max(0, Math.min(1, frac));
+  if (cobre) cobre.visible = torcida;
+  if (fita) {
+    fita.visible = torcida && k > 0.02;
+    fita.scale.set(1, Math.max(0.05, k), 1);
+  }
+}
+
 // ---------------- lampada ----------------
 let haloMat = null;
 function materialHalo() {
@@ -1213,6 +1269,12 @@ export function apertarBorne(peca, nome, apertado = true, { imediato = false } =
   const b = peca.userData.bornes[nome];
   const p = peca.userData.partes[b?.parafuso ?? `parafuso:${nome}`];
   if (!p) return false;
+  if (p.userData.alavanca) {
+    // Conector (rodada 12): a alavanca deita (fechada) ou levanta (aberta).
+    alvo(p, { rx: apertado ? 0 : -ANG_ALAVANCA_CONECTOR, rz: 0, imediato });
+    p.userData.apertado = apertado;
+    return true;
+  }
   // A cabeca desce para dentro da peca (parafuso virado para -z, atras dos modulos, desce para +z).
   const giro = (p.userData.alvoAnim?.rz ?? 0) + (apertado ? 1 : -1) * PI * 5;
   alvo(p, { dz: apertado ? -0.0015 * (p.userData.sentido ?? 1) : 0, rz: giro, imediato });

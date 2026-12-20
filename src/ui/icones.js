@@ -485,6 +485,45 @@ function iconeCaixaFerramentas(prefixo) {
     + '<path d="M8 32H52" stroke="#6e120d" stroke-width="1.2"/><rect x="28" y="29" width="8" height="6" rx="1" fill="#c9ccd2" stroke="#55585e" stroke-width="0.5"/>');
 }
 
+// ---------- emendas (rodada 12) ----------
+/** Conector de alavanca generico (sem marca): corpo translucido, uma alavanca laranja por via, furos dos fios em cima. */
+function iconeConector(vias, prefixo) {
+  const s = novoSvg(prefixo);
+  const pv = vias >= 5 ? 8.4 : 10.5; // largura de cada via
+  const w = Math.round(vias * pv + 4);
+  const x = Math.round((64 - w - 5) / 2);
+  const y = 18;
+  const h = 30;
+  let c = sombra(s, 32, 56, w / 2 + 6, 2.6);
+  c += bloco(s, x, y, w, h, { d: 5, r: 2.2, frente: s.lin('corpo', [[0, '#eef3f5', 0.92], [1, '#b9c6cc', 0.85]], [0, 0, 1, 1]), lado: '#8fa0a8', topo: '#dfe8ec' });
+  for (let k = 0; k < vias; k++) {
+    const cx = x + 2 + pv * (k + 0.5);
+    // cobre visto pelo corpo translucido + furo do fio
+    c += `<rect x="${cx - 1.4}" y="${y + 5}" width="2.8" height="9" rx="1" fill="#d07a3e" opacity="0.75"/>`
+      + `<ellipse cx="${cx + 1.6}" cy="${y - 1.2}" rx="2.2" ry="1.1" fill="#24272b"/>`;
+    // alavanca laranja (fechada, deitada na frente)
+    c += `<rect x="${cx - pv / 2 + 1.1}" y="${y + 15}" width="${pv - 2.2}" height="13" rx="1.6" fill="${s.lin('alavanca', [[0, '#ffb04d'], [1, '#d9660b']])}" stroke="#9c4605" stroke-width="0.5"/>`
+      + `<rect x="${cx - pv / 2 + 2}" y="${y + 16}" width="${pv - 4}" height="1.4" rx="0.7" fill="#fff" opacity="0.35"/>`;
+  }
+  c += texto(x + w / 2, y + 12.5, `${vias}`, { tam: 7, cor: '#3b4247', peso: 800, contorno: '#eef3f5' });
+  return s.fim(c);
+}
+
+/** Fita isolante: rolo preto com a ponta solta e uma emenda torcida de cobre. */
+function iconeFita(prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 30, 57, 22, 2.6);
+  c += `<ellipse cx="27" cy="34" rx="20" ry="19" fill="${s.rad('rolo', [[0, '#55585f'], [0.7, '#23252a'], [1, '#121316']], [0.4, 0.35, 0.7])}"/>`
+    + '<ellipse cx="27" cy="34" rx="9" ry="8.5" fill="#d8c9a3" stroke="#8d7b52" stroke-width="1"/><ellipse cx="27" cy="34" rx="6" ry="5.6" fill="#f2efe6" opacity="0.25"/>'
+    + '<path d="M44 42Q50 50 58 50L58 56Q48 56 41 47Z" fill="#1b1c1f"/>'
+    + '<path d="M12 22A20 19 0 0 1 30 15" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>';
+  // emenda torcida (cobre em espiral) saindo do rolo
+  c += '<path d="M40 12L54 26" stroke="#7a3d14" stroke-width="5" stroke-linecap="round"/>'
+    + `<path d="M40 12L54 26" stroke="${s.lin('cobre', [[0, '#f3b07a'], [1, '#b8612a']], [0, 0, 1, 1])}" stroke-width="3.6" stroke-linecap="round"/>`
+    + '<path d="M42 16l3-3M45 19l3-3M48 22l3-3M51 25l2-2" stroke="#7a3d14" stroke-width="0.9" stroke-linecap="round"/>';
+  return s.fim(c);
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
@@ -513,7 +552,7 @@ const FERRAMENTAS = {
   remover: iconeRemover,
   lanterna: iconeLanterna,
 };
-const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas' };
+const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };
 
 /** Generico por categoria do catalogo ('quadro' | 'pontos' | 'infra' | 'fios' | 'ferramentas'). */
@@ -529,6 +568,7 @@ export function iconeGenerico(categoria, prefixo) {
   if (categoria === 'infra') return iconeConduite(25, '', prefixo);
   if (categoria === 'fios') return iconeFio('cinza', null, prefixo);
   if (categoria === 'ferramentas') return iconeCaixaFerramentas(prefixo);
+  if (categoria === 'emendas') return iconeConector(1, prefixo);
   return iconeDesconhecido(prefixo);
 }
 
@@ -553,6 +593,8 @@ export function iconeDe(itemId, { prefixo } = {}) {
   else if (tipo === 'eletroduto' && Number(a) > 0) svg = iconeConduite(Number(a), POLEGADAS[a] ?? `Ø${a}`, prefixo);
   else if (tipo === 'fio' && Number(a) > 0) svg = iconeFio(partes.slice(2).join(':') || 'cinza', Number(a), prefixo);
   else if (tipo === 'ferr' && FERRAMENTAS[a]) svg = FERRAMENTAS[a](prefixo);
+  else if (tipo === 'emenda' && a === 'conector' && Number(b) > 0) svg = iconeConector(Number(b), prefixo);
+  else if (tipo === 'emenda' && a === 'fita') svg = iconeFita(prefixo);
   return svg ?? iconeGenerico(categoriaDoId(itemId), prefixo);
 }
 

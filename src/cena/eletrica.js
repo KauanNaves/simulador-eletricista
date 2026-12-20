@@ -747,7 +747,10 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     // Ponta de fio (montagem 3D): userData.fioId num ancestral.
     let fioPonta = null;
     for (let o = h.object; o && fioPonta == null; o = o.parent) fioPonta = o.userData?.fioId ?? null;
-    return { ...alvoBase, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance, acionar, fioPonta };
+    // Emenda (rodada 12, conector ou torcida dentro da caixa): userData.emendaId ('<caixa>/<emenda>') num ancestral.
+    let emenda = null;
+    for (let o = h.object; o && emenda == null; o = o.parent) emenda = o.userData?.emendaId ?? null;
+    return { ...alvoBase, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance, acionar, fioPonta, emenda };
   }
 
   // Eletroduto aquecendo: vermelho-alaranjado pulsando.
