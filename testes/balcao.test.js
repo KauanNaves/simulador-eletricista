@@ -12,7 +12,7 @@ import { superficieEm, validarMarcacao, marcarPonto, ajustarAltura, PROFUNDIDADE
 import { rotaOrtogonal, tracarEletroduto, comprimentoCm, adicionarPassagem } from '../src/jogo/tracado.js';
 import {
   prepararFaseLivre, criarEstadoLivre, colocarPonto, colocarQuadro, colocarComponente, tracarEletrodutoLivre, passarFio, alternarComponente,
-  energizar, energiaLivre, validarColocacao, validarQuadro,
+  energizar, energiaLivre, validarColocacao, validarQuadro, colocarBarramento, criarRabicho,
 } from '../src/jogo/livre.js';
 import { decapar, ligar, apertar } from '../src/jogo/montagem.js';
 import { criarJogo } from '../src/jogo/estado.js';
@@ -202,7 +202,17 @@ describe('tracado: eletroduto pelo contrapiso', () => {
     [e, fT] = fio(e, 'padrao', 'quadro', 10, 'verde-amarelo');
     e = lp(e, `${fF}@quadro`, `dj:${geral}:in:1`);
     e = lp(e, `${fN}@quadro`, `dj:${geral}:in:2`);
-    e = lp(e, `${fT}@quadro`, 'barra-terra:8');
+    // Rodada 16: quadro todo manual — barramentos avulsos, padrao ligado a mao e rabichos do geral.
+    e = colocarBarramento(e, { tipo: 'neutro', furos: 8 }, { x: 64, y: -110 }).estado;
+    e = colocarBarramento(e, { tipo: 'terra', furos: 8 }, { x: 64, y: -140 }).estado;
+    e = lp(e, `${fF}@padrao`, 'mod:padrao:F');
+    e = lp(e, `${fN}@padrao`, 'mod:padrao:N');
+    e = lp(e, `${fT}@padrao`, 'mod:padrao:PE');
+    e = lp(e, `${fT}@quadro`, 'barra-terra-B2:8');
+    for (const [cor, de, ate] of [['preto', `dj:${geral}:out:1`, `dj:${q}:in`], ['azul-claro', `dj:${geral}:out:2`, 'barra-neutro-B1:8']]) {
+      const rb = criarRabicho(e, fl, regras, { secaoMm2: 6, cor }, 'quadro');
+      e = lp(lp(rb.estado, `${rb.fioId}@quadro#1`, de), `${rb.fioId}@quadro#2`, ate);
+    }
     r = colocarPonto(e, fl, 'tomada-20', { x: 307.5, y: 90, z: 200 });
     expect(r.erro).toBeUndefined();
     e = r.estado;
@@ -216,7 +226,7 @@ describe('tracado: eletroduto pelo contrapiso', () => {
     [e, tN] = fio(e, 'quadro', cx, 2.5, 'azul-claro');
     e = lp(e, `${tF}@quadro`, `dj:${q}:out`);
     e = lp(e, `${tF}@${cx}`, `mod:${cx}:F`);
-    e = lp(e, `${tN}@quadro`, 'barra-neutro:1');
+    e = lp(e, `${tN}@quadro`, 'barra-neutro-B1:1');
     e = lp(e, `${tN}@${cx}`, `mod:${cx}:N`);
     e = energizar(alternarComponente(alternarComponente(e, geral), q), fl, regras);
     const en = energiaLivre(e, fl, regras);

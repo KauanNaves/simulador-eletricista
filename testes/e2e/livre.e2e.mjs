@@ -11,6 +11,10 @@
 //         comprimento e curvas) e a etiqueta "FAS" na fase do circuito (ferramenta Etiqueta pela mira; a dica mostra
 //         FAS mirando a ponta no quadro e, no close, nas pontas do quadro e da caixa).
 //   toque 844x390: o mesmo, resumido (barra, Material e Usar pelo toque; o resto por sim). Etiqueta pelo campo grande.
+// Rodada 16 (pc): o quadro e todo manual. No close do quadro: barramento de neutro e de terra (Material do close ->
+//         toque no fundo), pente de 4 polos no trilho, rabicho preto do geral ao pente, rabicho azul do geral a barra de
+//         neutro, terra da haste na barra de terra e, no close do padrao (caixa de medicao), fase no F, neutro no N e terra
+//         na haste. Antes do padrao ligado nada acende. Mais 1 tomada dupla. CAPTURAS16=pasta: 1 captura (o quadro montado).
 // Rodada 12 (pc): conector 3 vias na octogonal de passagem derivando fase e neutro para duas lampadas (Material +
 //         mira, close com alavanca, dica com a etiqueta na mira e no close). CAPTURAS12=pasta: 1 captura.
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
@@ -39,6 +43,8 @@ const CAPTURAS13 = process.env.CAPTURAS13 || null; // rodada 13: no maximo 1 (o 
 if (CAPTURAS13) mkdirSync(CAPTURAS13, { recursive: true });
 const CAPTURAS15 = process.env.CAPTURAS15 || null; // rodada 15: no maximo 1 (o multimetro medindo no close)
 if (CAPTURAS15) mkdirSync(CAPTURAS15, { recursive: true });
+const CAPTURAS16 = process.env.CAPTURAS16 || null; // rodada 16: no maximo 1 (o quadro montado a mao)
+if (CAPTURAS16) mkdirSync(CAPTURAS16, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -90,8 +96,16 @@ async function abrirContexto(toque) {
     await espera(250);
   };
   g.botao = async (seletor, timeout = 5000) => {
-    const el = await page.waitForSelector(seletor, { state: 'visible', timeout });
-    if (toque) await el.tap(); else await el.click();
+    for (let i = 0; ; i++) {
+      const el = await page.waitForSelector(seletor, { state: 'visible', timeout });
+      try {
+        if (toque) await el.tap(); else await el.click();
+        break;
+      } catch (e) {
+        if (i >= 3 || !/not attached/.test(e.message)) throw e; // a barra do close re-renderizou: tenta de novo
+        await espera(120);
+      }
+    }
     await espera(250);
   };
   g.ferramenta = (id) => g.botao(`.close-ui [data-ferramenta="${id}"]`);
@@ -148,7 +162,7 @@ async function abrirContexto(toque) {
     if (!ok((await g.estadoClose()).selecionado === fio, `${tag}: ponta ${fio} na mão`)) return false;
     await g.ferramenta('desencapador');
     await g.decaparAte(await g.alvo('ponta', fio));
-    const onde = fio.split('@')[1];
+    const onde = fio.split('@')[1].split('#')[0];
     const mm = await g.montagem();
     const dec = (onde === 'quadro' ? mm.quadro : mm.caixas[onde]).decapados[fio];
     ok(dec >= 9 && dec <= 13, `${tag}: ${fio} descascado ${dec} mm`);
@@ -399,8 +413,9 @@ async function cenarioPc(g) {
   await g.botao('.close-ui [data-acao="fixar"]');
   await g.sairDoClose();
   await g.abrirClose(q.pos, q.normal);
+  await quadroManual(g, tag);
   await g.ligarFio(tag, 'F4@quadro', 'dj:Q2:out');
-  await g.ligarFio(tag, 'F6@quadro', 'barra-neutro:1');
+  await g.ligarFio(tag, 'F6@quadro', 'barra-neutro-B1:1');
   await g.sairDoClose();
 
   // Liga geral, C10 e interruptor pela mira: SEM o cabo de entrada ligado, nada acende.
@@ -420,8 +435,27 @@ async function cenarioPc(g) {
   await g.abrirClose(q.pos, q.normal);
   await g.ligarFio(tag, 'F1@quadro', 'dj:Q1:in:1');
   await g.ligarFio(tag, 'F2@quadro', 'dj:Q1:in:2');
-  await g.ligarFio(tag, 'F3@quadro', 'barra-terra:8');
+  await g.ligarFio(tag, 'F3@quadro', 'barra-terra-B2:8');
   await g.foto('2-quadro-do-jogador');
+  if (CAPTURAS16) {
+    await g.ferramenta('mao');
+    await page.mouse.move(5, 5);
+    await espera(500);
+    await page.screenshot({ path: `${CAPTURAS16}/quadro-montado-a-mao.png` });
+    nota(`captura ${CAPTURAS16}/quadro-montado-a-mao.png`);
+  }
+  await g.sairDoClose();
+  await espera(400);
+  const semPadrao = await sim(() => window.sim.energia());
+  ok(!semPadrao.luzes.length && semPadrao.entrada.tensaoQuadroV === 0, `${tag}: cabo ligado no quadro mas solto no padrão: nada acende (rodada 16: nada liga sozinho pela cor)`);
+  ok((await sim(() => window.sim.inspecao().map((i) => i.texto))).some((t) => /^Padrão: a ponta do fio F1 está solta/.test(t)), `${tag}: inspeção avisa a ponta solta no padrão`);
+  // Close do padrao (caixa de medicao na fachada): F, N e haste.
+  const pdc = await sim(() => { const p = window.sim.fase.geometria.padrao; const n = p.fora.normal; return { pos: { x: p.fora.x + n.x * 18, y: 150, z: p.fora.z + n.z * 18 }, normal: n }; });
+  await g.abrirClose(pdc.pos, pdc.normal, 70);
+  ok((await g.estadoClose()).onde === 'padrao', `${tag}: E no padrão abre o close da caixa de medição`);
+  await g.ligarFio(tag, 'F1@padrao', 'mod:padrao:F');
+  await g.ligarFio(tag, 'F2@padrao', 'mod:padrao:N');
+  await g.ligarFio(tag, 'F3@padrao', 'mod:padrao:PE');
   await g.sairDoClose();
   await espera(400);
   const en = await sim(() => window.sim.energia());
@@ -488,14 +522,14 @@ async function cenarioPc(g) {
   await passar(QD, LUZ);
   await g.abrirClose(LUZ.pos, LUZ.normal);
   await g.botao('.close-ui [data-acao="soltar-modulo"]');
-  await g.ligarFio(`${tag} curto`, 'F7@cx-luz-1', 'mod:cx-luz-1:N');
+  await g.ligarFio(`${tag} curto`, 'F9@cx-luz-1', 'mod:cx-luz-1:N');
   await g.sairDoClose();
   await g.abrirClose(q.pos, q.normal);
-  await g.ligarFio(`${tag} curto`, 'F7@quadro', 'dj:Q2:out');
+  await g.ligarFio(`${tag} curto`, 'F9@quadro', 'dj:Q2:out');
   await g.sairDoClose();
   const depois = await sim(() => window.sim.energia());
   ok(depois.componentes.Q2 === 'desarmado' && depois.ultimo?.motivo === 'curto' && !depois.luzes.length, `${tag}: curto de propósito desarmou o Q2 e a lâmpada apagou (${JSON.stringify(depois.componentes)})`);
-  await sim(() => window.sim.removerFio('F7'));
+  await sim(() => window.sim.removerFio('F9'));
   await page.keyboard.press('Digit1');
   await g.mirarAcionavel('Q2');
   await g.clicar();
@@ -506,6 +540,23 @@ async function cenarioPc(g) {
   await rabichoNoBocal(g, tag);
   // Rodada 15: testador de tomada, multimetro no quadro e diagnostico do neutro tirado (detector no bocal).
   await medicaoNoLivre(g, tag, q);
+  // Rodada 16: tomada dupla (modulo combinado) ligada no Q2: as duas tomadas com 220 V (a de baixo por rabichos).
+  const td = await sim(() => {
+    const s = window.sim;
+    const n = s.estado().instalacao.pontos.length;
+    for (const [x, z] of [[150, 250], [100, 250], [60, 250]]) { s.colocar('tomada-dupla', x, 40, z); if (s.estado().instalacao.pontos.length > n) break; }
+    const p = s.estado().instalacao.pontos.at(-1);
+    if (s.estado().instalacao.pontos.length === n) return { erro: 'sem lugar' };
+    const cx = `cx-${p.id}`;
+    s.conduite('QD', [], cx);
+    const f = s.fio(2.5, 'preto', 'quadro', cx), nn = s.fio(2.5, 'azul-claro', 'quadro', cx);
+    s.ligarPonta(`${f}@quadro`, 'dj:Q2:out'); s.ligarPonta(`${nn}@quadro`, 'barra-neutro-B1:5');
+    s.ligarPonta(`${f}@${cx}`, `mod:${cx}:F1`); s.ligarPonta(`${nn}@${cx}`, `mod:${cx}:N1`);
+    s.rabicho(2.5, 'preto', cx, `mod:${cx}:F1`, `mod:${cx}:F2`); s.rabicho(2.5, 'azul-claro', cx, `mod:${cx}:N1`, `mod:${cx}:N2`);
+    const t = s.energia().tomadas[p.id];
+    return { tipo: p.tipo, modulo: s.estado().montagem.caixas[cx].modulo.tipo, v1: Math.round(t?.tensaoV ?? 0), v2: Math.round(t?.tensao2V ?? 0) };
+  });
+  ok(td.modulo === 'tomada-dupla' && td.v1 === 220 && td.v2 === 220, `${tag}: tomada dupla com as duas tomadas energizadas (${JSON.stringify(td)})`);
   // Save: recarregar volta igual (com o quadro do jogador).
   await sim(() => window.sim.salvarAgora());
   const antes = await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]));
@@ -517,6 +568,46 @@ async function cenarioPc(g) {
   ok((await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]))) === antes, `${tag}: o save do Livre volta igual`);
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: depois de recarregar a lâmpada continua acesa`);
   ok((await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' }))) === 'FAS', `${tag}: a etiqueta FAS volta com o save`);
+}
+
+/**
+ * Rodada 16: no close do quadro (vazio), o jogador prende o barramento de neutro e o de terra (toque no fundo, com a
+ * previa fantasma), encaixa um pente de 4 polos nas entradas (Q2 + 3 vagos para os proximos) e liga dois rabichos:
+ * preto da saida 1 do geral a entrada do Q2 (alimenta o pente) e azul da saida 2 do geral a barra de neutro.
+ */
+async function quadroManual(g, tag) {
+  const { page, sim, espera } = g;
+  const est = () => sim(() => window.sim.estado().montagem.quadro);
+  ok((await est()).barramentos?.length === 0, `${tag}: o QDC chega vazio (sem barramentos)`);
+  await g.botao('.close-ui [data-categoria="barramento"]');
+  for (const [tipo, y, id] of [['neutro', -110, 'B1'], ['terra', -140, 'B2']]) {
+    await g.botao(`.close-ui [data-item="barramento-${tipo}-8"]`);
+    const p = await sim(({ y }) => window.sim.cena.montagem3d.telaDoQuadro(64, y), { y });
+    await page.mouse.move(p.x + 4, p.y + 4);
+    await page.mouse.move(p.x, p.y);
+    await espera(150);
+    const fantasma = await sim(() => !!window.sim.cena.montagem3d.estacao('quadro')?.fantasmaPeca);
+    await g.tocar(p);
+    const b = (await est()).barramentos.find((k) => k.id === id);
+    ok(b?.tipo === tipo && fantasma, `${tag}: barramento ${id} de ${tipo} preso no fundo com prévia fantasma (${JSON.stringify(b)})`);
+  }
+  await g.botao('.close-ui [data-categoria="pente"]');
+  await g.botao('.close-ui [data-item="pente-1-4"]');
+  const tr = (await g.estadoClose()).trilho;
+  const a = tr.find((k) => k.posicao === 2), z = tr.find((k) => k.posicao === 5);
+  await g.tocar({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 });
+  const pe = (await est()).pentes?.[0];
+  ok(pe?.posicao === 2 && pe.polos === 4 && pe.fases === 1, `${tag}: pente monofásico de 4 polos encaixado em cima das entradas (${JSON.stringify(pe)})`);
+  await sim(() => window.sim.item('fio:6:preto', 8));
+  await g.botao('.close-ui [data-acao="rabicho"]');
+  await g.ligarFio(tag, 'F7@quadro#1', 'dj:Q1:out:1');
+  await g.ligarFio(tag, 'F7@quadro#2', 'dj:Q2:in');
+  await sim(() => window.sim.item('fio:6:azul-claro', 8));
+  await g.botao('.close-ui [data-acao="rabicho"]');
+  await g.ligarFio(tag, 'F8@quadro#1', 'dj:Q1:out:2');
+  await g.ligarFio(tag, 'F8@quadro#2', 'barra-neutro-B1:8');
+  await sim(() => window.sim.item('fio:1.5:azul-claro', 8));
+  await espera(200);
 }
 
 /** Rodada 12: conector 3 vias (Material + mira) numa octogonal de passagem, ligado no close, derivando para 2 lampadas. */
@@ -531,7 +622,7 @@ async function emendaNaOctogonal(g, tag, q) {
     const qn = s.estado().montagem.quadro.trilho.at(-1).componente.id;
     s.conduite('QD', [], cxO); s.conduite(cxO, [], cxA); s.conduite(cxO, [], cxB);
     const f = { F: s.fio(1.5, 'preto', 'quadro', cxO), N: s.fio(1.5, 'azul-claro', 'quadro', cxO), FA: s.fio(1.5, 'preto', cxO, cxA), NA: s.fio(1.5, 'azul-claro', cxO, cxA), FB: s.fio(1.5, 'preto', cxO, cxB), NB: s.fio(1.5, 'azul-claro', cxO, cxB) };
-    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro:3');
+    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro-B1:3');
     s.ligarPonta(`${f.FA}@${cxA}`, `mod:${cxA}:F`); s.ligarPonta(`${f.NA}@${cxA}`, `mod:${cxA}:N`);
     s.ligarPonta(`${f.FB}@${cxB}`, `mod:${cxB}:F`); s.ligarPonta(`${f.NB}@${cxB}`, `mod:${cxB}:N`);
     s.acionar(qn);
@@ -622,7 +713,7 @@ async function rabichoNoBocal(g, tag) {
     const qn = s.estado().montagem.quadro.trilho.at(-1).componente.id;
     s.conduite('QD', [], cxL);
     const f = { F: s.fio(1.5, 'preto', 'quadro', cxL), N: s.fio(1.5, 'azul-claro', 'quadro', cxL) };
-    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro:4');
+    s.ligarPonta(`${f.F}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.N}@quadro`, 'barra-neutro-B1:4');
     s.acionar(qn);
     return { cxL, qn, f };
   });
@@ -644,7 +735,7 @@ async function rabichoNoBocal(g, tag) {
   await sim(() => window.sim.item('fio:1.5:azul-claro', 8));
   await espera(300);
   await g.botao('.close-ui [data-acao="rabicho"]');
-  const rab = await sim(() => window.sim.estado().livre.fios.filter((k) => k.rabicho));
+  const rab = await sim((cx) => window.sim.estado().livre.fios.filter((k) => k.rabicho && k.de === cx), cxL); // rodada 16: o quadro tem os rabichos dele
   ok(rab.length === 2 && rab.every((k) => k.de === cxL && k.ate === cxL && k.comprimentoCm === 20) && rab[0].cor === 'preto' && rab[1].cor === 'azul-claro',
     `${tag} rabicho: dois rabichos de 20 cm na mesma caixa (${rab.map((k) => `${k.id} ${k.cor}`).join(', ')})`);
   const [rF, rN] = rab.map((k) => k.id);
@@ -713,7 +804,7 @@ async function medicaoNoLivre(g, tag, q) {
     const f = { TF: s.fio(2.5, 'preto', 'quadro', cxT), TN: s.fio(2.5, 'azul-claro', 'quadro', cxT), TT: s.fio(2.5, 'verde-amarelo', 'quadro', cxT),
       LF: s.fio(1.5, 'preto', 'quadro', cxL), LN: s.fio(1.5, 'azul-claro', 'quadro', cxL) };
     s.ligarPonta(`${f.TF}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.LF}@quadro`, `dj:${qn}:out`);
-    s.ligarPonta(`${f.TN}@quadro`, 'barra-neutro:6'); s.ligarPonta(`${f.LN}@quadro`, 'barra-neutro:7'); s.ligarPonta(`${f.TT}@quadro`, 'barra-terra:6');
+    s.ligarPonta(`${f.TN}@quadro`, 'barra-neutro-B1:6'); s.ligarPonta(`${f.LN}@quadro`, 'barra-neutro-B1:7'); s.ligarPonta(`${f.TT}@quadro`, 'barra-terra-B2:6');
     s.ligarPonta(`${f.TF}@${cxT}`, `mod:${cxT}:F`); s.ligarPonta(`${f.TN}@${cxT}`, `mod:${cxT}:N`); s.ligarPonta(`${f.TT}@${cxT}`, `mod:${cxT}:PE`);
     s.ligarPonta(`${f.LF}@${cxL}`, `mod:${cxL}:F`); s.ligarPonta(`${f.LN}@${cxL}`, `mod:${cxL}:N`);
     s.acionar(qn);
@@ -743,7 +834,7 @@ async function medicaoNoLivre(g, tag, q) {
     await espera(150);
   };
   await tocarBorne(`dj:${qn}:out`);
-  await tocarBorne('barra-neutro:6');
+  await tocarBorne('barra-neutro-B1:6');
   const v = await sim(() => ({ l: window.sim.montagemClose.leitura(), painel: window.sim.medicao.texto() }));
   ok(v.l?.leitura === '220 V' && /220 V/.test(v.painel), `${tag} medição: multímetro V~ entre F (saída do ${qn}) e N (barra) = ${v.l?.leitura}`);
   if (CAPTURAS15) {
@@ -754,7 +845,7 @@ async function medicaoNoLivre(g, tag, q) {
   // Continuidade com o disjuntor ligado: aviso para desligar.
   await sim(() => window.sim.medicao.modo('ohm'));
   await tocarBorne(`dj:${qn}:out`);
-  await tocarBorne('barra-neutro:6');
+  await tocarBorne('barra-neutro-B1:6');
   const c = await sim(() => window.sim.montagemClose.leitura());
   ok(c?.alerta && /Desligue o disjuntor/.test(c.sub), `${tag} medição: continuidade com o disjuntor ligado avisa "${c?.sub}"`);
   await sim(() => window.sim.medicao.modo('V'));
@@ -827,7 +918,11 @@ async function cenarioToque(g) {
     s.ligarPonta('F4@cx-interruptor-1', 'mod:cx-interruptor-1:L');
     s.ligarPonta('F5@cx-interruptor-1', 'mod:cx-interruptor-1:R');
     s.ligarPonta('F5@cx-luz-1', 'mod:cx-luz-1:F');
-    s.ligarPonta('F6@quadro', 'barra-neutro:1');
+    // Rodada 16: quadro manual (barramentos, pente, rabichos) e o padrao ligado a mao.
+    s.barramento('neutro', 8, 64, -110); s.barramento('terra', 8, 64, -140); s.pente(1, 4, 2);
+    s.rabicho(6, 'preto', 'quadro', 'dj:Q1:out:1', 'dj:Q2:in'); s.rabicho(6, 'azul-claro', 'quadro', 'dj:Q1:out:2', 'barra-neutro-B1:8');
+    s.ligarPonta('F1@padrao', 'mod:padrao:F'); s.ligarPonta('F2@padrao', 'mod:padrao:N'); s.ligarPonta('F3@padrao', 'mod:padrao:PE');
+    s.ligarPonta('F6@quadro', 'barra-neutro-B1:1');
     s.ligarPonta('F6@cx-luz-1', 'mod:cx-luz-1:N');
     s.acionar('Q2');
   });
@@ -840,12 +935,12 @@ async function cenarioToque(g) {
   await espera(300);
   const antes = await sim(() => window.sim.energia());
   ok(antes.componentes.Q1 === 'ligado' && !antes.luzes.length, `${tag}: antes do cabo de entrada nada acende (${JSON.stringify(antes.componentes)})`);
-  await sim(() => { const s = window.sim; s.ligarPonta('F1@quadro', 'dj:Q1:in:1'); s.ligarPonta('F2@quadro', 'dj:Q1:in:2'); s.ligarPonta('F3@quadro', 'barra-terra:8'); });
+  await sim(() => { const s = window.sim; s.ligarPonta('F1@quadro', 'dj:Q1:in:1'); s.ligarPonta('F2@quadro', 'dj:Q1:in:2'); s.ligarPonta('F3@quadro', 'barra-terra-B2:8'); });
   await espera(300);
   const en = await sim(() => window.sim.energia());
   ok(en.luzes.includes('luz-1'), `${tag}: com o cabo de entrada no geral a lâmpada acende (${JSON.stringify(en.componentes)})`);
   // Curto pelo codigo: desarma.
-  await sim(() => { window.sim.fio(1.5, 'preto', 'quadro', 'cx-luz-1'); window.sim.ligarPonta('F7@cx-luz-1', 'mod:cx-luz-1:N'); window.sim.ligarPonta('F7@quadro', 'dj:Q2:out'); });
+  await sim(() => { window.sim.fio(1.5, 'preto', 'quadro', 'cx-luz-1'); window.sim.ligarPonta('F9@cx-luz-1', 'mod:cx-luz-1:N'); window.sim.ligarPonta('F9@quadro', 'dj:Q2:out'); });
   await espera(300);
   ok((await sim(() => window.sim.energia().componentes.Q2)) === 'desarmado', `${tag}: curto desarma o Q2`);
   // Rodada 11: rota e etiqueta pelo toque (campo grande).

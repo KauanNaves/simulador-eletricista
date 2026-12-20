@@ -466,6 +466,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
     if (ui.medicao) return; // medindo: toque curto encosta a ponta de prova (evento 'toque'); arrastar orbita
+    if (ui.onde === QUADRO && (ui.armado?.pente || ui.armado?.barramento)) return; // rodada 16: o toque solta a peca armada
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvo = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });

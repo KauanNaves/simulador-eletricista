@@ -129,7 +129,9 @@ export const MODULOS = Object.freeze({
     ],
   },
 });
-export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS));
+/** Rodada 16: modulos que so existem no Livre (a Obra guiada e o catalogo da montagem nao mudam). */
+export const MODULOS_SO_LIVRE = Object.freeze(new Set(['interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha']));
+export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS).filter((t) => !MODULOS_SO_LIVRE.has(t)));
 const CORRENTES_TOMADA = [10, 20];
 const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', 'chuveiro']);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
