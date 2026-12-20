@@ -82,6 +82,17 @@ export function inspecionarLivre(estado, fase, regras) {
     if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
     if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
   }
+  // Rodada 16: ar-condicionado so em tomada de 20 A e em circuito proprio (aviso).
+  for (const c of circuitosLivres(estado, fase, regras)) {
+    for (const id of c.pontos) {
+      const ap = estado.livre?.energia?.aparelhos?.[id];
+      const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === ap);
+      if (!def?.pedeTomada20) continue;
+      const mod = m.caixas[idCaixa(id)]?.modulo;
+      if (mod?.tipo !== 'tomada' || mod.correnteA !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
+      if (c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
+    }
+  }
   const comProtecao = new Set(circuitosLivres(estado, fase, regras).flatMap((c) => c.pontos));
   for (const p of pontos) {
     if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;

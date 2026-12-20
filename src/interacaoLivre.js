@@ -237,11 +237,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         return;
       }
       if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla' || mod?.tipo === 'chuveiro') {
-        jogo.aplicar(alternarAparelho, p.id);
+        jogo.aplicar(alternarAparelho, p.id, regras);
         const en = energiaLivre(estado(), fase, regras);
-        const ligado = mod.tipo !== 'chuveiro' ? en.tomadas[p.id]?.aparelho : en.chuveiros[p.id]?.aparelho;
+        const t = en.tomadas[p.id];
+        const ligado = mod.tipo !== 'chuveiro' ? t?.aparelho : en.chuveiros[p.id]?.aparelho;
         som?.tocar('interruptor');
-        avisar(mod.tipo !== 'chuveiro' ? (ligado ? 'Aparelho ligado na tomada (600 VA).' : 'Aparelho desligado da tomada.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1500);
+        // Rodada 16: cada clique troca o aparelho (geladeira, TV, ferro, micro-ondas, ar) e depois tira da tomada.
+        avisar(mod.tipo !== 'chuveiro' ? (ligado ? `${t.aparelhoNome ?? 'Aparelho'} (${t.potenciaW ?? 600} W) na tomada — ${tx('clique', 'Usar')} de novo troca.` : 'Tomada sem aparelho.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1800);
         return;
       }
       entrarClose(no);

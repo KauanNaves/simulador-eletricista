@@ -177,6 +177,7 @@
   "livre": {
     "descricao": "Modo Livre (sandbox, rodada 6): cargas da energia ao vivo, catalogo e precos extras. A validar pelo Kauan (VALIDACAO.md, secao Modo Livre).",
     "cargas": { "luzW": 100, "tugVA": 600, "chuveiroW": 5500, "campainhaW": 8 },
+    "aparelhos": { "descricao": "Rodada 16: aparelhos para testar carga na tomada (a Mao na tomada passa por eles). O generico de 600 VA (saves antigos) continua valendo. Ar-condicionado so em tomada de 20 A / circuito proprio (aviso). A validar (VALIDACAO.md 133).", "lista": [{ "id": "geladeira", "nome": "Geladeira", "potenciaW": 150 }, { "id": "tv", "nome": "TV", "potenciaW": 100 }, { "id": "ferro", "nome": "Ferro de passar", "potenciaW": 1000 }, { "id": "micro-ondas", "nome": "Micro-ondas", "potenciaW": 1200 }, { "id": "ar", "nome": "Ar-condicionado", "potenciaW": 1000, "pedeTomada20": true }] },
     "tensaoAcesaFrac": 0.85,
     "fatorSobrecarga": 1,
     "limiteChoqueV": 50,

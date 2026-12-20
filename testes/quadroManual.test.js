@@ -216,7 +216,7 @@ describe('save v6: migracao do quadro automatico (v5)', () => {
 // ---------- rodada 16, parte B: arsenal ----------
 import { colocarPonto, alternarInterruptorLivre, tracarEletrodutoLivre, passarFio } from '../src/jogo/livre.js';
 import { colocarEmenda, bornesDaCaixa } from '../src/jogo/montagem.js';
-import { criarRabicho, pressionarPulsador, circuitosLivres } from '../src/jogo/livre.js';
+import { criarRabicho, pressionarPulsador, circuitosLivres, alternarAparelho } from '../src/jogo/livre.js';
 
 describe('arsenal: interruptor intermediario (four-way)', () => {
   it('tres pontos: paralelo -> intermediario -> paralelo; qualquer um troca o estado da lampada', () => {
@@ -363,5 +363,34 @@ describe('arsenal: lampadas com potencia', () => {
     expect(r.correnteA * r.tensaoV).toBeCloseTo(9, 0);
     const cat = catalogoLivre(regras);
     for (const id of ['ponto:luz-teto-led-9', 'ponto:luz-teto-led-12', 'ponto:luz-teto-led-15', 'ponto:luz-teto-inc-60', 'ponto:plafon-led-18']) expect(cat.find((i) => i.id === id)?.preco).toBeGreaterThan(0);
+  });
+});
+
+describe('arsenal: aparelhos na tomada', () => {
+  it('a Mao passa pelos aparelhos; a carga e a potencia dele; ar-condicionado em tomada 10 A avisa', () => {
+    let { e, q } = montarLuz();
+    const r = colocarPonto(e, fase, 'tomada-10', { x: 200, y: 120, z: 170 });
+    e = r.estado;
+    const cx = `cx-${r.pontoId}`;
+    e = tracarEletrodutoLivre(e, fase, 'QD', [], cx, 25);
+    let fT, nT;
+    [e, fT] = fio(e, 'quadro', cx, 2.5, 'preto');
+    [e, nT] = fio(e, 'quadro', cx, 2.5, 'azul-claro');
+    e = ligarPonta(ligarPonta(e, `${fT}@quadro`, `dj:${q}:out`), `${nT}@quadro`, 'barra-neutro-B1:2');
+    e = ligarPonta(ligarPonta(e, `${fT}@${cx}`, `mod:${cx}:F`), `${nT}@${cx}`, `mod:${cx}:N`);
+    e = ligarTodos(e);
+    const vistos = [];
+    let x = e;
+    for (let i = 0; i < 6; i++) {
+      x = alternarAparelho(x, r.pontoId, regras);
+      const t = energiaLivre(x, fase, regras).tomadas[r.pontoId];
+      vistos.push(t.aparelho ? `${t.aparelhoId}:${t.potenciaW}` : 'nenhum');
+      if (t.aparelhoId === 'micro-ondas') expect(resolverLivre(x, fase, regras).cargas[`carga:${r.pontoId}`].correnteA * 220).toBeCloseTo(1200, -1);
+      if (t.aparelhoId === 'ar') expect(inspecionarLivre(x, fase, regras).some((k) => /pede tomada de 20 A/.test(k.texto))).toBe(true);
+    }
+    expect(vistos).toEqual(['geladeira:150', 'tv:100', 'ferro:1000', 'micro-ondas:1200', 'ar:1000', 'nenhum']);
+    // Save antigo (aparelho = true): o generico de 600 VA.
+    const velho = { ...e, livre: { ...e.livre, energia: { ...e.livre.energia, aparelhos: { [r.pontoId]: true } } } };
+    expect(energiaLivre(velho, fase, regras).tomadas[r.pontoId].potenciaW).toBe(600);
   });
 });

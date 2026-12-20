@@ -668,11 +668,26 @@ export function pressionarPulsador(estado, pontoId, apertado = true) {
 }
 
 /** Tomada: liga/desliga um aparelho (carga TUG); chuveiro: liga/desliga (comeca ligado). */
-export function alternarAparelho(estado, pontoId) {
+export function alternarAparelho(estado, pontoId, regras = null) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   if (!mod || (mod.tipo !== 'tomada' && mod.tipo !== 'tomada-dupla' && mod.tipo !== 'chuveiro')) return estado;
   const atual = aparelhoLigado(estado, pontoId, mod);
+  // Rodada 16: na tomada a Mao passa pelos aparelhos (regras.livre.aparelhos.lista) e volta para "nenhum".
+  const lista = mod.tipo !== 'chuveiro' ? regras?.livre?.aparelhos?.lista ?? [] : [];
+  if (lista.length) {
+    const v = livreDe(estado).energia.aparelhos[pontoId];
+    const i = typeof v === 'string' ? lista.findIndex((a) => a.id === v) : v ? -1 : -2;
+    const novo = i === -2 ? lista[0].id : i >= 0 && i < lista.length - 1 ? lista[i + 1].id : false;
+    return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: novo } }));
+  }
   return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: !atual } }));
+}
+/** Aparelho na tomada: { id, nome, potenciaW } (true dos saves antigos = generico de tugVA) ou null. */
+export function aparelhoDaTomada(estado, pontoId, regras) {
+  const v = livreDe(estado).energia.aparelhos[pontoId];
+  if (!v) return null;
+  if (v === true) return { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
+  return (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === v) ?? { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
 }
 function aparelhoLigado(estado, pontoId, mod) {
   const v = livreDe(estado).energia.aparelhos[pontoId];
@@ -750,12 +765,12 @@ export function redeDoLivre(estado, fase, regras) {
     } else if (mod.tipo === 'interruptor-tomada') {
       rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: posicaoInterruptor(estado, p.id) === true });
     } else if (mod.tipo === 'tomada-dupla') {
-      if (aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), potenciaW: L.cargas.tugVA });
+      if (aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
     } else if (mod.tipo === 'interruptor-intermediario') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
     } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW });
-    else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.tugVA });
+    else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
     else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.chuveiroW });
   }
   // Emendas (rodada 12): as vias do conector viram um no so; a torcida so junta depois de torcida.
@@ -870,7 +885,8 @@ export function energiaLivre(estado, fase, regras) {
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       if (carga?.ligada) luzes.push(p.id);
     } else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') {
-      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada };
+      const ap = aparelhoDaTomada(estado, p.id, regras);
+      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada, ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: ap.potenciaW } : {}) };
       if (mod.tipo === 'tomada-dupla') tomadas[p.id].tensao2V = Math.abs((V(`mod:${cx}:F2`) ?? 0) - (V(`mod:${cx}:N2`) ?? 0));
     } else if (mod.tipo === 'interruptor-tomada') {
       interruptores[p.id] = posicaoInterruptor(estado, p.id);
