@@ -2,9 +2,9 @@
 // Puro (sem three.js, sem DOM). Reaproveita verificarMontagem (bornes, decape, aperto, polaridade, terra, neutro no
 // interruptor), normaComodos (minimos por comodo) e as regras do motor (secao minima, capacidade, DR em area
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
-import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne } from './montagem.js';
+import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
-import { circuitosLivres, energiaLivre, geralDoQuadro } from './livre.js';
+import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes } from './livre.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
@@ -53,8 +53,11 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const onde of [QUADRO, ...Object.keys(m.caixas)]) {
     const local = onde === QUADRO ? m.quadro : m.caixas[onde];
     for (const l of local.ligacoes) {
-      const fio = (estado.livre?.fios ?? []).find((f) => `${f.id}@${onde}` === l.fio);
+      const fio = (estado.livre?.fios ?? []).find((f) => `${f.id}@${onde}` === l.fio.split('#')[0]);
       if (!fio) continue;
+      // Rodada 16: a cor do barramento entra na inspecao (o neutro na barra verde, o terra na azul).
+      if (l.borne.startsWith('barra-terra') && funcaoDaCor(fio.cor) === 'neutro') add('fora_da_norma', `Quadro: o neutro (fio ${fio.id}, azul-claro) está na barra verde (terra) — o neutro vai na barra azul.`);
+      if (l.borne.startsWith('barra-neutro') && funcaoDaCor(fio.cor) === 'terra') add('fora_da_norma', `Quadro: o terra (fio ${fio.id}, verde-amarelo) está na barra azul (neutro) — o terra vai na barra verde.`);
       const papel = papelDoBorne(l.borne);
       if (papel === 'neutro' && !cores.neutro.includes(fio.cor)) add('fora_da_norma', `Fio ${fio.id} (${fio.cor}) faz papel de neutro: o neutro é azul-claro.`);
       else if (papel === 'terra' && !cores.terra.includes(fio.cor)) add('fora_da_norma', `Fio ${fio.id} (${fio.cor}) faz papel de terra: o terra é verde-amarelo.`);
@@ -79,6 +82,17 @@ export function inspecionarLivre(estado, fase, regras) {
     if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
     if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
   }
+  // Rodada 16: ar-condicionado so em tomada de 20 A e em circuito proprio (aviso).
+  for (const c of circuitosLivres(estado, fase, regras)) {
+    for (const id of c.pontos) {
+      const ap = estado.livre?.energia?.aparelhos?.[id];
+      const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === ap);
+      if (!def?.pedeTomada20) continue;
+      const mod = m.caixas[idCaixa(id)]?.modulo;
+      if (mod?.tipo !== 'tomada' || mod.correnteA !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
+      if (c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
+    }
+  }
   const comProtecao = new Set(circuitosLivres(estado, fase, regras).flatMap((c) => c.pontos));
   for (const p of pontos) {
     if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;
@@ -92,7 +106,8 @@ export function inspecionarLivre(estado, fase, regras) {
   else {
     if (!doPadrao.length) add('incompleto', 'Falta o cabo de entrada: passe um conduíte do padrão de entrada até o quadro e os fios (fase, neutro e terra).');
     else if (!doPadrao.some((f) => funcaoDaCor(f.cor) === 'terra')) add('fora_da_norma', 'Sem terra: leve um fio verde-amarelo da haste (padrão de entrada) até o barramento de terra do quadro.');
-    if (m.quadro.trilho.length && !geralDoQuadro(estado)) add('aviso', 'Sem disjuntor geral: ponha um disjuntor 2P no trilho e ligue o cabo de entrada nele (o pente sai da saída dele).');
+    if (m.quadro.trilho.length && !geralDoQuadro(estado)) add('aviso', 'Sem disjuntor geral: ponha um disjuntor 2P no trilho e ligue o cabo de entrada nele.');
+    quadroManual(estado, fase, regras, add);
   }
 
   // ---------- acabamento: identificacao dos circuitos no quadro (NBR 5410; rodada 11). Nao trava. ----------
@@ -145,4 +160,61 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const a of avisosNormaComodos(estado.instalacao, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
 
   return r.sort((a, b) => GRAVIDADE[a.tipo] - GRAVIDADE[b.tipo]);
+}
+
+/**
+ * Rodada 16: o quadro e todo manual. Borne sem aperto, mais de 2 fios num borne (o pino do pente conta), geral sem
+ * neutro, barramento e pente sem alimentacao, neutro de circuito com DR fora do DR e pontas soltas no padrao.
+ */
+function quadroManual(estado, fase, regras, add) {
+  const m = montagemDe(estado);
+  const q = m.quadro;
+  const pente = bornesSobPente(estado);
+  const fios = estado.livre?.fios ?? [];
+  const nomeFio = (pontaId) => {
+    const f = fios.find((k) => k.id === String(pontaId).split('@')[0]);
+    return f ? `${f.rabicho ? 'rabicho' : 'fio'} ${f.id}` : String(pontaId).split('@')[0];
+  };
+  const lugares = [[QUADRO, q, 'Quadro'], ...(m.caixas[PADRAO_LUGAR] ? [[PADRAO_LUGAR, m.caixas[PADRAO_LUGAR], 'Padrão']] : [])];
+  for (const [, local, nome] of lugares) {
+    const porBorne = new Map();
+    for (const l of local.ligacoes) porBorne.set(l.borne, [...(porBorne.get(l.borne) ?? []), l]);
+    for (const [borne, ligs] of porBorne) {
+      const total = ligs.length + (pente.has(borne) ? 1 : 0);
+      if (total > MAX_FIOS_POR_BORNE) add('aquecimento', `${nome}: ${total} condutores no mesmo borne (${borne}${pente.has(borne) ? ', com o pente' : ''}) — o máximo é ${MAX_FIOS_POR_BORNE}. Use um barramento ou o pente.`);
+      for (const l of ligs) if (!l.apertado) add('aquecimento', `${nome}: o ${nomeFio(l.fio)} está no borne sem aperto (${borne}) — aperte com a chave de fenda, senão faz mau contato.`);
+    }
+  }
+  // Padrao: ponta do cabo de entrada solta (nada liga sozinho pela cor).
+  const noPadrao = new Set((m.caixas[PADRAO_LUGAR]?.ligacoes ?? []).map((l) => l.fio));
+  for (const f of fios) if (!f.rabicho && (f.de === PADRAO_LUGAR || f.ate === PADRAO_LUGAR) && !noPadrao.has(`${f.id}@${PADRAO_LUGAR}`)) add('incompleto', `Padrão: a ponta do fio ${f.id} está solta — no close do padrão ligue a fase no F, o neutro no N e o terra no ⏚ (haste).`);
+  // Geral sem neutro.
+  const geral = geralDoQuadro(estado);
+  const nLig = (b) => q.ligacoes.filter((l) => l.borne === b).length + (pente.has(b) ? 1 : 0);
+  if (geral && !nLig(`dj:${geral}:in:2`)) add('incompleto', `Quadro: o geral ${geral} está sem o neutro na entrada (polo 2): ligue o neutro do cabo de entrada nele.`);
+  else if (geral && !nLig(`dj:${geral}:out:2`)) add('incompleto', `Quadro: nada sai do polo 2 (neutro) do geral ${geral} — leve um rabicho azul-claro dele até a barra de neutro.`);
+  // Barramento e pente sem alimentacao (sem caminho ate o padrao, contando as chaves como fechadas).
+  const cx = conexoesLivre(estado, fase, regras, { chavesFechadas: true });
+  for (const b of q.barramentos ?? []) {
+    if (!cx.fixo(bornesDoBarramento(b)[0].id)) add('incompleto', `Quadro: barramento ${b.id} (${b.tipo === 'neutro' ? 'neutro, azul' : 'terra, verde'}) sem alimentação — ${b.tipo === 'neutro' ? 'ligue nele o neutro que sai do geral' : 'ligue nele o fio verde-amarelo da haste'}.`);
+  }
+  for (const p of q.pentes ?? []) {
+    const nos = [...pente].filter(([, v]) => v.penteId === p.id).map(([borne]) => borne);
+    if (!nos.length) add('aviso', `Quadro: o pente ${p.id} não está encaixado em nenhum disjuntor.`);
+    else if (!nos.some((n) => cx.fixo(n))) add('incompleto', `Quadro: pente ${p.id} sem alimentação — ligue um rabicho da saída do geral (ou do DR) num dos bornes dele.`);
+  }
+  // Neutro de circuito com DR ligado fora do DR (o DR desarma assim que a carga liga).
+  const drs = drsDosComponentes(estado, fase, regras);
+  const cz = conexoesLivre(estado, fase, regras);
+  for (const c of circuitosLivres(estado, fase, regras)) {
+    const dr = drs.get(c.componenteId);
+    if (!dr) continue;
+    const saidaN = `dj:${dr.id}:out:2`;
+    for (const id of c.fios) {
+      const f = fios.find((k) => k.id === id);
+      if (!f || f.rabicho || funcaoDaCor(f.cor) !== 'neutro' || (f.de !== QUADRO && f.ate !== QUADRO)) continue;
+      const l = q.ligacoes.find((k) => k.fio === `${f.id}@${QUADRO}`);
+      if (l && !cz.mesmo(l.borne, saidaN)) add('desarme', `Quadro: o neutro do circuito do ${c.componenteId} (fio ${f.id}) não volta pelo ${dr.tipo === 'idr' ? 'DDR' : 'DR'} ${dr.id} — ligue-o na saída N do ${dr.id} (ou na barra de neutro que sai dele). Assim o DR desarma.`, { componenteId: c.componenteId });
+    }
+  }
 }

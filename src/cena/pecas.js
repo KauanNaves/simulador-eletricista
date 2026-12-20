@@ -404,6 +404,25 @@ export function dps({ kA = 20 } = {}) {
 // ---------------- barramentos ----------------
 
 /**
+ * Rodada 16: bornes do padrao de entrada (caixa de medicao aberta): disjuntor do padrao com o borne de saida (F),
+ * borne de neutro azul (N) e o terminal da haste de terra verde (PE). Origem no centro, frente +z; fio entra por baixo.
+ */
+export function bornesPadrao() {
+  return peca('bornesPadrao', {}, (c, m) => {
+    c.cx(m.cinzaClaro, [-21, 21], [-6, 6], [-0.6, 0], 0.2); // placa de montagem
+    c.cx(m.branco, [-18, -10], [-4.5, 4.5], [0, 6], 0.4); // disjuntor do padrao
+    c.cx(m.preto, [-15, -13], [0.5, 2.5], [6, 7.2], 0.2); // alavanca
+    c.cx(m.neutro, [-2.5, 6.5], [-2.5, 2.5], [0, 3.2], 0.3);
+    c.cx(m.terra, [11.5, 20.5], [-2.5, 2.5], [0, 3.2], 0.3);
+    for (const [nome, x, z, cor] of [['F', -14, 6, m.latao], ['N', 2, 3.2, m.latao], ['PE', 16, 3.2, m.cobre]]) {
+      c.cx(cor, [x - 1.6, x + 1.6], [-4.4, -2.2], [z - 2.2, z], 0.2);
+      c.parafuso(`parafuso:${nome}`, [x, -3.3, z], { raio: 0.45 });
+      c.borne(nome, [x, -4.4, z - 1.1], [0, -1, 0], `parafuso:${nome}`);
+    }
+  });
+}
+
+/**
  * Barramento com isolador colorido (terra verde, neutro azul), furos embaixo e parafusos na frente.
  * Bornes '1'..'n' (da esquerda para a direita; o fio entra por baixo). Partes 'parafuso:1'..'parafuso:n'.
  */
@@ -827,7 +846,13 @@ export function moduloInterruptor({ tipo = 'simples' } = {}) {
     const t = c.parte('tecla', [0, 0, z1 + 0.25]);
     t.cx(m.branco, [-1.95, 1.95], [-h / 2 + 0.2, h / 2 - 0.2], [0, 0.32], 0.12);
     t.cx(m.brancoFosco, [-0.4, 0.4], [h / 2 - 0.55, h / 2 - 0.4], [0.32, 0.34]);
-    if (tipo === 'paralelo') {
+    if (tipo === 'intermediario') {
+      // Rodada 16: four-way (duas travessas): A1/A2 em cima, B1/B2 embaixo.
+      borneTras(c, m, 'A1', -1.1, 0.55);
+      borneTras(c, m, 'A2', 1.1, 0.55);
+      borneTras(c, m, 'B1', -1.1, -0.45);
+      borneTras(c, m, 'B2', 1.1, -0.45);
+    } else if (tipo === 'paralelo') {
       borneTras(c, m, 'C', 0, 0.55);
       borneTras(c, m, 'R1', -1.1, -0.35);
       borneTras(c, m, 'R2', 1.1, -0.35);

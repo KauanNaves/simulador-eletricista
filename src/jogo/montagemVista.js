@@ -4,7 +4,7 @@
 // Sem three.js e sem DOM.
 import {
   QUADRO, GERAL_ETIQUETA, ETIQUETAS_LIVRE, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
-  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar,
+  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar, PADRAO_LUGAR, bornesSobPente,
 } from './montagem.js';
 import { idCaixa } from './obra.js';
 import REGRAS from '../../regras/regras.json';
@@ -54,11 +54,13 @@ function fiosDoLugar(estado, fase, onde, local, bornesValidos) {
     .sort((a, b) => a.circuitoId.localeCompare(b.circuitoId) || (ORDEM_FUNCAO[a.funcao] ?? 9) - (ORDEM_FUNCAO[b.funcao] ?? 9) || a.indice - b.indice);
 }
 
-function bornesComFios(lista, fios) {
+function bornesComFios(lista, fios, estado = null) {
+  const pente = estado?.modo === 'livre' ? bornesSobPente(estado) : null;
   return lista.map((b) => {
     const nele = fios.filter((f) => f.borne === b.id);
-    // Via de emenda (rodada 12): 1 fio por via.
-    return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= (b.papel === 'emenda' ? 1 : MAX_FIOS_POR_BORNE) };
+    // Via de emenda (rodada 12): 1 fio por via. Rodada 16: o pino do pente ocupa um lugar do borne.
+    const cap = b.papel === 'emenda' ? 1 : MAX_FIOS_POR_BORNE - (pente?.has(b.id) ? 1 : 0);
+    return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= cap, ...(pente?.has(b.id) ? { pente: pente.get(b.id).penteId } : {}) };
   });
 }
 
@@ -76,6 +78,13 @@ export function descreverCaixa(estado, fase, cx) {
     id: em.id, tipo: em.tipo, vias: em.tipo === 'conector' ? em.vias : 3, torcaoS: em.torcaoS ?? 0, fitaS: em.fitaS ?? 0, fitaOk: (em.fitaS ?? 0) >= FITA_MIN_S,
     fios: bornes.filter((b) => b.emenda === em.id).reduce((n, b) => n + b.fios.length, 0), etiqueta: estado.etiquetas?.[`em:${cx}/${em.id}`] || '',
   }));
+  // Rodada 16: o padrao de entrada (caixa de medicao na fachada) e um lugar de close com 3 bornes fixos (F, N, PE).
+  if (cx === PADRAO_LUGAR) {
+    const pd = fase.geometria?.padrao;
+    const nf = pd?.fora?.normal ?? { x: 0, y: 0, z: 1 };
+    const posicao = pd ? { x: pd.fora.x + nf.x * 19, y: 145, z: pd.fora.z + nf.z * 19 } : { x: 0, y: 145, z: 0 };
+    return { onde: cx, padrao: true, ponto: { id: PADRAO_LUGAR, tipo: 'padrao', posicao, normal: { ...nf } }, tipoCaixa: '4x4', modulo: { tipo: 'padrao' }, fixado: false, espelho: false, pedeEspelho: false, livre: true, fios, bornes, emendas: [], pendencias: [] };
+  }
   const ponto = estado.instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
   const caixa = (estado.instalacao.caixas || []).find((c) => c.id === cx);
   return {
@@ -107,7 +116,9 @@ export function descreverQuadro(estado, fase) {
   const trilho = [...q.trilho]
     .sort((a, b) => a.posicao - b.posicao)
     .map((t) => ({ posicao: t.posicao, componente: t.componente, largura: larguraComponente(t.componente), etiqueta: q.etiquetas[t.componente.id] ?? null, textoEtiqueta: textoEtiqueta(estado, q.etiquetas[t.componente.id]), circuitos: circuitosDe(t.componente.id) }));
-  return { onde: QUADRO, trilho, fios, bornes: bornesComFios(lista, fios), tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase) };
+  // Rodada 16 (Livre): barramentos avulsos e pentes que o jogador colocou (o 3D desenha e o close mostra).
+  const pecas = estado.modo === 'livre' ? { barramentos: (q.barramentos ?? []).map((b) => ({ ...b, pos: { ...b.pos } })), pentes: (q.pentes ?? []).map((p) => ({ ...p })) } : {};
+  return { onde: QUADRO, trilho, fios, bornes: bornesComFios(lista, fios, estado), tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase), ...pecas };
 }
 
 /** Rotulo do borne para mostrar ao lado dele (caixa: L, N, ⏚...; quadro: 'saída', 'entrada', 'N 3', '⏚ 3'). */

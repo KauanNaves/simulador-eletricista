@@ -198,7 +198,7 @@ function iconeTomada(correnteA, prefixo) {
   return s.fim(c);
 }
 
-function iconeInterruptor(paralelo, prefixo) {
+function iconeInterruptor(paralelo, prefixo, intermediario = false) {
   const s = novoSvg(prefixo);
   let c = espelho(s);
   // tecla basculante (metade de cima apertada: mais clara)
@@ -206,7 +206,10 @@ function iconeInterruptor(paralelo, prefixo) {
     + `<rect x="24.5" y="16.4" width="15" height="15" rx="1.6" fill="${s.lin('tecla1', [[0, '#ffffff'], [1, '#ece9e1']])}"/>`
     + `<rect x="24.5" y="31.4" width="15" height="15.2" rx="1.6" fill="${s.lin('tecla2', [[0, '#e1ddd3'], [1, '#c8c3b7']])}"/>`
     + `<path d="M24.6 31.4H39.4" stroke="#a9a498" stroke-width="0.6"/>`;
-  if (paralelo) {
+  if (intermediario) {
+    // travessas cruzadas (X): marca do intermediario
+    c += '<g fill="none" stroke="#5b5e64" stroke-width="1.5" stroke-linecap="round"><path d="M27 24l10 13M37 24 27 37"/></g>';
+  } else if (paralelo) {
     // setas (vai e volta): marca do paralelo
     c += '<g fill="none" stroke="#5b5e64" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
       + '<path d="M29 37V24M26.2 26.8 29 24l2.8 2.8"/><path d="M35 24v13M32.2 34.2 35 37l2.8-2.8"/></g>';
@@ -229,11 +232,13 @@ function bocal(s, cx, y, alt = 11) {
     + `<path d="M${cx - 5} ${y + alt * 0.35}h10M${cx - 5} ${y + alt * 0.6}h10" stroke="#5c564f" stroke-width="0.6"/>`;
 }
 
-function iconeLuzTeto(prefixo) {
+function iconeLuzTeto(prefixo, rotulo = null, plafon = false) {
   const s = novoSvg(prefixo);
   let c = `<rect x="4" y="3" width="56" height="7" fill="${s.lin('concreto', PALETA.concreto)}"/><path d="M4 10H60" stroke="#55534d" stroke-width="0.8"/>`;
-  c += '<path d="M31 10v4M33 10v4" stroke="#1f1f22" stroke-width="1"/>';
-  c += bulbo(s, 32, 25.5) + bocal(s, 32, 13.5, 12.5);
+  if (plafon) c += `<path d="M12 10h40q-2 12-20 12T12 10Z" fill="${s.lin('plafon', [[0, '#ffffff'], [1, '#ffe9a8']])}" stroke="#d9c27a" stroke-width="0.7"/>`;
+  else c += '<path d="M31 10v4M33 10v4" stroke="#1f1f22" stroke-width="1"/>' + bulbo(s, 32, 25.5) + bocal(s, 32, 13.5, 12.5);
+  // Rodada 16: potencia escolhida (LED/incandescente) na etiqueta.
+  if (rotulo) c += `<rect x="16" y="46" width="32" height="11" rx="2" fill="${/LED/.test(rotulo) ? '#1f6fb5' : '#9c5a17'}"/>` + texto(32, 54.2, rotulo, { tam: 6.5, cor: '#fff', peso: 800 });
   return s.fim(c);
 }
 
@@ -566,10 +571,57 @@ function iconeTestador(prefixo) {
   return s.fim(c);
 }
 
+// Rodada 16: barramento avulso (isolador azul/verde com a barra de latao e os parafusos) e pente de fase.
+function iconeBarramento(tipo, furos, prefixo) {
+  const s = novoSvg(prefixo);
+  const cor = tipo === 'terra' ? ['#4fbf5a', '#21802c', '#17611f'] : ['#4a8fe0', '#1f5fb0', '#174887'];
+  const w = furos >= 12 ? 54 : 44;
+  const x = Math.round((64 - w - 4) / 2);
+  let c = sombra(s, 32, 50, w / 2 + 5, 2.4);
+  c += bloco(s, x, 30, w, 14, { d: 4, r: 2, frente: s.lin('iso', [[0, cor[0]], [1, cor[1]]]), lado: cor[2], topo: tom(cor[0], 0.25) });
+  c += `<rect x="${x + 2}" y="21" width="${w - 4}" height="9" rx="1" fill="${s.lin('latao', [[0, '#f3d27a'], [1, '#b8892b']])}" stroke="#8a6517" stroke-width="0.6"/>`;
+  const passo = (w - 6) / furos;
+  for (let k = 0; k < furos; k++) {
+    const cx = x + 3 + passo * (k + 0.5);
+    c += `<circle cx="${cx.toFixed(1)}" cy="25.5" r="${Math.min(1.7, passo * 0.36).toFixed(2)}" fill="#6b4d10"/><path d="M${(cx - 0.9).toFixed(1)} 25.5h1.8" stroke="#f6e3a8" stroke-width="0.5"/>`;
+  }
+  c += texto(32, 41.5, tipo === 'terra' ? `⏚ ${furos}` : `N ${furos}`, { tam: 7.5, cor: '#fff', peso: 800 });
+  return s.fim(c);
+}
+function iconePente(fases, prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 50, 27, 2.4);
+  // Barra isolada (cinza) com os dentes de cobre que entram nos bornes de entrada.
+  c += bloco(s, 6, 20, 50, 9, { d: 4, r: 2, frente: s.lin('iso', [[0, '#d7d9dc'], [1, '#9ea3a8']]), lado: '#7d8287', topo: '#eceef0' });
+  for (let k = 0; k < 6; k++) {
+    const x = 9 + k * 8;
+    const cobre = fases === 2 && k % 2 ? ['#f0a35f', '#a24c16'] : ['#f3b07a', '#b8612a'];
+    c += `<rect x="${x}" y="29" width="4" height="15" rx="0.8" fill="${s.lin(`dente${cobre[0].slice(1)}`, [[0, cobre[0]], [1, cobre[1]]])}"/>`;
+  }
+  c += texto(31, 27, fases === 2 ? '2F' : '1F', { tam: 7, cor: '#2a2d31', peso: 800 });
+  if (fases === 2) c += '<path d="M8 17H54" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="3 2"/>';
+  return s.fim(c);
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
     + texto(31, 42, '?', { tam: 24, cor: '#ecebe6', peso: 800 }));
+}
+
+// Rodada 16: modulos combinados num espelho 4x2.
+function iconeCombinado(tipo, prefixo) {
+  const s = novoSvg(prefixo);
+  let c = espelho(s);
+  const tomada = (cy) => `<circle cx="32" cy="${cy}" r="6.4" fill="#d9d5cb"/>` + [[-3.2, 1], [3.2, 1], [0, -2.4]].map(([dx, dy]) => `<circle cx="${32 + dx}" cy="${cy + dy}" r="1.1" fill="#141416"/>`).join('');
+  const tecla = (y) => `<rect x="25" y="${y}" width="14" height="12" rx="1.6" fill="#eceae3" stroke="#bdb8ac" stroke-width="0.6"/><path d="M28 ${y + 6}h8" stroke="#a9a498" stroke-width="0.6"/>`;
+  if (tipo === 'tomada-dupla') c += tomada(21) + tomada(42);
+  else if (tipo === 'interruptor-tomada') c += tecla(13) + tomada(41);
+  else if (tipo === 'interruptor-duplo') c += tecla(14) + tecla(35);
+  else if (tipo === 'pulsador') c += '<circle cx="32" cy="31" r="7" fill="#e6e3da" stroke="#a9a498" stroke-width="0.8"/><circle cx="32" cy="31" r="4.2" fill="#f7f6f1"/><path d="M29.5 31h5M32 28.5v5" stroke="#c7a12a" stroke-width="1"/>';
+  else if (tipo === 'campainha') c += '<path d="M24 40h16l-2-3V29a6 6 0 0 0-12 0v8Z" fill="#f2c94c" stroke="#a37c12" stroke-width="0.9"/><circle cx="32" cy="42.5" r="2" fill="#a37c12"/><path d="M20 26q-2 4 0 8M44 26q2 4 0 8" fill="none" stroke="#5b5e64" stroke-width="1.2" stroke-linecap="round"/>';
+  else c += '<rect x="25" y="14" width="14" height="35" rx="1.6" fill="#f6f5f0" stroke="#d2cdc1" stroke-width="0.6"/>' + texto(32, 35, 'cego', { tam: 5.5, cor: '#9b968a', peso: 700 });
+  return s.fim(c);
 }
 
 // ---------- tabela id → icone ----------
@@ -578,7 +630,19 @@ const PONTOS = {
   'tomada-20': (p) => iconeTomada(20, p),
   'interruptor-simples': (p) => iconeInterruptor(false, p),
   'interruptor-paralelo': (p) => iconeInterruptor(true, p),
+  'interruptor-intermediario': (p) => iconeInterruptor(true, p, true),
+  'tomada-dupla': (p) => iconeCombinado('tomada-dupla', p),
+  'interruptor-tomada': (p) => iconeCombinado('interruptor-tomada', p),
+  'interruptor-duplo': (p) => iconeCombinado('interruptor-duplo', p),
+  'espelho-cego': (p) => iconeCombinado('cego', p),
+  'botao-campainha': (p) => iconeCombinado('pulsador', p),
+  campainha: (p) => iconeCombinado('campainha', p),
   'luz-teto': iconeLuzTeto,
+  'luz-teto-led-9': (p) => iconeLuzTeto(p, 'LED 9W'),
+  'luz-teto-led-12': (p) => iconeLuzTeto(p, 'LED 12W'),
+  'luz-teto-led-15': (p) => iconeLuzTeto(p, 'LED 15W'),
+  'luz-teto-inc-60': (p) => iconeLuzTeto(p, '60 W'),
+  'plafon-led-18': (p) => iconeLuzTeto(p, 'LED 18W', true),
   arandela: iconeArandela,
   chuveiro: iconeChuveiro,
   'caixa-4x2': (p) => iconeCaixa('4x2', p),
@@ -597,7 +661,7 @@ const FERRAMENTAS = {
   detector: iconeDetector,
   testador: iconeTestador,
 };
-const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
+const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };
 
 /** Generico por categoria do catalogo ('quadro' | 'pontos' | 'infra' | 'fios' | 'ferramentas'). */
@@ -634,6 +698,8 @@ export function iconeDe(itemId, { prefixo } = {}) {
   else if (tipo === 'dr' && Number(a) > 0) svg = iconeDR(Number(a), prefixo);
   else if (tipo === 'idr' && Number(a) > 0) svg = iconeDDR(Number(a), prefixo);
   else if (tipo === 'dps') svg = iconeDPS(prefixo);
+  else if (tipo === 'barramento' && (a === 'neutro' || a === 'terra') && Number(b) > 0) svg = iconeBarramento(a, Number(b), prefixo);
+  else if (tipo === 'pente' && (a === '1' || a === '2')) svg = iconePente(Number(a), prefixo);
   else if (tipo === 'ponto' && PONTOS[a]) svg = PONTOS[a](prefixo);
   else if (tipo === 'eletroduto' && Number(a) > 0) svg = iconeConduite(Number(a), POLEGADAS[a] ?? `Ø${a}`, prefixo);
   else if (tipo === 'fio' && Number(a) > 0) svg = iconeFio(partes.slice(2).join(':') || 'cinza', Number(a), prefixo);

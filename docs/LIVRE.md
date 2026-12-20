@@ -21,8 +21,8 @@ Pedido do Kauan: "Porque os cômodos tem uma lâmpada própria? Quero as coisas 
   padrão**), se essa parede for externa; senão, a parede externa ao lado da porta de entrada (`afastamentoPortaCm`).
   A entrada do cabo fica na face interna, a `alturaEntradaCm` (nó **PD** do conduíte, lugar `'padrao'` do fio).
 - **O jogador instala tudo pelo Material**:
-  - **Quadro** QDC de embutir **12** ou **24 módulos** (`regras.livre.quadros`, com preço; barramentos de neutro e
-    terra inclusos, 8 furos cada). Vai inteiro numa parede (`validarQuadro`: cabe na parede, um por casa, longe das
+  - **Quadro** QDC de embutir **12** ou **24 módulos** (`regras.livre.quadros`, com preço; **rodada 16: vem vazio**, só
+    trilho e tampa — barramentos e pente à parte, ver "Quadro 100% manual"). Vai inteiro numa parede (`validarQuadro`: cabe na parede, um por casa, longe das
     caixas e da entrada do padrão). Fica em `estado.livre.quadro`; `faseDoLivre(fase, estado)` devolve a fase com o
     quadro no formato de `geometria.quadro` (o 3D, o close e o traçado leem esse formato). Remover tira o quadro com
     os componentes, os conduítes que chegam nele e os fios.
@@ -31,7 +31,7 @@ Pedido do Kauan: "Porque os cômodos tem uma lâmpada própria? Quero as coisas 
     quadro). No padrão a ponta liga sozinha pela cor (azul-claro = neutro, verde-amarelo = haste de terra, o resto =
     fase); no quadro o jogador liga no close (normalmente fase e neutro nas entradas do geral, terra na barra de terra).
     **Sem cabo de entrada, nada energiza.**
-  - **Pente** (decisão: automático, não é peça): sai da **saída do geral** e encaixa nas entradas dos componentes
+  - **Pente** (rodada 7 a 15; **rodada 16: acabou**, agora é peça do jogador): saía da **saída do geral** e encaixa nas entradas dos componentes
     **encostados** à direita dele; um módulo vago interrompe o pente. O polo 2 da saída do geral vai ao barramento de
     neutro (como fazia o geral automático). O DR alimenta os encostados à direita dele até o próximo DR. Sem geral, não
     há pente: cada componente só recebe o que o jogador ligar na entrada dele. O barramento de terra **não** vem ligado:
@@ -218,3 +218,83 @@ e erro. Regras: `VALIDACAO.md` itens 120–125; números em `regras.livre.medica
   close); sem 127 V (a casa é 220 V F–N); neutro e terra não se ligam no padrão, então N–T desligado lê OL; o testador
   não carrega a rede (é ideal); sem modo realista separado (o susto da continuidade energizada é sempre leve).
 
+
+
+## Quadro 100% manual (rodada 16)
+Pedido do Kauan: "Eu quero fazer TODAS as ligações no quadro, não quero que nada no quadro seja automático. E também quero
+poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` itens 126–128. Só no Livre.
+
+- **Deixou de ser automático**: o pente do geral aos encostados; o polo 2 do geral na barra de neutro; o DR alimentando os
+  encostados à direita; e, no padrão, as pontas ligando pela cor. A barra de terra já não vinha ligada. Tudo o que energiza
+  sai de fios, rabichos, barramentos e pentes que o jogador pôs e ligou (`redeDoLivre` não tem mais nenhuma ponte
+  "automática", só as das próprias peças).
+- **Modelo** (`montagem.quadro` no Livre): `barramentos: [{ id: 'B1', tipo: 'neutro'|'terra', furos: 8|12, pos: { x, y } }]`
+  (mm no referencial do trilho, `pos` = centro da fileira de furos; bornes `barra-<tipo>-<id>:<n>`, que continuam com o
+  prefixo `barra-neutro` / `barra-terra` = a cor) e `pentes: [{ id: 'P1', fases: 1|2, polos: 2..12, posicao }]`
+  (`pinosDoPente`: um pino por módulo DIN coberto, no borne de entrada do componente daquele módulo; bifásico alterna as
+  barras 0/1). Funções em `livre.js`: `colocarBarramento`, `validarBarramento`, `removerBarramento`, `fundoDoQuadroMm`,
+  `colocarPente`, `removerPente`; `montagem.js`: `bornesDoBarramento`, `bornesSobPente`, `capacidadeDoBorne` (o pino
+  ocupa um lugar: com pente o borne aceita só mais 1 fio).
+- **Padrão de entrada** = lugar `'padrao'` com 3 bornes fixos (`BORNES_PADRAO`): `mod:padrao:F` (saída do disjuntor do
+  padrão), `mod:padrao:N` (neutro da concessionária) e `mod:padrao:PE` (haste). As pontas `F1@padrao` aparecem em
+  `fiosDaObra`; `ligar`, `decapar` e `apertar` valem iguais. 3D: estação do close na frente da caixa de medição
+  (`bornesPadrao()` em `pecas.js`); E (ou a Mão na entrada/haste) abre; a Mão na caixa continua ligando/desligando.
+- **Rede e inspeção**: `conexoesLivre(estado, fase, regras, { chavesFechadas })` (união dos nós de resistência zero) dá o
+  DR de cada disjuntor (`drsDosComponentes`: o DR cuja saída chega na entrada dele, por rabicho/pente) e diz se barramento
+  e pente têm alimentação. `circuitosLivres` não conta rabicho como circuito. Inspeção nova (`quadroManual` em
+  `inspecaoLivre.js`): borne sem aperto (quadro e padrão), > 2 condutores num borne (pino do pente conta), geral sem
+  neutro na entrada ou nada saindo do polo 2, barramento sem alimentação, pente sem alimentação / sem disjuntor embaixo,
+  neutro de circuito com DR que não volta pelo DR, ponta solta no padrão, neutro na barra verde / terra na azul.
+- **Close do quadro** (Livre): o inventário ganhou **Barramento** (neutro/terra, 8/12 furos: toque no item arma, a prévia
+  fantasma segue o mouse no fundo — amarela onde cabe, vermelha onde não —, toque prende) e **Pente** (monofásico ou
+  bifásico, − / + corta de 2 a 12 polos; arrasta ou toca no trilho, prévia em cima das entradas). Botões **Tirar
+  barramento** / **Tirar pente** (o último; Ctrl+Z desfaz). **Rabicho** (rodada 13) liga saída do geral → entrada (ou
+  pente), saída do DR → entradas dos circuitos, polo N do DR → uma barra de neutro só dele etc. Borne cheio avisa
+  ("Esse borne já tem 2 fios" / "já tem o pente e 1 fio"). Material → Quadro e proteção também vende barramento e pente:
+  clique no quadro abre o close com a peça na mão.
+- **Como ligar o quadro à mão** (o que o E2E faz): 1) barramento de neutro e de terra no fundo; 2) geral 2P e disjuntores
+  no trilho; 3) pente por cima das entradas dos disjuntores; 4) rabicho preto da saída 1 do geral a um borne do pente;
+  5) rabicho azul da saída 2 do geral à barra de neutro; 6) cabo de entrada: fase e neutro nas entradas do geral, terra na
+  barra de terra; 7) close do padrão: fase no F, neutro no N, terra na haste; 8) circuitos: fase na saída de cada
+  disjuntor, neutro na barra azul, terra na verde. Com DR: rabichos geral → entrada 1/2 do DR, saída 1 do DR → pente dos
+  disjuntores dele, saída 2 do DR → uma barra de neutro só dele (os neutros desses circuitos vão nela).
+- **Save v6** (`VERSAO_LIVRE = 6`, `migrarQuadroManual`): v5 → barras inclusas viram B1 (neutro) e B2 (terra) no mesmo
+  lugar, cada ponta do padrão vai no borne da cor dela, geral ganha o rabicho azul para a barra; pente automático só de
+  1P/DPS vira pente monofásico + rabicho preto. DR, DDR ou 2P no pente automático (ou borne cheio): não dá para converter
+  — a casa abre com o **quadro desligado** e o aviso "O quadro agora é todo manual: refaça as ligações".
+- **Simplificação**: **sem ponteira (terminal tubular)** — o fio do jogo é sólido (rígido), que vai direto no borne; o
+  contato não piora sem ela.
+- **Limitações**: posição do barramento em passos de 5 mm e só no plano do fundo; o pente não tem dentes desenhados (barra
+  sobre as entradas; o bifásico é cor de vinho); pente e barramento saem pelo botão (o último), não pela Remover da mira.
+
+## Arsenal (rodada 16)
+"Também verifique se tem algum componente faltando no arsenal." Regras: `VALIDACAO.md` itens 129–133; preços em
+`regras.livre.precos.modulos` / `.lampadas`, aparelhos em `regras.livre.aparelhos`.
+
+- **Interruptor intermediário** (`interruptor-intermediario`): bornes A1/A2 e B1/B2, posição 1 reta e 2 cruzada (duas
+  chaves na rede). Paralelo → intermediário → paralelo = 3 pontos (teste puro com os três trocando a lâmpada).
+- **Módulos combinados num 4×2** (módulos prontos de 2 posições, escolhidos no Material ou no close da caixa sem módulo):
+  `tomada-dupla` (F1/N1/PE1 e F2/N2/PE2), `interruptor-tomada` (L/R + F/N/PE), `interruptor-duplo` (L1/R1, L2/R2; posição
+  = bits 1 e 2) e `cego` (espelho cego, ponto vira "caixa"). 3D: módulos existentes empilhados (`combinado` em
+  `montagem3d.js`).
+- **Campainha**: `pulsador` (fecha L–R só enquanto apertado; a Mão aperta e solta sozinho em 1,2 s,
+  `pressionarPulsador`) e `campainha` (cigarra, carga de 8 W F–N; `energiaLivre().campainhas` e `som.tocar('campainha')`
+  quando passa a ter tensão).
+- **Lâmpadas com potência**: `modulo.potenciaW` (+ `lampada: 'led'|'incandescente'`) nos pontos LED 9/12/15 W,
+  incandescente 60 W e plafon LED 18 W. Sem potência = **100 W** (a de antes, agora chamada "incandescente 100 W").
+- **Aparelhos**: a Mão na tomada passa por geladeira 150 W, TV 100 W, ferro 1000 W, micro-ondas 1200 W e ar-condicionado
+  1000 W e volta a "sem aparelho" (`alternarAparelho(estado, id, regras)`, `aparelhoDaTomada`). `true` dos saves antigos
+  = genérico de 600 VA. Ar-condicionado em tomada 10 A / circuito compartilhado: Inspeção.
+- **Limitações**: a composição livre por posição (3 no 4×2, 6 no 4×4) ficou nos combos prontos; na tomada dupla e no
+  interruptor + tomada o aparelho vai só na tomada de cima (no combo com interruptor a Mão aciona o interruptor, então ali
+  a tomada só se mede); a cigarra e o pulsador usam o desenho do interruptor no close.
+
+### Itens que ainda faltam (não deu nesta rodada)
+- Sensor de presença e dimmer (opcional da rodada 16).
+- Composição livre de módulos por posição (3 no 4×2, 6 no 4×4) e aparelho na tomada de baixo.
+- BEP / caixa de equipotencialização (barramento de equipotencialização principal).
+- Cabo PP (multipolar) e cabo flexível com **ponteira / terminal tubular**.
+- Eletroduto rígido e condulete aparente (instalação de sobrepor).
+- Passa-fio (guia) e escada (para a laje).
+- DPS ligado entre fase e terra com o seu próprio barramento; disjuntor 3P / sistema trifásico.
+- Tomada de 127 V / sistema 127/220 V; interfone; tomada de TV/rede (só fiação de força hoje).

@@ -16,13 +16,13 @@ import {
   quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, definirEtiqueta,
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
-  conectorAlavanca, emendaTorcida, definirFitaEmenda,
+  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento,
 } from './pecas.js';
 import REGRAS from '../../regras/regras.json';
 
 const FITA_MIN_S = REGRAS.montagem.emendas.torcida.fitaMinS;
-import { caixasComFios, QUADRO, penteDoTrilho } from '../jogo/montagem.js';
-import { descreverCaixa, descreverQuadro, rotuloBorne, larguraComponente } from '../jogo/montagemVista.js';
+import { caixasComFios, QUADRO, PADRAO_LUGAR } from '../jogo/montagem.js';
+import { descreverCaixa, descreverQuadro, rotuloBorne } from '../jogo/montagemVista.js';
 import { QUADRO_ID } from '../jogo/tracado.js';
 
 const CM = 0.01;
@@ -44,11 +44,52 @@ function orientar(obj, n) {
   else obj.rotation.set(0, Math.atan2(n.x, n.z), 0);
 }
 
+/**
+ * Rodada 16: modulo combinado (varios modulos num espelho 4x2): cada parte [peca, { borne: novoNome }, dyCm] fica
+ * empilhada; os bornes e parafusos ganham o nome novo (o desenho da caixa so ve um modulo).
+ */
+function combinado(partes) {
+  const g = new THREE.Group();
+  g.name = 'moduloCombinado';
+  const bornes = {}, ps = {};
+  partes.forEach(([peca, nomes, dy], i) => {
+    peca.position.y = dy * CM;
+    g.add(peca);
+    for (const [n, b] of Object.entries(peca.userData.bornes)) {
+      const novo = nomes[n];
+      if (!novo) continue;
+      const parafuso = b.parafuso ? `${i}:${b.parafuso}` : null;
+      if (parafuso) ps[parafuso] = peca.userData.partes[b.parafuso];
+      bornes[novo] = { nome: novo, pos: b.pos.clone().add(peca.position), dir: b.dir.clone(), parafuso };
+    }
+    if (!ps.tecla && peca.userData.partes?.tecla) ps.tecla = peca.userData.partes.tecla;
+  });
+  g.userData = { tipo: 'moduloCombinado', bornes, partes: ps, estado: { ligado: false } };
+  return g;
+}
+let matCego = null;
+function moduloCego() {
+  matCego ??= new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.4 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.068, 0.006), matCego);
+  const g = new THREE.Group();
+  g.add(m);
+  g.userData = { tipo: 'moduloCego', bornes: {}, partes: {} };
+  return g;
+}
+
 // Pecas da caixa por modulo do modelo (src/jogo/montagem.js MODULOS).
 function criarModulo(mod) {
+  if (mod.tipo === 'tomada-dupla') return combinado([[moduloTomada(), { F: 'F1', N: 'N1', PE: 'PE1' }, 2.4], [moduloTomada(), { F: 'F2', N: 'N2', PE: 'PE2' }, -2.4]]);
+  if (mod.tipo === 'interruptor-tomada') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L', R: 'R' }, 2.3], [moduloTomada(), { F: 'F', N: 'N', PE: 'PE' }, -1.2]]);
+  if (mod.tipo === 'interruptor-duplo') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L1', R: 'R1' }, 2.3], [moduloInterruptor({ tipo: 'simples' }), { L: 'L2', R: 'R2' }, -2.3]]);
+  if (mod.tipo === 'cego') return moduloCego();
+  if (mod.tipo === 'pulsador') return moduloInterruptor({ tipo: 'simples' });
+  if (mod.tipo === 'campainha') return combinado([[moduloCego(), {}, 0], [moduloInterruptor({ tipo: 'simples' }), { L: 'F', R: 'N' }, 0]]);
+  if (mod.tipo === 'padrao') return bornesPadrao(); // rodada 16: bornes da caixa de medicao
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
   if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });
   if (mod.tipo === 'interruptor-paralelo') return moduloInterruptor({ tipo: 'paralelo' });
+  if (mod.tipo === 'interruptor-intermediario') return moduloInterruptor({ tipo: 'intermediario' });
   if (mod.tipo === 'chuveiro') return conectorChuveiro();
   const b = bocalLampada({ acesa: false });
   if (mod.tipo === 'plafon') b.userData.bornes.PE = { nome: 'PE', pos: v(0, 2.2, 0), dir: new THREE.Vector3(0, 0, -1), parafuso: null };
@@ -65,12 +106,13 @@ function criarComponente(c) {
 }
 const chaveComponente = (c) => JSON.stringify(c);
 
-let matPente = null, matFantasma = null, matRealce = null;
+let matPente = null, matPente2 = null, matFantasma = null, matRealce = null;
 function materiais() {
   matPente ??= new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.55 });
+  matPente2 ??= new THREE.MeshStandardMaterial({ color: 0x5a2e2b, roughness: 0.55 }); // pente bifasico (rodada 16)
   matFantasma ??= new THREE.MeshStandardMaterial({ color: 0xffd34d, roughness: 0.5, transparent: true, opacity: 0.45, depthWrite: false, emissive: 0x6b4d00 });
   matRealce ??= new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthTest: false });
-  return { matPente, matFantasma, matRealce };
+  return { matPente, matPente2, matFantasma, matRealce };
 }
 
 /** Ponto da curva do fioCurvo (mesma formula) na fracao u (0 = raiz, 1 = ponta do cobre). */
@@ -244,13 +286,14 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const tipo = desc.modulo.tipo;
       const naMao = ehBocal(tipo) ? pose(v(xMod, 0, zMod), Math.PI) : tipo === 'chuveiro' ? pose(v(xMod, -0.5, zMod)) : pose(v(xMod, 0.5, zMod), Math.PI);
       let presa;
-      if (ehBocal(tipo)) presa = pose(v(0, 0, 0));
+      if (tipo === 'padrao') presa = pose(v(0, 0, 0.2));
+      else if (ehBocal(tipo)) presa = pose(v(0, 0, 0));
       else if (tipo === 'chuveiro') presa = pose(v(0, 0, -2.6));
       else {
         const pos = est.suporte.userData.posicoes;
         presa = pose(tipo === 'tomada' ? pos[0].clone().add(pos[1]).multiplyScalar(0.5) : pos[1].clone());
       }
-      poseMod = desc.fixado ? presa : naMao;
+      poseMod = desc.fixado || tipo === 'padrao' ? presa : naMao;
       if (novos.has(est.modulo)) tween(est.modulo, poseMod, { de: pose(poseMod.pos.clone().add(v(0, -8, 4)), poseMod.quat ? new THREE.Euler().setFromQuaternion(poseMod.quat).y : 0), dur: 0.38 });
       else if (fixadoAntes !== desc.fixado) tween(est.modulo, poseMod, { dur: 0.55 });
       else if (!tweens.some((t) => t.obj === est.modulo)) {
@@ -411,15 +454,38 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       est.componentes.delete(id);
       for (const k of [...est.apertos.keys()]) if (k.startsWith(`dj:${id}:`)) est.apertos.delete(k);
     }
-    // Pente: barramento isolado alimentando as entradas, do geral ate o ultimo componente.
-    const pl = fqAtual()?.livre ? penteDoTrilho(desc.trilho) : null; // Livre: do geral do jogador ate o ultimo encostado
-    if (pl ? pl.alimentados.length : desc.trilho.length) {
-      const fimMm = pl ? (pl.alimentados.at(-1).posicao + larguraComponente(pl.alimentados.at(-1).componente)) * 18 : Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18));
-      const x1 = (pl ? pl.geral.posicao : POSICAO_GERAL) * 18 + 4, x2 = fimMm - 4;
-      const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), mp);
+    // Pente: barramento isolado nas entradas. Obra guiada: do geral ate o ultimo componente. Livre (rodada 16): so os
+    // pentes que o jogador encaixou (cada um da posicao dele, cortado no numero de polos).
+    const livreQ = !!fqAtual()?.livre;
+    const faixas = livreQ ? (desc.pentes ?? []).map((p) => [p.posicao * 18 + 2, (p.posicao + p.polos) * 18 - 2, p.fases]) : desc.trilho.length ? [[POSICAO_GERAL * 18 + 4, Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18)) - 4, 1]] : [];
+    for (const [x1, x2, fases] of faixas) {
+      const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), fases === 2 ? materiais().matPente2 : mp);
       pente.position.set(((x1 + x2) / 2) / 1000, (4.45 * CM), (TRILHO_ALTURA_CM + 2.4) * CM);
       qd.userData.referencia.add(pente);
       est.extras.push(pente);
+    }
+    // Barramentos: no Livre os do QDC somem (vem vazio) e entram os avulsos do jogador, na posicao escolhida.
+    qd.userData.barraNeutro.visible = !livreQ;
+    qd.userData.barraTerra.visible = !livreQ;
+    est.barras ??= new Map();
+    const vivasB = new Set();
+    for (const b of livreQ ? desc.barramentos ?? [] : []) {
+      const chaveB = `${b.tipo}:${b.furos}:${b.pos.x}:${b.pos.y}`;
+      let reg = est.barras.get(b.id);
+      if (!reg || reg.chave !== chaveB) {
+        if (reg) reg.peca.parent?.remove(reg.peca);
+        const peca = barramento({ tipo: b.tipo, furos: b.furos });
+        peca.position.set((b.pos.x / 10) * CM, (b.pos.y / 10 + 0.85) * CM, -0.7 * CM);
+        qd.userData.referencia.add(peca);
+        reg = { peca, chave: chaveB };
+        est.barras.set(b.id, reg);
+      }
+      vivasB.add(b.id);
+    }
+    for (const [id, reg] of [...est.barras]) {
+      if (vivasB.has(id)) continue;
+      reg.peca.parent?.remove(reg.peca);
+      est.barras.delete(id);
     }
     // Tampa (espelho do quadro) e porta.
     if (tampaAntes !== desc.tampa) definirTampa(qd, desc.tampa, { imediato: tampaAntes === undefined });
@@ -433,9 +499,16 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const m = bornesLocais(est, reg.peca);
       for (const [nome, loc] of Object.entries(m)) porNome.push([`dj:${t.componente.id}:${nome}`, loc]);
     }
-    for (const barra of ['neutro', 'terra']) {
-      const peca = barra === 'neutro' ? qd.userData.barraNeutro : qd.userData.barraTerra;
-      for (const [nome, loc] of Object.entries(bornesLocais(est, peca))) porNome.push([`barra-${barra}:${nome}`, loc]);
+    if (livreQ) {
+      for (const b of desc.barramentos ?? []) {
+        const reg = est.barras.get(b.id);
+        if (reg) for (const [nome, loc] of Object.entries(bornesLocais(est, reg.peca))) porNome.push([`barra-${b.tipo}-${b.id}:${nome}`, loc]);
+      }
+    } else {
+      for (const barra of ['neutro', 'terra']) {
+        const peca = barra === 'neutro' ? qd.userData.barraNeutro : qd.userData.barraTerra;
+        for (const [nome, loc] of Object.entries(bornesLocais(est, peca))) porNome.push([`barra-${barra}:${nome}`, loc]);
+      }
     }
     const mapa = Object.fromEntries(porNome);
     for (const b of desc.bornes) if (mapa[b.id]) est.bornes.set(b.id, { ...mapa[b.id], desc: b });
@@ -516,7 +589,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       return;
     }
     const fq = faseJogo.geometria.quadro;
-    const lugares = [...caixasComFios(estado, faseJogo), ...(fq ? [QUADRO] : [])];
+    // Rodada 16: no Livre o padrao de entrada tambem e um lugar de close (as pontas do cabo de entrada ligam la).
+    const lugares = [...caixasComFios(estado, faseJogo), ...(fq ? [QUADRO] : []), ...(estado.modo === 'livre' && faseJogo.geometria.padrao ? [PADRAO_LUGAR] : [])];
     const chaveGeo = fq ? JSON.stringify(fq) : null;
     for (const onde of [...estacoes.keys()]) {
       if (lugares.includes(onde) && (onde !== QUADRO || estacoes.get(onde).chaveGeo === chaveGeo || !estacoes.get(onde).quadro)) continue;
@@ -574,6 +648,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const fq = fqAtual();
       return { centro: est.raiz.localToWorld(v(0, -0.5, fq.profundidadeCm)), normal: new THREE.Vector3(...NORMAL_Q[fq.voltadoPara]), raioCm: Math.max(17.5, fq.larguraCm * 0.55) };
     }
+    if (est.desc.padrao) return { centro: est.raiz.localToWorld(v(0, -3, 3)), normal: normal.clone().normalize(), raioCm: 17 };
     const { d, xMod, zMod } = geometriaCaixa(est.desc);
     const bocal = est.desc.modulo && ehBocal(est.desc.modulo.tipo);
     const centro = est.raiz.localToWorld(v(xMod * 0.42, -2.6, bocal ? 7 : 2.5));
@@ -673,7 +748,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     camera.updateMatrixWorld();
     const { larg, alt, esq, topo } = tamanho();
     const r = [];
-    for (let p = 0; p < 12; p++) {
+    for (let p = 0; p < (est.quadro.userData.modulos ?? 12); p++) {
       const w = ref.localToWorld(new THREE.Vector3((p + 0.5) * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 3) * CM));
       const s = paraTela(w, larg, alt);
       r.push({ posicao: p, x: s.x + esq, y: s.y + topo });
@@ -785,6 +860,67 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     encaixarNoQuadro(est.quadro, est.fantasma, posicao);
   }
 
+  /**
+   * Rodada 16: fantasma do barramento (pos em mm no referencial do quadro) ou do pente (posicao no trilho).
+   * peca: { barramento: { tipo, furos } } | { pente: { fases, polos } } | null; onde: { x, y } | posicao | null.
+   */
+  function fantasmaPeca(peca = null, onde = null, valido = true) {
+    const est = estacoes.get(QUADRO);
+    if (!est?.quadro) return;
+    const chave = peca ? JSON.stringify(peca) + valido : null;
+    if (est.fantasmaPeca && (est.fantasmaPeca.userData.chaveFantasma !== chave || onde == null)) {
+      est.fantasmaPeca.parent?.remove(est.fantasmaPeca);
+      est.fantasmaPeca = null;
+    }
+    if (!peca || onde == null) return;
+    if (!est.fantasmaPeca) {
+      const { matFantasma: mf, matRealce: mr } = materiais();
+      let p;
+      if (peca.barramento) {
+        p = barramento(peca.barramento);
+        p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
+      } else {
+        const w = peca.pente.polos * 18 - 4;
+        p = new THREE.Mesh(new THREE.BoxGeometry(w / 1000, 0.0032, 0.006), valido ? mf : mr);
+        p.userData.meioMm = w / 2 + 2;
+      }
+      p.userData.chaveFantasma = chave;
+      est.quadro.userData.referencia.add(p);
+      est.fantasmaPeca = p;
+    }
+    const f = est.fantasmaPeca;
+    if (peca.barramento) f.position.set((onde.x / 10) * CM, (onde.y / 10 + 0.85) * CM, -0.7 * CM);
+    else f.position.set((onde * 18 + f.userData.meioMm) / 1000, 4.45 * CM, (TRILHO_ALTURA_CM + 2.6) * CM);
+  }
+  /** Rodada 16 (e2e): ponto (mm, referencial do trilho, y = linha dos furos) do fundo do quadro na tela (px do cliente). */
+  function telaDoQuadro(xMm, yMm) {
+    const est = estacoes.get(QUADRO);
+    if (!est?.quadro) return null;
+    const ref = est.quadro.userData.referencia;
+    ref.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    const { larg, alt, esq, topo } = tamanho();
+    const s = paraTela(ref.localToWorld(v(xMm / 10, (yMm + 8.5) / 10, 1.2)), larg, alt);
+    return { x: s.x + esq, y: s.y + topo };
+  }
+  /** Ponto do fundo do quadro sob o ponteiro, em mm no referencial do trilho (GEOMETRIA_QUADRO), ou null. */
+  function pontoNoQuadro(x, y) {
+    const est = estacoes.get(QUADRO);
+    if (!est?.quadro) return null;
+    const ref = est.quadro.userData.referencia;
+    const { larg, alt, esq, topo } = tamanho();
+    camera.updateMatrixWorld();
+    ref.updateMatrixWorld(true);
+    ray.setFromCamera(new THREE.Vector2(((x - esq) / larg) * 2 - 1, -((y - topo) / alt) * 2 + 1), camera);
+    const q = new THREE.Quaternion();
+    ref.getWorldQuaternion(q);
+    const plano = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1).applyQuaternion(q), ref.localToWorld(v(0, 0, 1.2)));
+    const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(plano, p)) return null;
+    const l = ref.worldToLocal(p);
+    return { x: Math.round((l.x / CM) * 10), y: Math.round((l.y / CM) * 10 - 8.5) };
+  }
+
   /** Componente instalado sendo arrastado: vai para a posicao (encaixe) ou segue o dedo na frente do quadro. */
   function moverComponente(id, x, y, posicao = null) {
     const est = estacoes.get(QUADRO);
@@ -833,6 +969,9 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     arrastarPonta,
     soltarPonta,
     fantasma,
+    fantasmaPeca,
+    pontoNoQuadro,
+    telaDoQuadro,
     moverComponente,
     soltarComponente,
     ligarComponentes,

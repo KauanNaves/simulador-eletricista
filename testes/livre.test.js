@@ -13,7 +13,7 @@ import { decapar, ligar, apertar, fiosDaObra, montagemDe, colocarModulo, bornesD
 import { criarJogo } from '../src/jogo/estado.js';
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 
-import { fase, POS, GERAL_2P, colocar, fio, ligarPonta, comQuadro, caboDeEntrada, montarLuz, ligarTudo } from './fixtures/livreDoZero.js';
+import { fase, POS, GERAL_2P, colocar, fio, ligarPonta, comQuadro, caboDeEntrada, montarLuz, ligarTudo, rabichoQuadro, pente } from './fixtures/livreDoZero.js';
 
 describe('modo Livre: modelo', () => {
   it('catalogo tem as categorias pedidas e a barra padrao so tem itens do catalogo', () => {
@@ -126,11 +126,12 @@ describe('modo Livre: modelo', () => {
       [e, cx, p] = colocar(e, 'chuveiro', POS.chuveiro);
       e = tracarEletrodutoLivre(e, fase, 'QD', [{ x: 45, y: 270, z: 60 }], cx, 32);
       ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA }));
+      [e] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${q}:in`, 10);
       [e, fF] = fio(e, 'quadro', cx, 2.5, 'preto');
       [e, fN] = fio(e, 'quadro', cx, 2.5, 'azul-claro');
       e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
       e = ligarPonta(e, `${fF}@${cx}`, `mod:${cx}:F`);
-      e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
+      e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro-B1:1');
       e = ligarPonta(e, `${fN}@${cx}`, `mod:${cx}:N`);
       return { e: energizar(alternarComponente(alternarComponente(e, 'Q1'), q), fase, regras), p, q, fF };
     };
@@ -148,12 +149,16 @@ describe('modo Livre: modelo', () => {
 
   it('DR no trilho: o neutro na barra geral (por fora do DR) desarma o DR', () => {
     let { e, q, pI, fN, fF } = montarLuz();
-    // Tira o disjuntor e poe DR + disjuntor a direita dele (o DR alimenta pelo pente).
+    // Tira o disjuntor e poe DR + disjuntor. Rodada 16: o jogador liga a entrada e a saida do DR com rabichos.
     e = removerComponenteLivre(e, q);
     let dr, q2;
     ({ estado: e, componenteId: dr } = colocarComponente(e, { tipo: 'dr', correnteA: 40, sensibilidadeMa: 30 }));
     ({ estado: e, componenteId: q2 } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
+    [e] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${dr}:in:1`);
+    [e] = rabichoQuadro(e, 'azul-claro', 'dj:Q1:out:2', `dj:${dr}:in:2`);
+    [e] = rabichoQuadro(e, 'preto', `dj:${dr}:out:1`, `dj:${q2}:in`);
     e = ligarPonta(e, `${fF}@quadro`, `dj:${q2}:out`);
+    expect(circuitosLivres(e, fase, regras).find((c) => c.componenteId === q2).dr).toBe(true);
     const ligar3 = (x) => energizar(alternarInterruptorLivre(alternarComponente(alternarComponente(alternarComponente(x, 'Q1'), dr), q2), pI), fase, regras);
     const porFora = ligar3(e);
     expect(porFora.livre.energia.componentes[dr]).toBe('desarmado');
@@ -169,18 +174,19 @@ describe('modo Livre: modelo', () => {
     const sem = removerPontoLivre(e, pI);
     expect(sem.instalacao.pontos.map((p) => p.id)).not.toContain(pI);
     expect(sem.instalacao.eletrodutos.map((k) => k.id)).toEqual(['E1', 'E2']);
-    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F6']); // entrada + o neutro quadro -> luz
+    // entrada (F1-F3) + rabicho do neutro do geral (F4) + o neutro quadro -> luz (F7) + rabicho do C10 (F8)
+    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F4', 'F7', 'F8']);
     expect(montagemDe(sem).caixas[cxI]).toBeUndefined();
-    expect(montagemDe(sem).quadro.ligacoes.map((l) => l.fio)).toEqual(['F1@quadro', 'F2@quadro', 'F3@quadro', 'F6@quadro']);
+    expect(montagemDe(sem).quadro.ligacoes.map((l) => l.fio)).toEqual(['F1@quadro', 'F2@quadro', 'F3@quadro', 'F4@quadro#1', 'F4@quadro#2', 'F7@quadro', 'F8@quadro#1', 'F8@quadro#2']);
     const semE2 = removerEletrodutoLivre(e, 'E2');
-    expect(semE2.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F5']);
+    expect(semE2.livre.fios.map((f) => f.id)).toEqual(['F1', 'F2', 'F3', 'F4', 'F6', 'F8']);
   });
 
   it('orcamento soma caixas, modulos, quadro, eletroduto e fio', () => {
     const { e } = montarLuz();
     const o = orcamentoLivre(e, fase, regras);
     expect(o.pontos).toBeGreaterThan(0);
-    expect(o.quadro).toBe(89 + precoComponente(GERAL_2P, regras) + 16); // QDC 12 + geral 2P C40 + C10
+    expect(o.quadro).toBe(89 + 2 * 14 + precoComponente(GERAL_2P, regras) + 16); // QDC 12 + 2 barramentos 8 furos + geral 2P C40 + C10
     expect(o.eletrodutos).toBeGreaterThan(0);
     expect(o.fios).toBeGreaterThan(0);
     expect(o.total).toBeCloseTo(o.pontos + o.quadro + o.eletrodutos + o.fios, 1);
@@ -293,11 +299,11 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
     expect(energiaLivre(ligado, fase, regras).entrada.tensaoQuadroV).toBe(220);
   });
 
-  it('pente: so alimenta os componentes encostados a direita do geral (modulo vago interrompe)', () => {
-    const encostado = montarLuz({ posicaoC10: 2 });
-    expect(energiaLivre(ligarTudo(encostado.e, encostado.q, encostado.pI), fase, regras).luzes).toEqual([encostado.pL]);
-    const separado = montarLuz({ posicaoC10: 4 });
-    expect(energiaLivre(ligarTudo(separado.e, separado.q, separado.pI), fase, regras).luzes).toEqual([]);
+  it('rodada 16: sem rabicho do geral nada liga (nao ha pente automatico, mesmo encostado no geral)', () => {
+    const sem = montarLuz({ posicaoC10: 2, alimentarC10: false });
+    expect(energiaLivre(ligarTudo(sem.e, sem.q, sem.pI), fase, regras).luzes).toEqual([]);
+    const longe = montarLuz({ posicaoC10: 6 }); // com rabicho, qualquer posicao do trilho serve
+    expect(energiaLivre(ligarTudo(longe.e, longe.q, longe.pI), fase, regras).luzes).toEqual([longe.pL]);
   });
 
   it('curto no cabo de entrada (fase na barra de terra): so com o terra da haste ligado; desarma o disjuntor do padrao', () => {
@@ -305,10 +311,12 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
     e = tracarEletrodutoLivre(e, fase, 'PD', [], 'QD', 32);
     let f, t;
     [e, f] = fio(e, 'padrao', 'quadro', 10, 'preto');
-    e = energizar(ligarPonta(e, `${f}@quadro`, 'barra-terra:1'), fase, regras);
+    e = ligarPonta(e, `${f}@padrao`, 'mod:padrao:F');
+    e = energizar(ligarPonta(e, `${f}@quadro`, 'barra-terra-B2:1'), fase, regras);
     expect(e.livre.energia.padrao).toBe('ligado'); // a barra de terra nao vem ligada na haste: fase solta
     [e, t] = fio(e, 'padrao', 'quadro', 10, 'verde-amarelo');
-    e = energizar(ligarPonta(e, `${t}@quadro`, 'barra-terra:8'), fase, regras);
+    e = ligarPonta(e, `${t}@padrao`, 'mod:padrao:PE');
+    e = energizar(ligarPonta(e, `${t}@quadro`, 'barra-terra-B2:8'), fase, regras);
     expect(e.livre.energia.padrao).toBe('desarmado');
     expect(e.livre.energia.ultimo).toMatchObject({ protecaoId: PADRAO_LIVRE, motivo: 'curto', entre: 'terra', lugares: ['padrao'] });
   });
@@ -339,7 +347,7 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
     expect(sem.livre.quadro).toBeNull();
     expect(sem.montagem.quadro.trilho).toEqual([]);
     expect(sem.instalacao.eletrodutos.map((k) => k.id)).toEqual(['E3']); // so luz -> interruptor
-    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F5']);
+    expect(sem.livre.fios.map((f) => f.id)).toEqual(['F6']);
     expect(energiaLivre(sem, fase, regras).entrada.quadro).toBe(false);
   });
 });
@@ -355,6 +363,7 @@ function derivacao({ decapeL1 = 11, fechar = true } = {}) {
   ({ estado: e, componenteId: geral } = colocarComponente(e, GERAL_2P));
   e = caboDeEntrada(e, geral).e;
   ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
+  [e] = rabichoQuadro(e, 'preto', `dj:${geral}:out:1`, `dj:${q}:in`); // rodada 16: alimentacao a mao
   [e, cxO] = colocar(e, 'caixa-octogonal', { x: 100, y: 270, z: 60 });
   [e, cxA, pA] = colocar(e, 'luz-teto', { x: 60, y: 270, z: 180 });
   [e, cxB, pB] = colocar(e, 'luz-teto', { x: 150, y: 270, z: 180 });
@@ -369,7 +378,7 @@ function derivacao({ decapeL1 = 11, fechar = true } = {}) {
   [e, fFB] = fio(e, cxO, cxB, 1.5, 'preto');
   [e, fNB] = fio(e, cxO, cxB, 1.5, 'azul-claro');
   e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
-  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
+  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro-B1:1');
   e = ligarPonta(e, `${fFA}@${cxA}`, `mod:${cxA}:F`);
   e = ligarPonta(e, `${fNA}@${cxA}`, `mod:${cxA}:N`);
   e = ligarPonta(e, `${fFB}@${cxB}`, `mod:${cxB}:F`);
@@ -493,6 +502,7 @@ function luzComRabicho({ secaoRabicho = 1.5 } = {}) {
   ({ estado: e, componenteId: geral } = colocarComponente(e, GERAL_2P));
   e = caboDeEntrada(e, geral).e;
   ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
+  [e] = rabichoQuadro(e, 'preto', `dj:${geral}:out:1`, `dj:${q}:in`); // rodada 16: alimentacao a mao
   [e, cxI, pI] = colocar(e, 'interruptor-simples', POS.int);
   [e, cxL, pL] = colocar(e, 'luz-teto', POS.luz);
   e = tracarEletrodutoLivre(e, fase, 'QD', [], cxL, 25);
@@ -503,7 +513,7 @@ function luzComRabicho({ secaoRabicho = 1.5 } = {}) {
   [e, fI] = fio(e, cxL, cxI, 1.5, 'preto');
   [e, fR] = fio(e, cxI, cxL, 1.5, 'branco');
   e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
-  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
+  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro-B1:1');
   e = ligarPonta(e, `${fI}@${cxI}`, `mod:${cxI}:L`);
   e = ligarPonta(e, `${fR}@${cxI}`, `mod:${cxI}:R`);
   e = colocarEmenda(e, cxL, 'conector', 5); // EM1: fase
@@ -568,10 +578,11 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     [e, cx, p] = colocar(e, 'chuveiro', POS.chuveiro);
     e = tracarEletrodutoLivre(e, fase, 'QD', [{ x: 45, y: 270, z: 60 }], cx, 32);
     ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 32 }));
+    [e] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${q}:in`, 10);
     [e, fF] = fio(e, 'quadro', cx, 6, 'preto');
     [e, fN] = fio(e, 'quadro', cx, 6, 'azul-claro');
     e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
-    e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
+    e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro-B1:1');
     e = ligarPonta(e, `${fN}@${cx}`, `mod:${cx}:N`);
     e = colocarEmenda(e, cx, 'conector', 2);
     e = ligarPonta(e, `${fF}@${cx}`, `em:${cx}:EM1:1`);
@@ -584,7 +595,7 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     expect(en.avisos.some((a) => a.tipo === 'aquecimento' && a.texto.startsWith(`Rabicho ${r.fioId}`))).toBe(true);
   });
 
-  it('etiqueta no rabicho (mira e close) e save v5 (v4 migra)', () => {
+  it('etiqueta no rabicho (mira e close) e save v6 (v4 migra)', () => {
     const { e, cxL, rR } = luzComRabicho();
     expect(dicaComEtiqueta(e, { tipo: 'fio', id: `${rR}@${cxL}#1` })).toBe('Rabicho 1,5 mm² branco · 20 cm');
     const et = etiquetarItem(e, { tipo: 'fio', id: `${rR}@${cxL}#2` }, 'ret');
@@ -592,7 +603,7 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     const mem = new Map();
     const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
     salvarLivre(st, fase.id, et);
-    expect(JSON.parse(mem.get(`simulador-eletricista:livre:${fase.id}`)).versao).toBe(5);
+    expect(JSON.parse(mem.get(`simulador-eletricista:livre:${fase.id}`)).versao).toBe(6);
     const lido = carregarLivre(st, fase.id).estado;
     expect(lido.livre.fios.find((f) => f.id === rR)).toMatchObject({ rabicho: true, comprimentoCm: 20, de: cxL, ate: cxL });
     expect(lido.etiquetas[`fio:${rR}`]).toBe('RET');
@@ -602,14 +613,16 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     v4.estado.livre.fios = v4.estado.livre.fios.filter((f) => !f.rabicho);
     mem.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify(v4));
     const mig = carregarLivre(st, fase.id);
-    expect(mig.estado.livre.fios.length).toBe(v4.estado.livre.fios.length);
+    // v4 -> v5 -> v6: a migracao do quadro manual acrescenta os rabichos do que era automatico (rodada 16).
+    expect(mig.estado.livre.fios.length).toBeGreaterThanOrEqual(v4.estado.livre.fios.length);
+    expect(mig.aviso).toMatch(/todo manual/);
   });
 });
 
 describe('modo Livre: remover um fio sozinho (rodada 13)', () => {
   it('tira o fio inteiro: as duas pontas, as ligacoes, a etiqueta e a ocupacao do eletroduto', () => {
     const { e, cxL, q } = luzComRabicho();
-    const fF = e.livre.fios.find((f) => f.de === 'quadro' && f.cor === 'preto').id;
+    const fF = e.livre.fios.find((f) => f.de === 'quadro' && !f.rabicho && f.cor === 'preto').id;
     const et = etiquetarItem(e, { tipo: 'fio', id: `${fF}@quadro` }, 'fas');
     expect(dicaComEtiqueta(et, { tipo: 'fio', id: `${fF}@${cxL}` })).toBe('Fio 1,5 mm² preto · FAS');
     const el = et.livre.fios.find((f) => f.id === fF).eletrodutos[0];

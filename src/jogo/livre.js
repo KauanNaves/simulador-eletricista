@@ -7,6 +7,7 @@ import { QUADRO_ID, PADRAO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, a
 import {
   QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDoQuadro, encaixarComponente,
   removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho, bornesDoLugar, emendaDoBorne, VIAS_CONECTOR,
+  PADRAO_LUGAR, FUROS_BARRAMENTO, POLOS_PENTE, PASSO_FURO_MM, pinosDoPente, bornesDoBarramento, GEOMETRIA_QUADRO,
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
@@ -95,7 +96,23 @@ export const PONTOS_LIVRES = Object.freeze({
   'tomada-20': { nome: 'Tomada 20 A', tipo: 'tomada', caixa: '4x2', modulo: { tipo: 'tomada', correnteA: 20 }, onde: 'parede' },
   'interruptor-simples': { nome: 'Interruptor simples', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-simples' }, onde: 'parede' },
   'interruptor-paralelo': { nome: 'Interruptor paralelo', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-paralelo' }, onde: 'parede' },
-  'luz-teto': { nome: 'Lâmpada no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal' }, onde: 'laje' },
+  // Rodada 16 (arsenal): intermediario para 3 ou mais pontos (entre dois paralelos).
+  'interruptor-intermediario': { nome: 'Interruptor intermediário (four-way)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-intermediario' }, onde: 'parede' },
+  // Rodada 16 (arsenal): modulos combinados num 4x2 (no close da caixa da para trocar por outra combinacao).
+  'tomada-dupla': { nome: 'Tomada dupla (2 no mesmo espelho)', tipo: 'tomada', caixa: '4x2', modulo: { tipo: 'tomada-dupla' }, onde: 'parede' },
+  'interruptor-tomada': { nome: 'Interruptor + tomada', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-tomada' }, onde: 'parede' },
+  'interruptor-duplo': { nome: 'Interruptor duplo (2 teclas)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-duplo' }, onde: 'parede' },
+  'espelho-cego': { nome: 'Espelho cego (módulo cego)', tipo: 'caixa', caixa: '4x2', modulo: { tipo: 'cego' }, onde: 'parede' },
+  // Rodada 16 (arsenal): campainha = botao pulsador (4x2) + cigarra (4x2), que toca quando tem tensao.
+  'botao-campainha': { nome: 'Botão de campainha (pulsador)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'pulsador' }, onde: 'parede' },
+  campainha: { nome: 'Campainha (cigarra)', tipo: 'campainha', caixa: '4x2', modulo: { tipo: 'campainha' }, onde: 'parede' },
+  'luz-teto': { nome: 'Lâmpada no teto (incandescente 100 W)', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal' }, onde: 'laje' },
+  // Rodada 16 (arsenal): lampada com potencia escolhida (a carga da rede e a potencia dela). Sem potencia = 100 W.
+  'luz-teto-led-9': { nome: 'Lâmpada LED 9 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 9, lampada: 'led' }, onde: 'laje' },
+  'luz-teto-led-12': { nome: 'Lâmpada LED 12 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 12, lampada: 'led' }, onde: 'laje' },
+  'luz-teto-led-15': { nome: 'Lâmpada LED 15 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 15, lampada: 'led' }, onde: 'laje' },
+  'luz-teto-inc-60': { nome: 'Lâmpada incandescente 60 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 60, lampada: 'incandescente' }, onde: 'laje' },
+  'plafon-led-18': { nome: 'Plafon LED 18 W', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'plafon', potenciaW: 18, lampada: 'led' }, onde: 'laje' },
   arandela: { nome: 'Arandela (lâmpada na parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal' }, onde: 'parede' },
   chuveiro: { nome: 'Chuveiro', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
   'caixa-4x2': { nome: 'Caixa 4×2', tipo: 'caixa', caixa: '4x2', modulo: null, onde: 'parede' },
@@ -128,6 +145,9 @@ export function precoComponente(c, regras) {
   return cat.dps.preco ?? 0;
 }
 
+export const precoBarramento = (b, regras) => regras.livre.precos.barramento?.[b.tipo]?.[b.furos] ?? 0;
+export const precoPente = (p, regras) => Math.round((regras.livre.precos.pentePorPolo?.[p.fases] ?? 0) * p.polos * 100) / 100;
+
 function precoPonto(p, regras) {
   const cat = regras.montagem.catalogo;
   const caixa = regras.precos.caixa[p.caixa] ?? 0;
@@ -136,9 +156,9 @@ function precoPonto(p, regras) {
   const ac = (t) => (temEspelho(m.tipo) && m.tipo !== 'chuveiro' ? (cat.acabamento.suporte[t] ?? 0) + (cat.acabamento.espelho[t] ?? 0) : 0);
   let mod = 0;
   if (m.tipo === 'tomada') mod = cat.modulos.tomada.precoPorCorrente[m.correnteA] ?? 0;
-  else if (m.tipo === 'bocal') mod = (cat.modulos.bocal.preco ?? 0) + (regras.livre?.precos?.lampada ?? 0);
+  else if (m.tipo === 'bocal' || m.tipo === 'plafon') mod = (cat.modulos[m.tipo]?.preco ?? 0) + (regras.livre?.precos?.lampadas?.[`${m.lampada ?? 'incandescente'}${m.potenciaW ?? 100}`] ?? regras.livre?.precos?.lampada ?? 0);
   else if (m.tipo === 'chuveiro') mod = (cat.modulos.chuveiro.preco ?? 0) + (regras.livre?.precos?.chuveiro ?? 0);
-  else mod = cat.modulos[m.tipo]?.preco ?? 0;
+  else mod = regras.livre?.precos?.modulos?.[m.tipo] ?? cat.modulos[m.tipo]?.preco ?? 0;
   return caixa + mod + ac(p.caixa === '4x4' ? '4x4' : '4x2');
 }
 
@@ -152,7 +172,16 @@ export function catalogoLivre(regras) {
   const itens = [];
   const add = (i) => itens.push({ ...i, precoTexto: i.preco != null ? real(i.preco) : '' });
   for (const q of L.quadros) {
-    add({ id: `quadro:${q.modulos}`, categoria: 'quadro', grupo: 'Quadro de distribuição (barramentos N e terra inclusos)', tipo: 'quadro', nome: `QDC ${q.modulos} módulos`, preco: q.preco, dados: { ...q } });
+    add({ id: `quadro:${q.modulos}`, categoria: 'quadro', grupo: 'Quadro de distribuição (vazio: barramentos vendidos à parte)', tipo: 'quadro', nome: `QDC ${q.modulos} módulos`, preco: q.preco, dados: { ...q } });
+  }
+  // Rodada 16: pecas avulsas do quadro (o jogador monta tudo no close do quadro).
+  for (const tipo of ['neutro', 'terra']) {
+    for (const furos of FUROS_BARRAMENTO) {
+      add({ id: `barramento:${tipo}:${furos}`, categoria: 'quadro', grupo: 'Barramentos (neutro azul, terra verde)', tipo: 'pecaQuadro', nome: `Barramento ${tipo === 'neutro' ? 'de neutro (azul)' : 'de terra (verde)'} ${furos} furos`, preco: precoBarramento({ tipo, furos }, regras), dados: { barramento: { tipo, furos } } });
+    }
+  }
+  for (const fases of [1, 2]) {
+    add({ id: `pente:${fases}`, categoria: 'quadro', grupo: 'Pente (barramento de fase), corta de 2 a 12 polos', tipo: 'pecaQuadro', nome: `Pente ${fases === 1 ? 'monofásico' : 'bifásico'}`, preco: L.precos.pentePorPolo[fases], unidade: '/polo', dados: { pente: { fases, polos: 4 } } });
   }
   for (const polos of [1, 2]) {
     for (const curva of ['B', 'C']) {
@@ -229,9 +258,10 @@ const comEnergia = (estado, fn) => comLivre(estado, (l) => ({ ...l, energia: fn(
 
 /** Tipo do ponto pelo modulo da caixa (o 3D e a norma usam o tipo). */
 export function tipoDoModulo(modulo) {
-  if (!modulo) return 'caixa';
-  if (modulo.tipo === 'tomada') return 'tomada';
-  if (modulo.tipo.startsWith('interruptor')) return 'interruptor';
+  if (!modulo || modulo.tipo === 'cego') return 'caixa';
+  if (modulo.tipo === 'tomada' || modulo.tipo === 'tomada-dupla') return 'tomada';
+  if (modulo.tipo.startsWith('interruptor') || modulo.tipo === 'pulsador') return 'interruptor';
+  if (modulo.tipo === 'campainha') return 'campainha';
   if (modulo.tipo === 'bocal' || modulo.tipo === 'plafon') return 'luz';
   return 'chuveiro';
 }
@@ -375,7 +405,7 @@ export function validarQuadro(estado, fase, regras, modulos, pos) {
   if (pd && perto(pd, regras.livre.padrao.distanciaMinimaCm)) return 'Muito perto da entrada do padrão: deixe espaço para o conduíte.';
   return null;
 }
-/** Instala o quadro (vazio: barramentos de neutro e terra, trilho sem nada). Devolve { estado, erro }. */
+/** Instala o quadro (rodada 16: vazio de verdade, so trilho e tampa; barramentos e pente a parte). Devolve { estado, erro }. */
 export function colocarQuadro(estado, fase, regras, modulos, pos) {
   const erro = validarQuadro(estado, fase, regras, modulos, pos);
   if (erro) return { estado, erro };
@@ -383,7 +413,7 @@ export function colocarQuadro(estado, fase, regras, modulos, pos) {
   const l = lugarDoQuadro(fase, tipo, pos);
   const quadro = { modulos: tipo.modulos, larguraCm: tipo.larguraCm, alturaCm: tipo.alturaCm, profundidadeCm: tipo.profundidadeCm, comodo: l.comodo, posicao: l.posicao, normal: l.normal };
   const m = montagemDe(estado);
-  const novo = { ...estado, montagem: { ...m, quadro: { ...criarMontagem().quadro, modulosDin: tipo.modulos } } };
+  const novo = { ...estado, montagem: { ...m, quadro: { ...criarMontagem().quadro, modulosDin: tipo.modulos, barramentos: [], pentes: [] } } };
   return { estado: comLivre(novo, (lv) => ({ ...lv, quadro })) };
 }
 /** Previa do quadro na mira: { posicao, normal, larguraCm, alturaCm, profundidadeCm, valido } ou null. */
@@ -426,6 +456,75 @@ export function removerComponenteLivre(estado, componenteId) {
     delete componentes[componenteId];
     return { ...en, componentes };
   });
+}
+
+// ---------- rodada 16: barramentos avulsos e pente (o quadro e todo manual) ----------
+const comQuadroM = (estado, fn) => {
+  const m = montagemDe(estado);
+  return { ...estado, montagem: { ...m, quadro: fn(m.quadro) } };
+};
+const proximoIdDe = (lista, prefixo) => `${prefixo}${lista.reduce((n, x) => Math.max(n, Number(String(x.id).slice(prefixo.length)) || 0), 0) + 1}`;
+/**
+ * Fundo do quadro no referencial da montagem (mm; GEOMETRIA_QUADRO: origem na ponta esquerda do trilho, y para cima):
+ * { x1, x2, y1, y2, faixaTrilho: [ymin, ymax] } (a faixa do trilho e dos disjuntores nao recebe barramento).
+ */
+export function fundoDoQuadroMm(q) {
+  const xRef = -(-4.6 + q.modulos * 1.8 + 0.4) / 2;
+  const yTrilho = q.alturaCm / 2 - 13;
+  return { x1: (-q.larguraCm / 2 - xRef) * 10 + 12, x2: (q.larguraCm / 2 - xRef) * 10 - 12, y1: (-q.alturaCm / 2 - yTrilho) * 10 + 22, y2: (q.alturaCm / 2 - yTrilho) * 10 - 14, faixaTrilho: [-72, 72] };
+}
+export const meioComprimentoBarramentoMm = (furos) => (furos * PASSO_FURO_MM + 12) / 2;
+const passo5 = (v) => Math.round(Number(v) / 5) * 5;
+/** Onde o barramento pode ir (pos = centro da fileira de furos, mm). Devolve a mensagem do problema ou null. */
+export function validarBarramento(estado, barramento, pos, ignorarId = null) {
+  const q = livreDe(estado).quadro;
+  if (!q) return 'Instale um quadro de distribuição antes (Material → Quadro e proteção).';
+  if (!['neutro', 'terra'].includes(barramento?.tipo) || !FUROS_BARRAMENTO.includes(barramento?.furos)) return 'Barramento desconhecido.';
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return 'Escolha um lugar no fundo do quadro.';
+  const f = fundoDoQuadroMm(q);
+  const meio = meioComprimentoBarramentoMm(barramento.furos);
+  if (pos.x - meio < f.x1 || pos.x + meio > f.x2 || pos.y < f.y1 || pos.y > f.y2) return 'Não cabe aí: o barramento precisa ficar inteiro dentro do quadro.';
+  if (pos.y > f.faixaTrilho[0] && pos.y < f.faixaTrilho[1]) return 'Aí fica o trilho dos disjuntores: prenda o barramento acima ou abaixo dele.';
+  for (const b of montagemDe(estado).quadro.barramentos ?? []) {
+    if (b.id === ignorarId) continue;
+    const m2 = meioComprimentoBarramentoMm(b.furos);
+    if (Math.abs(b.pos.y - pos.y) < 25 && pos.x - meio < b.pos.x + m2 && b.pos.x - m2 < pos.x + meio) return `Encosta no barramento ${b.id}: deixe um espaço para os fios.`;
+  }
+  return null;
+}
+/** Prende um barramento avulso no fundo do quadro. Devolve { estado, barramentoId, erro }. */
+export function colocarBarramento(estado, barramento, pos) {
+  const p = pos && { x: passo5(pos.x), y: passo5(pos.y) };
+  const erro = validarBarramento(estado, barramento, p);
+  if (erro) return { estado, erro };
+  const lista = montagemDe(estado).quadro.barramentos ?? [];
+  const id = proximoIdDe(lista, 'B');
+  return { estado: comQuadroM(estado, (k) => ({ ...k, barramentos: [...(k.barramentos ?? []), { id, tipo: barramento.tipo, furos: barramento.furos, pos: p }] })), barramentoId: id };
+}
+/** Tira o barramento (os fios dele ficam soltos). */
+export function removerBarramento(estado, id) {
+  const lista = montagemDe(estado).quadro.barramentos ?? [];
+  const b = lista.find((k) => k.id === id);
+  if (!b) return estado;
+  const pref = `barra-${b.tipo}-${b.id}:`;
+  return comQuadroM(estado, (k) => ({ ...k, barramentos: lista.filter((x) => x.id !== id), ligacoes: k.ligacoes.filter((l) => !l.borne.startsWith(pref)) }));
+}
+/** Encaixa o pente { fases: 1|2, polos: 2..12 } por cima das entradas a partir do modulo `posicao`. { estado, penteId, erro }. */
+export function colocarPente(estado, pente, posicao) {
+  if (!livreDe(estado).quadro) return { estado, erro: 'Instale um quadro de distribuição antes (Material → Quadro e proteção).' };
+  const fases = Number(pente?.fases), polos = Number(pente?.polos), p = Number(posicao);
+  if (![1, 2].includes(fases) || !Number.isInteger(polos) || polos < POLOS_PENTE.min || polos > POLOS_PENTE.max) return { estado, erro: `O pente corta de ${POLOS_PENTE.min} a ${POLOS_PENTE.max} polos.` };
+  const q = montagemDe(estado).quadro;
+  const n = q.modulosDin ?? QUADRO_PADRAO.modulosDin;
+  if (!Number.isInteger(p) || p < 0 || p + polos > n) return { estado, erro: 'O pente não cabe aí: ele fica em cima do trilho.' };
+  if ((q.pentes ?? []).some((k) => p < k.posicao + k.polos && k.posicao < p + polos)) return { estado, erro: 'Já tem pente nesses polos: tire o outro antes (ou corte este menor).' };
+  const id = proximoIdDe(q.pentes ?? [], 'P');
+  return { estado: comQuadroM(estado, (k) => ({ ...k, pentes: [...(k.pentes ?? []), { id, fases, polos, posicao: p }] })), penteId: id };
+}
+export function removerPente(estado, id) {
+  const lista = montagemDe(estado).quadro.pentes ?? [];
+  if (!lista.some((k) => k.id === id)) return estado;
+  return comQuadroM(estado, (k) => ({ ...k, pentes: lista.filter((x) => x.id !== id) }));
 }
 
 // ---------- eletroduto ----------
@@ -556,16 +655,39 @@ export function alternarInterruptorLivre(estado, pontoId) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   if (!mod?.tipo.startsWith('interruptor')) return estado;
   const atual = livreDe(estado).energia.interruptores[pontoId];
-  const novo = mod.tipo === 'interruptor-paralelo' ? (atual === 2 ? 1 : 2) : !atual;
+  // Duplo (rodada 16): cada clique passa por tecla 1, as duas, tecla 2 e nenhuma (bit 1 = tecla 1, bit 2 = tecla 2).
+  const novo = mod.tipo === 'interruptor-duplo' ? ({ 0: 1, 1: 3, 3: 2, 2: 0 })[Number(atual) || 0] : mod.tipo === 'interruptor-paralelo' || mod.tipo === 'interruptor-intermediario' ? (atual === 2 ? 1 : 2) : !atual;
   return comEnergia(estado, (en) => ({ ...en, interruptores: { ...en.interruptores, [pontoId]: novo } }));
 }
 
+/** Rodada 16: botao de campainha (pulsador): fechado so enquanto apertado (a interface solta sozinha). */
+export function pressionarPulsador(estado, pontoId, apertado = true) {
+  if (montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo?.tipo !== 'pulsador') return estado;
+  if (!!livreDe(estado).energia.interruptores[pontoId] === !!apertado) return estado;
+  return comEnergia(estado, (en) => ({ ...en, interruptores: { ...en.interruptores, [pontoId]: !!apertado } }));
+}
+
 /** Tomada: liga/desliga um aparelho (carga TUG); chuveiro: liga/desliga (comeca ligado). */
-export function alternarAparelho(estado, pontoId) {
+export function alternarAparelho(estado, pontoId, regras = null) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
-  if (!mod || (mod.tipo !== 'tomada' && mod.tipo !== 'chuveiro')) return estado;
+  if (!mod || (mod.tipo !== 'tomada' && mod.tipo !== 'tomada-dupla' && mod.tipo !== 'chuveiro')) return estado;
   const atual = aparelhoLigado(estado, pontoId, mod);
+  // Rodada 16: na tomada a Mao passa pelos aparelhos (regras.livre.aparelhos.lista) e volta para "nenhum".
+  const lista = mod.tipo !== 'chuveiro' ? regras?.livre?.aparelhos?.lista ?? [] : [];
+  if (lista.length) {
+    const v = livreDe(estado).energia.aparelhos[pontoId];
+    const i = typeof v === 'string' ? lista.findIndex((a) => a.id === v) : v ? -1 : -2;
+    const novo = i === -2 ? lista[0].id : i >= 0 && i < lista.length - 1 ? lista[i + 1].id : false;
+    return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: novo } }));
+  }
   return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: !atual } }));
+}
+/** Aparelho na tomada: { id, nome, potenciaW } (true dos saves antigos = generico de tugVA) ou null. */
+export function aparelhoDaTomada(estado, pontoId, regras) {
+  const v = livreDe(estado).energia.aparelhos[pontoId];
+  if (!v) return null;
+  if (v === true) return { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
+  return (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === v) ?? { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
 }
 function aparelhoLigado(estado, pontoId, mod) {
   const v = livreDe(estado).energia.aparelhos[pontoId];
@@ -575,7 +697,8 @@ function aparelhoLigado(estado, pontoId, mod) {
 export function posicaoInterruptor(estado, pontoId) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   const v = livreDe(estado).energia.interruptores[pontoId];
-  return mod?.tipo === 'interruptor-paralelo' ? (v === 2 ? 2 : 1) : !!v;
+  if (mod?.tipo === 'interruptor-duplo') return Number(v) || 0;
+  return mod?.tipo === 'interruptor-paralelo' || mod?.tipo === 'interruptor-intermediario' ? (v === 2 ? 2 : 1) : !!v;
 }
 
 // ---------- energia: rede ----------
@@ -595,48 +718,28 @@ export function redeDoLivre(estado, fase, regras) {
   rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: (en.padrao ?? 'ligado') === 'ligado' });
   rede.protecoes.push({ id: PADRAO_LIVRE, correnteA: L.padrao.disjuntorA, chaves: ['PADRAO:1'] });
   ponte('REDE:N', 'PADRAO:N');
+  // Rodada 16: o padrao e um lugar com 3 bornes (saida do disjuntor do padrao, neutro e haste). Nada liga sozinho.
+  ponte(`mod:${PADRAO_LUGAR}:F`, 'PADRAO:F');
+  ponte(`mod:${PADRAO_LUGAR}:N`, 'PADRAO:N');
+  ponte(`mod:${PADRAO_LUGAR}:PE`, 'TERRA');
   const temQuadro = !!livreDe(estado).quadro;
   if (temQuadro) {
-    // Barramentos de neutro e terra do QDC: cada um liga os furos dele (o terra NAO vem pronto: so pelo fio da haste).
-    for (let n = 1; n <= QUADRO_PADRAO.furosBarra; n++) {
-      ponte(`barra-neutro:${n}`, 'BARRA:N');
-      ponte(`barra-terra:${n}`, 'BARRA:PE');
-    }
-  }
-  // Pente: sai da saida do geral (2P mais a esquerda) e encaixa nos componentes encostados a direita dele;
-  // um DR alimenta os encostados a direita dele (ate o proximo DR). O polo 2 do geral vai ao barramento de neutro.
-  const { geral, alimentados } = penteDoTrilho(m.quadro.trilho);
-  const pelo = new Map(); // componenteId -> { F, N } (o que o pente leva nas entradas)
-  if (geral) {
-    const g = geral.componente.id;
-    ponte(`dj:${g}:out:2`, 'BARRA:N');
-    let fonte = { F: `dj:${g}:out:1`, N: `dj:${g}:out:2` };
-    for (const t of alimentados) {
-      const c = t.componente;
-      if (c.tipo === 'dr') fonte = { F: `dj:${g}:out:1`, N: `dj:${g}:out:2` };
-      pelo.set(c.id, fonte);
-      if (c.tipo === 'dr') fonte = { F: `dj:${c.id}:out:1`, N: `dj:${c.id}:out:2` };
-    }
+    // Rodada 16: QDC vazio. Barramento avulso: os furos dele viram um no so (vira neutro ou terra pelo que se liga).
+    for (const bar of m.quadro.barramentos ?? []) for (const b of bornesDoBarramento(bar)) ponte(b.id, `BARRA:${bar.id}`);
+    // Pente: cada pino encaixado num borne de entrada liga na barra dele (bifasico: 2 barras alternadas). So leva
+    // fase entre os polos onde encaixou; a alimentacao e um fio/rabicho num dos bornes dele.
+    for (const pe of m.quadro.pentes ?? []) for (const pino of pinosDoPente(m.quadro.trilho, pe)) if (pino.borne) ponte(pino.borne, `PENTE:${pe.id}:${pino.barra}`);
   }
   for (const t of [...m.quadro.trilho].sort((a, b) => a.posicao - b.posicao)) {
     const c = t.componente;
     const id = c.id;
     const ligado = en.componentes[id] === 'ligado';
     const b = (s) => `dj:${id}:${s}`;
-    const f = pelo.get(id);
-    if (c.tipo === 'dps') {
-      if (f) ponte(b('in'), f.F);
-      continue;
-    }
+    if (c.tipo === 'dps') continue;
     if (c.tipo === 'disjuntor' && c.polos === 1) {
-      if (f) ponte(b('in'), f.F);
       rede.chaves.push({ id: `${id}:1`, a: b('in'), b: b('out'), fechada: ligado });
       rede.protecoes.push({ id, correnteA: c.correnteA, chaves: [`${id}:1`] });
       continue;
-    }
-    if (f) {
-      ponte(b('in:1'), f.F);
-      ponte(b('in:2'), f.N);
     }
     rede.chaves.push({ id: `${id}:1`, a: b('in:1'), b: b('out:1'), fechada: ligado }, { id: `${id}:2`, a: b('in:2'), b: b('out:2'), fechada: ligado });
     const p = { id, chaves: [`${id}:1`, `${id}:2`] };
@@ -654,8 +757,20 @@ export function redeDoLivre(estado, fase, regras) {
     else if (mod.tipo === 'interruptor-paralelo') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('C'), b: b('R1'), fechada: pos === 1 }, { id: `int:${p.id}:2`, a: b('C'), b: b('R2'), fechada: pos === 2 });
-    } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.luzW });
-    else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.tugVA });
+    } else if (mod.tipo === 'pulsador') rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: livreDe(estado).energia.interruptores[p.id] === true });
+    else if (mod.tipo === 'campainha') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.campainhaW ?? 8 });
+    else if (mod.tipo === 'interruptor-duplo') {
+      const pos = posicaoInterruptor(estado, p.id);
+      rede.chaves.push({ id: `int:${p.id}:1`, a: b('L1'), b: b('R1'), fechada: !!(pos & 1) }, { id: `int:${p.id}:2`, a: b('L2'), b: b('R2'), fechada: !!(pos & 2) });
+    } else if (mod.tipo === 'interruptor-tomada') {
+      rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: posicaoInterruptor(estado, p.id) === true });
+    } else if (mod.tipo === 'tomada-dupla') {
+      if (aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
+    } else if (mod.tipo === 'interruptor-intermediario') {
+      const pos = posicaoInterruptor(estado, p.id);
+      rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
+    } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW });
+    else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
     else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.chuveiroW });
   }
   // Emendas (rodada 12): as vias do conector viram um no so; a torcida so junta depois de torcida.
@@ -684,11 +799,9 @@ export function redeDoLivre(estado, fase, regras) {
       if (decapeMm > 0) pontaEm.set(l.fio, l.borne);
     }
   }
-  // No padrao a ponta liga sozinha pela cor: azul-claro no neutro, verde-amarelo na haste de terra, o resto na fase.
-  const noPadrao = (f) => ({ neutro: 'PADRAO:N', terra: 'TERRA' })[funcaoDaCor(f.cor)] ?? 'PADRAO:F';
   // Rodada 15 (medicao): ponta solta (ou sem descascar) vira um no proprio 'ponta:<id>' — o fio continua sendo um
   // condutor ate ela (a ponta solta de um fio ligado no disjuntor tem fase; o multimetro e o detector medem ali).
-  const ponta = (f, onde) => (onde === LUGAR_PADRAO ? noPadrao(f) : pontaEm.get(`${f.id}@${onde}`) ?? `ponta:${f.id}@${onde}`);
+  const ponta = (f, onde) => pontaEm.get(`${f.id}@${onde}`) ?? `ponta:${f.id}@${onde}`;
   for (const f of livreDe(estado).fios) {
     const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id) ?? `ponta:${id}`) : [ponta(f, f.de), ponta(f, f.ate)];
     rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
@@ -757,6 +870,7 @@ export function energiaLivre(estado, fase, regras) {
   const tomadas = {};
   const chuveiros = {};
   const interruptores = {};
+  const campainhas = []; // rodada 16: cigarras com tensao (tocando)
   const fiosQuentes = Object.entries(r.condutores).filter(([id, c]) => c.aquecendo && !id.startsWith('ponte:')).map(([id]) => id);
   const quentes = new Set(fiosQuentes);
   const fios = livreDe(estado).fios;
@@ -766,17 +880,27 @@ export function energiaLivre(estado, fase, regras) {
     const mod = m.caixas[cx]?.modulo;
     if (!mod) continue;
     const carga = r.cargas[`carga:${p.id}`];
-    const vfn = (V(`mod:${cx}:F`) ?? 0) - (V(`mod:${cx}:N`) ?? 0);
+    const s1 = mod.tipo === 'tomada-dupla' ? '1' : '';
+    const vfn = (V(`mod:${cx}:F${s1}`) ?? 0) - (V(`mod:${cx}:N${s1}`) ?? 0);
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       if (carga?.ligada) luzes.push(p.id);
-    } else if (mod.tipo === 'tomada') tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada };
+    } else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') {
+      const ap = aparelhoDaTomada(estado, p.id, regras);
+      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada, ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: ap.potenciaW } : {}) };
+      if (mod.tipo === 'tomada-dupla') tomadas[p.id].tensao2V = Math.abs((V(`mod:${cx}:F2`) ?? 0) - (V(`mod:${cx}:N2`) ?? 0));
+    } else if (mod.tipo === 'interruptor-tomada') {
+      interruptores[p.id] = posicaoInterruptor(estado, p.id);
+      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: false, ligada: false };
+    } else if (mod.tipo === 'campainha') {
+      if (carga?.ligada) campainhas.push(p.id);
+    } else if (mod.tipo === 'cego') continue;
     else if (mod.tipo === 'chuveiro') {
       const aquecendo = fios.some((f) => quentes.has(f.id) && (f.de === cx || f.ate === cx));
       chuveiros[p.id] = { ligado: !!carga?.ligada, aquecendo, aparelho: aparelhoLigado(estado, p.id, mod) };
     } else interruptores[p.id] = posicaoInterruptor(estado, p.id);
     // Carcaca (borne de terra) energizada: fase ligada no PE.
-    const vpe = V(`mod:${cx}:PE`);
-    if (vpe != null && vpe >= L.limiteChoqueV) avisos.push({ tipo: 'choque', onde: cx, pontoId: p.id, texto: `${NOME_PONTO[p.tipo] ?? 'Caixa'}: o borne de terra está com ${Math.round(vpe)} V — a carcaça dá choque.` });
+    const vpe = Math.max(...['PE', 'PE1', 'PE2'].map((n) => V(`mod:${cx}:${n}`) ?? -1));
+    if (vpe >= L.limiteChoqueV) avisos.push({ tipo: 'choque', onde: cx, pontoId: p.id, texto: `${NOME_PONTO[p.tipo] ?? 'Caixa'}: o borne de terra está com ${Math.round(vpe)} V — a carcaça dá choque.` });
   }
   // Pontas: cobre exposto energizado (choque) e borne frouxo / pouco cobre com corrente (mau contato).
   const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
@@ -820,7 +944,50 @@ export function energiaLivre(estado, fase, regras) {
   const temQuadro = !!livreDe(estado).quadro;
   const vq = temQuadro ? Math.max(0, ...bornesDoQuadro(estado).map((b) => Math.abs(V(b.id) ?? 0))) : 0;
   const entrada = { quadro: temQuadro, fios: fios.filter((f) => (f.de === LUGAR_PADRAO && f.ate === QUADRO) || (f.ate === LUGAR_PADRAO && f.de === QUADRO)).map((f) => f.id), tensaoQuadroV: Math.round(vq) };
-  return { componentes, geral: geralDoQuadro(estado), entrada, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
+  return { componentes, geral: geralDoQuadro(estado), entrada, campainhas, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
+}
+
+// ---------- ligacoes de resistencia zero (rodada 16: o quadro e todo manual) ----------
+/**
+ * Grupos de nos ligados por resistencia zero (fios, rabichos, pontes de barramento/pente/emenda). chavesFechadas:
+ * conta tambem disjuntores e interruptores como fechados (para "de onde vem a alimentacao", sem olhar a posicao).
+ * Devolve { grupo(no) -> raiz, mesmo(a, b), fixo(no) -> 'REDE:F'|'REDE:N'|'TERRA'|null }.
+ */
+export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } = {}) {
+  const { rede } = redeDoLivre(estado, fase, regras);
+  const pai = new Map();
+  const achar = (x) => {
+    let r = x;
+    while (pai.has(r) && pai.get(r) !== r) r = pai.get(r);
+    pai.set(x, r);
+    return r;
+  };
+  const unir = (a, b) => {
+    const ra = achar(a), rb = achar(b);
+    if (ra !== rb) pai.set(ra, rb);
+  };
+  for (const c of rede.condutores) unir(c.a, c.b);
+  if (chavesFechadas) for (const c of rede.chaves) unir(c.a, c.b);
+  const fixos = new Map();
+  for (const n of ['TERRA', 'REDE:N', 'REDE:F']) fixos.set(achar(n), n);
+  return { grupo: achar, mesmo: (a, b) => achar(a) === achar(b), fixo: (n) => fixos.get(achar(n)) ?? null };
+}
+/** Map componenteId -> DR/DDR que o protege (DR cuja saida chega na entrada dele; DDR: ele mesmo) ou null. */
+export function drsDosComponentes(estado, fase, regras) {
+  const trilho = montagemDe(estado).quadro.trilho;
+  const cx = conexoesLivre(estado, fase, regras);
+  const drs = trilho.filter((t) => t.componente.tipo === 'dr').map((t) => t.componente);
+  const r = new Map();
+  for (const t of trilho) {
+    const c = t.componente;
+    if (c.tipo === 'idr') {
+      r.set(c.id, c);
+      continue;
+    }
+    const entradas = c.tipo === 'disjuntor' && c.polos === 1 ? [`dj:${c.id}:in`] : [`dj:${c.id}:in:1`, `dj:${c.id}:in:2`];
+    r.set(c.id, drs.find((d) => d.id !== c.id && entradas.some((e) => cx.mesmo(e, `dj:${d.id}:out:1`) || cx.mesmo(e, `dj:${d.id}:out:2`))) ?? null);
+  }
+  return r;
 }
 
 // ---------- circuitos (o que esta ligado em cada disjuntor) ----------
@@ -835,17 +1002,13 @@ export function circuitosLivres(estado, fase, regras) {
   const ligPorLugar = new Map();
   for (const onde of [QUADRO, ...Object.keys(m.caixas)]) ligPorLugar.set(onde, (onde === QUADRO ? m.quadro : m.caixas[onde]).ligacoes);
   const comps = [...m.quadro.trilho].sort((a, b) => a.posicao - b.posicao);
-  const drAntes = new Map();
-  let dr = null;
-  for (const t of comps) {
-    if (t.componente.tipo === 'dr') dr = t.componente;
-    drAntes.set(t.componente.id, t.componente.tipo === 'idr' ? t.componente : dr);
-  }
+  // Rodada 16: o DR de cada disjuntor e o que alimenta a entrada dele de verdade (rabicho/pente da saida do DR).
+  const drAntes = drsDosComponentes(estado, fase, regras);
   const cargaDe = (p) => {
     const mod = m.caixas[idCaixa(p.id)]?.modulo;
     if (!mod) return 0;
-    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return regras.livre.cargas.luzW;
-    if (mod.tipo === 'tomada') return regras.livre.cargas.tugVA;
+    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.luzW;
+    if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') return regras.livre.cargas.tugVA;
     if (mod.tipo === 'chuveiro') return regras.livre.cargas.chuveiroW;
     return 0;
   };
@@ -853,7 +1016,9 @@ export function circuitosLivres(estado, fase, regras) {
   for (const t of comps) {
     const c = t.componente;
     if (c.tipo === 'dps' || c.tipo === 'dr') continue;
-    const saidas = new Set(m.quadro.ligacoes.filter((l) => l.borne.startsWith(`dj:${c.id}:out`)).map((l) => l.fio.split('@')[0]));
+    // Rodada 16: rabicho na saida (do geral ao pente, do DR aos disjuntores) e ligacao do quadro, nao circuito.
+    const rabichos = new Set(fios.filter((f) => f.rabicho).map((f) => f.id));
+    const saidas = new Set(m.quadro.ligacoes.filter((l) => l.borne.startsWith(`dj:${c.id}:out`)).map((l) => l.fio.split('@')[0]).filter((id) => !rabichos.has(id)));
     if (!saidas.size) continue;
     const vistosF = new Set(saidas);
     const vistosL = new Set();
@@ -900,6 +1065,8 @@ export function orcamentoLivre(estado, fase, regras) {
     for (const em of m.caixas[c.id]?.emendas ?? []) itens.pontos += em.tipo === 'conector' ? regras.livre.precos.conector[em.vias] ?? 0 : regras.livre.precos.fitaPorEmenda ?? 0;
   }
   for (const t of m.quadro.trilho) itens.quadro += precoComponente(t.componente, regras);
+  for (const b of m.quadro.barramentos ?? []) itens.quadro += precoBarramento(b, regras);
+  for (const p of m.quadro.pentes ?? []) itens.quadro += precoPente(p, regras);
   for (const e of estado.instalacao.eletrodutos) itens.eletrodutos += comprimentoM(e) * (regras.precos.eletrodutoPorM[e.diametroMm] ?? 0);
   for (const f of livreDe(estado).fios) itens.fios += comprimentoFio(estado, regras, f) * (regras.precos.fioPorM[f.secaoMm2] ?? 0);
   const total = Object.values(itens).reduce((s, v) => s + v, 0);
@@ -913,8 +1080,75 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v3 (rodada 11): estado.etiquetas (etiqueta de fio, caixa, modulo, conduite e quadro). v2 migra (etiquetas vazias).
 // v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
 // v5 (rodada 13): rabicho (fio com rabicho: true, comprimentoCm e de === ate). v4 migra igual (nao tinha rabicho).
-export const VERSAO_LIVRE = 5;
-/** Save v2 -> v3 (etiquetas vazias) -> v4 (emendas vazias nas caixas) -> v5 (rabicho). Outras versoes: iguais. */
+// v6 (rodada 16): quadro todo manual (barramentos avulsos, pente, padrao ligado a mao). v5 migra com migrarQuadroManual.
+export const VERSAO_LIVRE = 6;
+export const AVISO_MIGRACAO_OK = 'O quadro agora é todo manual: as ligações automáticas viraram rabichos, pente e barramentos (confira no close).';
+export const AVISO_MIGRACAO_REFAZER = 'O quadro agora é todo manual: refaça as ligações. O quadro abriu desligado.';
+/**
+ * Save v5 -> v6: converte o que era automatico em pecas equivalentes. Padrao: cada ponta no borne da cor dela (F, N, PE).
+ * Barramentos inclusos -> B1 (neutro) e B2 (terra) no mesmo lugar. Geral: rabicho azul da saida 2 a barra de neutro;
+ * pente automatico so de disjuntores 1P/DPS -> pente monofasico + rabicho da saida 1. Com DR/2P/DDR no pente automatico
+ * (ou borne cheio) nao da: o quadro abre desligado. Devolve { estado, ok }.
+ */
+export function migrarQuadroManual(e) {
+  let ok = true;
+  const m = e.montagem;
+  const fios = [...(e.livre?.fios ?? [])];
+  const caixas = { ...m.caixas };
+  const decape = 11;
+  const ligP = [], decP = {};
+  const usados = { F: 0, N: 0, PE: 0 };
+  for (const f of fios) {
+    if (f.rabicho || (f.de !== LUGAR_PADRAO && f.ate !== LUGAR_PADRAO)) continue;
+    const b = { neutro: 'N', terra: 'PE' }[funcaoDaCor(f.cor)] ?? 'F';
+    if (usados[b] >= 2) {
+      ok = false;
+      continue;
+    }
+    usados[b] += 1;
+    ligP.push({ fio: `${f.id}@${LUGAR_PADRAO}`, borne: `mod:${PADRAO_LUGAR}:${b}`, apertado: true });
+    decP[`${f.id}@${LUGAR_PADRAO}`] = decape;
+  }
+  if (ligP.length) caixas[PADRAO_LUGAR] = { modulo: null, ligacoes: ligP, decapados: decP, fixado: false, espelho: false, emendas: [] };
+  if (!e.livre?.quadro) return { estado: { ...e, montagem: { ...m, caixas } }, ok };
+  const q0 = m.quadro;
+  const barramentos = [{ id: 'B1', tipo: 'neutro', furos: 8, pos: { x: 64, y: -110 } }, { id: 'B2', tipo: 'terra', furos: 8, pos: { x: 64, y: -140 } }];
+  let ligacoes = q0.ligacoes.map((l) => ({ ...l, borne: l.borne.replace(/^barra-neutro:/, 'barra-neutro-B1:').replace(/^barra-terra:/, 'barra-terra-B2:') }));
+  const decapados = { ...q0.decapados };
+  const pentes = [];
+  const novoRabicho = (cor, de, ate) => {
+    const id = proximoIdDe(fios, 'F');
+    const sec = Math.max(1.5, ...fios.filter((f) => f.de === LUGAR_PADRAO || f.ate === LUGAR_PADRAO).map((f) => Number(f.secaoMm2) || 0));
+    fios.push({ id, secaoMm2: sec, cor, de: QUADRO, ate: QUADRO, eletrodutos: [], rabicho: true, comprimentoCm: 20 });
+    for (const [n, borne] of [[1, de], [2, ate]]) {
+      ligacoes.push({ fio: `${id}@${QUADRO}#${n}`, borne, apertado: true });
+      decapados[`${id}@${QUADRO}#${n}`] = decape;
+    }
+  };
+  const nNo = (b) => ligacoes.filter((l) => l.borne === b).length;
+  const { geral, alimentados } = penteDoTrilho(q0.trilho);
+  if (geral) {
+    const g = geral.componente.id;
+    const furoLivre = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !nNo(`barra-neutro-B1:${n}`));
+    if (nNo(`dj:${g}:out:2`) < 2 && furoLivre) novoRabicho('azul-claro', `dj:${g}:out:2`, `barra-neutro-B1:${furoLivre}`);
+    else ok = false;
+    if (alimentados.length) {
+      const simples = alimentados.every((t) => t.componente.tipo === 'dps' || (t.componente.tipo === 'disjuntor' && t.componente.polos === 1));
+      const primeiro = `dj:${alimentados[0].componente.id}:in`;
+      const polos = alimentados.length;
+      if (!simples || nNo(`dj:${g}:out:1`) >= 2 || nNo(primeiro) >= (polos >= 2 ? 1 : 2) || alimentados.some((t, i) => i > 0 && nNo(`dj:${t.componente.id}:in`) >= 2)) ok = false;
+      else {
+        if (polos >= POLOS_PENTE.min) pentes.push({ id: 'P1', fases: 1, polos, posicao: alimentados[0].posicao });
+        novoRabicho('preto', `dj:${g}:out:1`, primeiro);
+      }
+    }
+  }
+  let energia = e.livre.energia;
+  if (!ok) energia = { ...(energia ?? criarEnergia()), componentes: Object.fromEntries(Object.keys(energia?.componentes ?? {}).map((k) => [k, 'desligado'])) };
+  const quadro = { ...q0, barramentos, pentes, ligacoes, decapados };
+  return { estado: { ...e, montagem: { ...m, caixas, quadro }, livre: { ...e.livre, fios, energia } }, ok };
+}
+/** Save v2 -> v3 (etiquetas vazias) -> v4 (emendas vazias nas caixas) -> v5 (rabicho) -> v6 (quadro manual). */
 export function migrarLivre(s) {
   if (s?.versao === 2 && obj(s.estado)) s = { ...s, versao: 3, estado: { ...s.estado, etiquetas: {} } };
   if (s?.versao === 3 && obj(s.estado)) {
@@ -923,6 +1157,10 @@ export function migrarLivre(s) {
     s = { ...s, versao: 4, estado: { ...s.estado, ...(caixas ? { montagem: { ...s.estado.montagem, caixas } } : {}) } };
   }
   if (s?.versao === 4 && obj(s.estado)) s = { ...s, versao: 5 }; // v4 nao tinha rabicho: os fios seguem iguais
+  if (s?.versao === 5 && obj(s.estado) && obj(s.estado.montagem?.quadro) && Array.isArray(s.estado.montagem.quadro.ligacoes) && obj(s.estado.livre) && Array.isArray(s.estado.livre.fios)) {
+    const r = migrarQuadroManual(s.estado);
+    s = { ...s, versao: 6, estado: r.estado, avisoMigracao: r.ok ? AVISO_MIGRACAO_OK : AVISO_MIGRACAO_REFAZER };
+  }
   return s;
 }
 /** Emendas validas vindas do save (o resto sai). */
@@ -969,7 +1207,10 @@ export function carregarLivre(storage, faseId) {
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
     const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm };
+    const qm = e.montagem.quadro;
+    const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
+      pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [] };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;
   }

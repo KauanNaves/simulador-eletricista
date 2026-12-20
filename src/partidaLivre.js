@@ -2,7 +2,7 @@
 // Estado (src/jogo/livre.js, energia ao vivo a cada mudanca), cena 3D (montagem sempre ativa + src/cena/livre3d.js),
 // HUD limpo (src/ui/hudLivre.js e o menu ☰), interacao (src/interacaoLivre.js), close da montagem, som, toque e save.
 import { criarJogo, alternarVista } from './jogo/estado.js';
-import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre,
+import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
   PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre } from './jogo/livre.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
@@ -246,6 +246,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       aviso = 'A casa foi reiniciada do zero: agora só vem o padrão de entrada. Instale o quadro, o geral e o cabo de entrada.';
     }
     if (save?.estado) {
+      if (save.aviso) aviso = save.aviso; // rodada 16: save antigo migrado para o quadro manual
       try {
         jogo.aplicar(() => save.estado);
         if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));
@@ -337,6 +338,29 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       jogo.aplicar(montagem.decapar, fase, ponta, mm);
       jogo.aplicar(montagem.ligar, fase, ponta, borne);
       jogo.aplicar(montagem.apertar, borne);
+    },
+    // Rodada 16: pecas avulsas do quadro e rabicho por codigo (o quadro e todo manual).
+    barramento: (tipo, furos, x, y) => {
+      let r = null;
+      jogo.aplicar((e) => (r = colocarBarramento(e, { tipo, furos }, { x, y })).estado);
+      return r.erro ?? r.barramentoId;
+    },
+    pente: (fases, polos, posicao) => {
+      let r = null;
+      jogo.aplicar((e) => (r = colocarPente(e, { fases, polos }, posicao)).estado);
+      return r.erro ?? r.penteId;
+    },
+    rabicho: (secaoMm2, cor, onde, de, ate) => {
+      let r = null;
+      jogo.aplicar((e) => (r = criarRabicho(e, fase, regras, { secaoMm2, cor }, onde)).estado);
+      if (r.erro) return r.erro;
+      for (const [n, b] of [[1, de], [2, ate]]) if (b) {
+        const ponta = `${r.fioId}@${onde}#${n}`;
+        jogo.aplicar(montagem.decapar, fase, ponta, 11);
+        jogo.aplicar(montagem.ligar, fase, ponta, b);
+        jogo.aplicar(montagem.apertar, b);
+      }
+      return r.fioId;
     },
     acionar: (id) => jogo.aplicar(alternarComponente, id),
     interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),

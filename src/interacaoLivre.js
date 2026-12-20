@@ -10,7 +10,7 @@ import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
-  removerFio, resolverLivre,
+  removerFio, resolverLivre, pressionarPulsador,
 } from './jogo/livre.js';
 import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
@@ -223,24 +223,34 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (no && no !== QUADRO_ID) {
       const mod = moduloDe(no);
       const p = pontoDaCaixa(no);
+      if (mod?.tipo === 'pulsador') {
+        // Rodada 16: aperta o botao da campainha e solta sozinho.
+        jogo.aplicar(pressionarPulsador, p.id, true);
+        som?.tocar('interruptor');
+        setTimeout(() => jogo.aplicar(pressionarPulsador, p.id, false), 1200);
+        return;
+      }
+      if (mod?.tipo === 'campainha') return avisar('Campainha: toca quando recebe tensão — aperte o botão de campainha.', 1800);
       if (mod?.tipo.startsWith('interruptor')) {
         jogo.aplicar(alternarInterruptorLivre, p.id);
         som?.tocar('interruptor');
         return;
       }
-      if (mod?.tipo === 'tomada' || mod?.tipo === 'chuveiro') {
-        jogo.aplicar(alternarAparelho, p.id);
+      if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla' || mod?.tipo === 'chuveiro') {
+        jogo.aplicar(alternarAparelho, p.id, regras);
         const en = energiaLivre(estado(), fase, regras);
-        const ligado = mod.tipo === 'tomada' ? en.tomadas[p.id]?.aparelho : en.chuveiros[p.id]?.aparelho;
+        const t = en.tomadas[p.id];
+        const ligado = mod.tipo !== 'chuveiro' ? t?.aparelho : en.chuveiros[p.id]?.aparelho;
         som?.tocar('interruptor');
-        avisar(mod.tipo === 'tomada' ? (ligado ? 'Aparelho ligado na tomada (600 VA).' : 'Aparelho desligado da tomada.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1500);
+        // Rodada 16: cada clique troca o aparelho (geladeira, TV, ferro, micro-ondas, ar) e depois tira da tomada.
+        avisar(mod.tipo !== 'chuveiro' ? (ligado ? `${t.aparelhoNome ?? 'Aparelho'} (${t.potenciaW ?? 600} W) na tomada — ${tx('clique', 'Usar')} de novo troca.` : 'Tomada sem aparelho.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1800);
         return;
       }
       entrarClose(no);
       return;
     }
     if (no === QUADRO_ID) return void entrarClose(QUADRO);
-    if (no === PADRAO_ID) return avisar('Padrão de entrada: passe o conduíte daqui até o quadro e os fios do cabo de entrada (a ponta aqui liga sozinha pela cor).', 3200);
+    if (no === PADRAO_ID) return void entrarClose(LUGAR_PADRAO); // rodada 16: as pontas do cabo de entrada ligam a mao aqui
     avisar(tx('Mire num disjuntor, interruptor, tomada ou caixa e clique.', 'Mire num disjuntor, interruptor, tomada ou caixa e toque em Usar.'), 1800);
   }
 
@@ -377,8 +387,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         return avisar(r.leitura ? `Alicate no ${r.sub.toLowerCase()}: ${r.leitura}.` : 'Alicate: mire num fio (ponta no quadro ou na caixa).', 2200);
       }
       const no = noMirado();
-      if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1500);
-      entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
+      if (!no) return avisar('Mire numa caixa ou no quadro.', 1500);
+      entrarClose(no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no, FERR_CLOSE[f]);
       return;
     }
     if (it.tipo === 'ponto') return colocarItemPonto(it);
@@ -388,6 +398,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         som?.tocar('rasgar');
         avisar(`${it.nome} embutido. Agora o geral (disjuntor 2P) e o cabo de entrada do padrão.`, 2600);
       }
+      return;
+    }
+    if (it.tipo === 'pecaQuadro') {
+      // Rodada 16: barramento ou pente: abre o close do quadro com a peca na mao (o jogador escolhe onde).
+      if (!estado().livre?.quadro) return avisar('Ainda não tem quadro: escolha um QDC no Material e embuta numa parede.', 2200);
+      if (noMirado() !== QUADRO_ID) return avisar(`Mire no quadro para montar: ${it.nome.toLowerCase()}.`, 1800);
+      if (entrarClose(QUADRO, 'mao')) montagem()?.armar(it.dados);
       return;
     }
     if (it.tipo === 'componente') {
@@ -418,8 +435,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   function abrir() {
     if (!ativo()) return;
     const no = noMirado();
-    if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1400);
-    entrarClose(no === QUADRO_ID ? QUADRO : no);
+    if (!no) return avisar('Mire numa caixa ou no quadro.', 1400);
+    entrarClose(no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no);
   }
 
   /** Clique direito / Delete: desfaz o passo do tracado, cancela o fio ou tira o mirado. */
@@ -467,8 +484,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (!energiaCache || energiaCache.e !== estado()) energiaCache = { e: estado(), v: energiaLivre(estado(), fase, regras) };
     return energiaCache.v;
   }
+  let campainhasAntes = new Set();
   function redesenhar() {
     const en = energia();
+    // Rodada 16: a cigarra toca quando passa a ter tensao.
+    const agora = new Set(en.campainhas ?? []);
+    if ([...agora].some((id) => !campainhasAntes.has(id))) som?.tocar('campainha');
+    campainhasAntes = agora;
     cena.desenharEletrica(estado(), { tracado: ui.tracado, aquecidos: new Set(en.eletrodutosQuentes) });
     cena.desenharMontagem(estado(), { ativo: true, foco: montagem()?.onde ?? null, fase: faseAgora() });
     livre3d.aplicar(estado(), en);
@@ -551,6 +573,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (!pq) return { texto: `${it.nome}: vai embutido numa parede`, erro: true };
       return pq.valido ? { texto: `${clique} para embutir o ${it.nome}` } : { texto: validarQuadroTexto(it), erro: true };
     }
+    if (it.tipo === 'pecaQuadro') {
+      if (!estado().livre?.quadro) return { texto: 'Sem quadro ainda: escolha um QDC no Material', erro: true };
+      return noMirado() === QUADRO_ID ? { texto: `${clique}: abre o quadro para montar ${it.nome.toLowerCase()}` } : { texto: `${it.nome}: mire no quadro` };
+    }
     if (it.tipo === 'componente') {
       if (!estado().livre?.quadro) return { texto: 'Sem quadro ainda: escolha um QDC no Material', erro: true };
       return noMirado() === QUADRO_ID ? { texto: `${clique} para encaixar ${it.nome} no trilho` } : { texto: `${it.nome}: mire no quadro` };
@@ -575,7 +601,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     }
     const f = it.dados.ferramenta;
     if (f === 'mao') {
-      if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: 'Entrada do padrão: daqui sai o conduíte do cabo de entrada até o quadro' };
+      if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: `Padrão de entrada — ${clique.toLowerCase()} ou ${tx('E', 'Abrir')}: ligar os fios do cabo de entrada (F, N e haste)` };
       if (alvo?.acionar) {
         const s = en.componentes[alvo.acionar] ?? 'desligado';
         return { texto: `${nomeAcionavel(alvo.acionar)} · ${s} — ${clique.toLowerCase()} ${s === 'ligado' ? 'desliga' : s === 'desarmado' ? 'rearma' : 'liga'}` };
@@ -585,7 +611,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         const mod = moduloDe(no);
         const p = pontoDaCaixa(no);
         if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
-        if (mod?.tipo === 'tomada') {
+        if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla') {
           const t = en.tomadas[p.id];
           return { texto: `Tomada ${t?.tensaoV > 150 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${t?.aparelho ? ' · aparelho ligado' : ''} — ${clique.toLowerCase()} liga/desliga aparelho`, led: { ponto: p, ligado: t?.tensaoV > 150 } };
         }

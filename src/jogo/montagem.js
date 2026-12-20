@@ -23,6 +23,17 @@ export const ETIQUETAS_LIVRE = Object.freeze(['LUZ', 'TUG', 'CHUV.', 'TUE', 'COZ
 /** Trilho DIN e barramentos do quadro do banheiro (30 x 40 cm). O geral fica fora do trilho, ja ligado. */
 export const QUADRO_PADRAO = Object.freeze({ modulosDin: 12, larguraModuloMm: 18, furosBarra: 8 });
 
+/**
+ * Rodada 16 (Livre): o padrao de entrada e um lugar como uma caixa ('padrao'), com 3 bornes fixos na caixa de medicao:
+ * saida do disjuntor do padrao (F), neutro da concessionaria (N) e a haste de terra (PE). Nada liga sozinho.
+ */
+export const PADRAO_LUGAR = 'padrao';
+export const BORNES_PADRAO = Object.freeze([
+  { nome: 'F', rotulo: 'F', papel: 'fase', pos: { x: -14, y: 0 } },
+  { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 2, y: 0 } },
+  { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 16, y: 0 } },
+]);
+
 // Papel de cada borne (o que a verificacao espera nele):
 // fase | neutro | terra (tomada, chuveiro, plafon), carga (centro do bocal: fase ou retorno),
 // chave (bornes do interruptor: fase de um lado, retorno do outro).
@@ -52,6 +63,48 @@ export const MODULOS = Object.freeze({
       { nome: 'R2', rotulo: '2', papel: 'chave', pos: { x: 8, y: -12 } },
     ],
   },
+  // Rodada 16: intermediario (four-way): duas travessas. Posicao 1: A1-B1 e A2-B2; posicao 2: cruzado (A1-B2, A2-B1).
+  'interruptor-intermediario': {
+    nome: 'Interruptor intermediário',
+    bornes: [
+      { nome: 'A1', rotulo: 'A1', papel: 'chave', pos: { x: -8, y: 12 } },
+      { nome: 'A2', rotulo: 'A2', papel: 'chave', pos: { x: 8, y: 12 } },
+      { nome: 'B1', rotulo: 'B1', papel: 'chave', pos: { x: -8, y: -12 } },
+      { nome: 'B2', rotulo: 'B2', papel: 'chave', pos: { x: 8, y: -12 } },
+    ],
+  },
+  // Rodada 16: modulos combinados num espelho 4x2 (o jogador escolhe a combinacao no close da caixa).
+  'tomada-dupla': {
+    nome: 'Tomada dupla 2P+T',
+    bornes: [
+      { nome: 'F1', rotulo: 'L1', papel: 'fase', pos: { x: -9, y: 10 } }, { nome: 'N1', rotulo: 'N1', papel: 'neutro', pos: { x: 9, y: 10 } }, { nome: 'PE1', rotulo: '⏚1', papel: 'terra', pos: { x: 0, y: 22 } },
+      { nome: 'F2', rotulo: 'L2', papel: 'fase', pos: { x: -9, y: -14 } }, { nome: 'N2', rotulo: 'N2', papel: 'neutro', pos: { x: 9, y: -14 } }, { nome: 'PE2', rotulo: '⏚2', papel: 'terra', pos: { x: 0, y: -24 } },
+    ],
+  },
+  'interruptor-tomada': {
+    nome: 'Interruptor + tomada',
+    bornes: [
+      { nome: 'L', rotulo: 'L', papel: 'chave', pos: { x: -8, y: 20 } }, { nome: 'R', rotulo: '↑', papel: 'chave', pos: { x: 8, y: 20 } },
+      { nome: 'F', rotulo: 'L', papel: 'fase', pos: { x: -9, y: -10 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: -10 } }, { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 0, y: -22 } },
+    ],
+  },
+  'interruptor-duplo': {
+    nome: 'Interruptor duplo (2 teclas)',
+    bornes: [
+      { nome: 'L1', rotulo: 'L1', papel: 'chave', pos: { x: -8, y: 18 } }, { nome: 'R1', rotulo: '↑1', papel: 'chave', pos: { x: 8, y: 18 } },
+      { nome: 'L2', rotulo: 'L2', papel: 'chave', pos: { x: -8, y: -18 } }, { nome: 'R2', rotulo: '↑2', papel: 'chave', pos: { x: 8, y: -18 } },
+    ],
+  },
+  cego: { nome: 'Módulo cego (espelho cego)', bornes: [] },
+  // Rodada 16: campainha. Pulsador (fecha L-R so enquanto aperta) e a cigarra (carga entre F e N, toca com tensao).
+  pulsador: {
+    nome: 'Botão de campainha (pulsador)',
+    bornes: [{ nome: 'L', rotulo: 'L', papel: 'chave', pos: { x: 0, y: 12 } }, { nome: 'R', rotulo: '↑', papel: 'chave', pos: { x: 0, y: -12 } }],
+  },
+  campainha: {
+    nome: 'Campainha (cigarra)',
+    bornes: [{ nome: 'F', rotulo: 'F', papel: 'carga', pos: { x: -9, y: 0 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: 0 } }],
+  },
   bocal: {
     nome: 'Bocal E27',
     bornes: [
@@ -76,9 +129,11 @@ export const MODULOS = Object.freeze({
     ],
   },
 });
-export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS));
+/** Rodada 16: modulos que so existem no Livre (a Obra guiada e o catalogo da montagem nao mudam). */
+export const MODULOS_SO_LIVRE = Object.freeze(new Set(['interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha']));
+export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS).filter((t) => !MODULOS_SO_LIVRE.has(t)));
 const CORRENTES_TOMADA = [10, 20];
-const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'chuveiro']);
+const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', 'chuveiro']);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
 
 // Componentes do trilho. largura em modulos DIN (18 mm).
@@ -160,7 +215,7 @@ function pontasLivres(estado) {
       continue;
     }
     for (const onde of [f.de, f.ate]) {
-      if (onde === 'padrao') continue; // a ponta no padrao de entrada liga sozinha pela cor (docs/LIVRE.md)
+      // Rodada 16: a ponta no padrao de entrada e ligada a mao no close do padrao (bornes F, N e PE).
       r.push({ id: `${f.id}@${onde}`, fioId: f.id, circuitoId: f.id, funcao: funcaoDaCor(f.cor), indice: 0, cor: f.cor, secaoMm2: f.secaoMm2, onde, pontoId: onde === QUADRO ? null : String(onde).slice(3) });
     }
   }
@@ -181,6 +236,7 @@ export function caixasComFios(estado, fase, pontas = fiosDaObra(estado, fase)) {
 // ---------- bornes ----------
 /** Bornes do modulo da caixa: [{ id: 'mod:<caixa>:<nome>', nome, rotulo, papel, pos }] (vazio sem modulo). */
 export function bornesDaCaixa(estado, cx) {
+  if (cx === PADRAO_LUGAR) return BORNES_PADRAO.map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));
   const mod = caixaDe(estado, cx).modulo;
   if (!mod) return [];
   return MODULOS[mod.tipo].bornes.map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));
@@ -234,13 +290,63 @@ function bornesDoComponente(t) {
  */
 export function bornesDoQuadro(estado) {
   const r = [];
-  for (const t of ordenarTrilho(montagemDe(estado).quadro.trilho)) r.push(...bornesDoComponente(t));
+  const q = montagemDe(estado).quadro;
+  for (const t of ordenarTrilho(q.trilho)) r.push(...bornesDoComponente(t));
+  if (estado.modo === 'livre') {
+    // Rodada 16: o QDC vem vazio; os barramentos sao pecas avulsas que o jogador prende no fundo (posicao livre).
+    for (const b of q.barramentos ?? []) r.push(...bornesDoBarramento(b));
+    return r;
+  }
   for (const barra of ['neutro', 'terra']) {
     const y = barra === 'neutro' ? GEOMETRIA_QUADRO.barraNeutro.yMm : GEOMETRIA_QUADRO.barraTerra.yMm;
     for (let n = 1; n <= QUADRO_PADRAO.furosBarra; n++) r.push({ id: `barra-${barra}:${n}`, lado: 'barra', barra, furo: n, pos: { x: GEOMETRIA_QUADRO.furo(n), y } });
   }
   return r;
 }
+
+// ---------- rodada 16 (Livre): barramentos avulsos e pente ----------
+/** Passo entre furos do barramento (mm) e onde fica o furo n: pos = centro da fileira de furos (mm, referencial do quadro). */
+export const PASSO_FURO_MM = 14;
+export const FUROS_BARRAMENTO = Object.freeze([8, 12]);
+export const xFuro = (b, n) => b.pos.x + (n - (b.furos + 1) / 2) * PASSO_FURO_MM;
+/** Bornes do barramento B: 'barra-<tipo>-<id>:<n>' (a cor so diz o que ele deveria ser; quem decide e o que se liga). */
+export function bornesDoBarramento(b) {
+  const r = [];
+  for (let n = 1; n <= b.furos; n++) r.push({ id: `barra-${b.tipo}-${b.id}:${n}`, lado: 'barra', barra: b.tipo, barramentoId: b.id, furo: n, pos: { x: xFuro(b, n), y: b.pos.y } });
+  return r;
+}
+/** Id do barramento de um borne ('barra-neutro-B1:3' -> 'B1'), ou null. */
+export const barramentoDoBorne = (borne) => String(borne).match(/^barra-(?:neutro|terra)-([^:]+):/)?.[1] ?? null;
+export const POLOS_PENTE = Object.freeze({ min: 2, max: 12 });
+/**
+ * Pinos do pente { id, fases: 1|2, polos, posicao } no trilho: um por modulo DIN coberto, no borne de ENTRADA do
+ * componente daquele modulo. Pente bifasico: os pinos alternam a barra (0, 1, 0, 1...). [{ modulo, barra, borne|null }].
+ */
+export function pinosDoPente(trilho, pente) {
+  const r = [];
+  for (let k = 0; k < pente.polos; k++) {
+    const mod = pente.posicao + k;
+    const t = trilho.find((x) => mod >= x.posicao && mod < x.posicao + larguraDe(x.componente));
+    let borne = null;
+    if (t) {
+      const c = t.componente;
+      const polo = mod - t.posicao + 1;
+      const umPolo = c.tipo === 'dps' || (c.tipo === 'disjuntor' && c.polos === 1);
+      borne = umPolo ? (polo === 1 ? `dj:${c.id}:in` : null) : `dj:${c.id}:in:${polo}`;
+    }
+    r.push({ modulo: mod, barra: pente.fases === 2 ? k % 2 : 0, borne });
+  }
+  return r;
+}
+/** Bornes com pino de pente: Map borne -> { penteId, barra }. */
+export function bornesSobPente(estado) {
+  const q = montagemDe(estado).quadro;
+  const r = new Map();
+  for (const p of q.pentes ?? []) for (const pino of pinosDoPente(q.trilho, p)) if (pino.borne) r.set(pino.borne, { penteId: p.id, barra: pino.barra });
+  return r;
+}
+/** Quantos fios cabem no borne: o pino do pente ocupa um lugar (rodada 16). */
+export const capacidadeDoBorne = (estado, borne) => MAX_FIOS_POR_BORNE - (estado.modo === 'livre' && bornesSobPente(estado).has(borne) ? 1 : 0);
 
 const soEmendas = (ligs) => ligs.filter((l) => String(l.borne).startsWith('em:')); // trocar o modulo nao mexe nas emendas
 // ---------- emendas (rodada 12): conector de alavanca e emenda torcida com fita, so dentro de caixa ----------
@@ -407,7 +513,7 @@ export function ligar(estado, fase, fio, borne) {
       borne = livre.id;
     }
   }
-  if (l.ligacoes.filter((k) => k.borne === borne && k.fio !== fio).length >= MAX_FIOS_POR_BORNE) return estado;
+  if (l.ligacoes.filter((k) => k.borne === borne && k.fio !== fio).length >= capacidadeDoBorne(estado, borne)) return estado;
   return comLocal(estado, p.onde, (k) => ({ ...k, ligacoes: [...k.ligacoes.filter((x) => x.fio !== fio), { fio, borne, apertado: false }] }));
 }
 
@@ -468,9 +574,9 @@ export function encaixarComponente(estado, componente, posicao) {
 
 /**
  * Modo Livre (docs/LIVRE.md): o geral e o disjuntor 2P mais a esquerda do trilho (o jogador poe e liga; nao ha
- * geral automatico). O pente sai da saida dele e encaixa nas entradas dos componentes ENCOSTADOS a direita (um
- * modulo vago interrompe o pente). Devolve { geral: { posicao, componente } | null, alimentados: [{ posicao, componente }] }
- * (na ordem do trilho).
+ * geral automatico). Rodada 16: o pente automatico acabou (o jogador encaixa o pente dele: pinosDoPente); isto so
+ * acha o geral e, na migracao do save v5, o que o pente automatico alimentava (os ENCOSTADOS a direita do geral).
+ * Devolve { geral: { posicao, componente } | null, alimentados: [{ posicao, componente }] } (na ordem do trilho).
  */
 export function penteDoTrilho(trilho) {
   const ordem = [...trilho].sort((a, b) => a.posicao - b.posicao);

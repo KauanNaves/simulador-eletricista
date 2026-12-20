@@ -15,12 +15,12 @@ import {
   FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
   descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
   ocupacaoTrilho, dicaCaixa, dicaQuadro, empilhar, areaLivre, tituloDoLugar, botoesDoLugar, motivoNaoFixar, opcoesEtiqueta,
-  nomeComponente, nomeFuncao, inventarioEmendas, botoesRabicho,
+  nomeComponente, nomeFuncao, inventarioEmendas, botoesRabicho, CATEGORIAS_QUADRO_LIVRE,
 } from './ui/closeLogica.js';
 import { criarCloseUi } from './ui/closeUi.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { fiosDaObra } from './jogo/montagem.js';
-import { criarRabicho, removerFio, resolverLivre } from './jogo/livre.js';
+import { criarRabicho, removerFio, resolverLivre, colocarBarramento, removerBarramento, colocarPente, removerPente, validarBarramento } from './jogo/livre.js';
 import { medirTensao, medirContinuidade, medirCorrente, detectar, noDaPonta, fioDaPontaId, opcoesMedicao } from './jogo/medicao.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
@@ -53,6 +53,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     medicao: null, // 'multimetro' | 'detector' | null
     sondas: [], // [{ alvoId, no, fio, rotulo }]: ponta vermelha e preta (multimetro), ou o ponto do detector/alicate
     medidaChave: null, // ultima medicao que tocou bip / faisca (nao repete a cada quadro)
+    penteFases: 1, // rodada 16: pente do inventario (1 ou 2 fases, 2 a 12 polos)
+    pentePolos: 4,
   };
   const opcMed = opcoesMedicao(regras);
   const estado = () => jogo.estado;
@@ -113,6 +115,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     aoCategoria: (c) => (ui.categoria = c),
     aoPolos: (n) => (ui.polos = n),
     aoCurva: (c) => (ui.curva = c),
+    aoOpcao: (id) => {
+      // Rodada 16: opcoes do pente (fases e corte em polos).
+      if (id === 'pente-1' || id === 'pente-2') ui.penteFases = Number(id.slice(-1));
+      else if (id === 'pente-menos') ui.pentePolos = Math.max(2, ui.pentePolos - 1);
+      else if (id === 'pente-mais') ui.pentePolos = Math.min(12, ui.pentePolos + 1);
+      if (ui.armado?.pente) ui.armado = itensDoInventario()[0];
+    },
     aoEtiqueta: (id) => {
       if (ui.etiquetando) {
         aplicar(etiquetar, ui.etiquetando, id);
@@ -157,6 +166,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   close.ao('saiu', () => {
     if (!ui.onde) return;
     cancelarGesto();
+    ui.armado = null;
+    m3d.fantasmaPeca?.(null);
     ui.onde = null;
     ui.selecionado = null;
     ui.medicao = null;
@@ -201,7 +212,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const d = desc();
     const b = d.bornes.find((k) => k.id === borne);
     if (!b) return null;
-    if (b.papel !== 'emenda') return b.cheio && !b.fios.includes(fio) ? 'Esse borne já tem 2 fios.' : null;
+    if (b.papel !== 'emenda') return b.cheio && !b.fios.includes(fio) ? (b.pente ? 'Esse borne já tem o pente e 1 fio: o máximo são 2 condutores por borne.' : 'Esse borne já tem 2 fios (o máximo por borne): use um barramento ou o pente.') : null;
     const em = d.emendas.find((e) => e.id === b.emenda);
     if (em?.tipo === 'torcida' && em.torcaoS > 0) return 'Emenda já torcida: tire uma ponta (Mão no fio) para refazer.';
     const livres = d.bornes.filter((k) => k.emenda === b.emenda && !k.fios.length).length;
@@ -292,6 +303,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         som.tocar('encaixe');
         avisar(`Rabicho ${ultimo} tirado.`, 1600);
       }
+    } else if (id === 'remover-barramento' || id === 'remover-pente') {
+      const lista = id === 'remover-barramento' ? d.barramentos : d.pentes;
+      const ultimo = lista?.at(-1);
+      if (ultimo && aplicar(id === 'remover-barramento' ? removerBarramento : removerPente, ultimo.id)) {
+        som.tocar('encaixe');
+        avisar(`${id === 'remover-barramento' ? 'Barramento' : 'Pente'} ${ultimo.id} tirado${id === 'remover-barramento' ? ' (os fios dele ficam soltos)' : ''}. Ctrl+Z desfaz.`, 2000);
+      }
     } else if (id === 'remover-emenda') {
       const ultima = d.emendas?.at(-1);
       if (ultima && aplicar(removerEmenda, ui.onde, ultima.id)) {
@@ -302,10 +320,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   }
 
   function itensDoInventario() {
-    if (ui.onde === QUADRO) return inventarioQuadro(regras, { categoria: ui.categoria, polos: ui.polos, curva: ui.curva });
+    if (ui.onde === QUADRO) return inventarioQuadro(regras, { categoria: ui.categoria, polos: ui.polos, curva: ui.curva, penteFases: ui.penteFases, pentePolos: ui.pentePolos });
     // Caixa: modulos (sem modulo) e, no Livre, as emendas (com ou sem modulo, enquanto a caixa esta aberta).
     const d = desc();
-    return [...(d.modulo ? [] : inventarioModulos(regras)), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
+    if (d.padrao) return [];
+    return [...(d.modulo ? [] : inventarioModulos(regras, { livre: d.livre })), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
   }
 
   // Inventario: na caixa, toque encaixa o modulo; no quadro, arrastar ate o trilho (ou tocar e depois tocar no trilho).
@@ -329,6 +348,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (desc().tampa) return avisar('Abra a tampa para mexer no trilho.');
+    if (item.barramento) {
+      // Rodada 16: o barramento vai em posicao livre no fundo; o fantasma segue o ponteiro e o toque prende.
+      ui.armado = ui.armado?.chave === item.chave ? null : item;
+      if (ui.armado) avisar(`${item.nome}: toque no fundo do quadro onde quer prender (acima ou abaixo do trilho).`, 2600);
+      else m3d.fantasmaPeca(null);
+      return;
+    }
     if (!e) {
       ui.armado = ui.armado?.chave === item.chave ? null : item;
       return;
@@ -337,6 +363,18 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   }
 
   function encaixarItem(item, posicao) {
+    if (item.pente) {
+      let r = null;
+      if (aplicar((x) => (r = colocarPente(x, item.pente, posicao)).estado)) {
+        som.tocar('encaixe');
+        ui.armado = null;
+        m3d.fantasmaPeca(null);
+        avisar(`Pente ${r.penteId} encaixado: agora leve um rabicho da saída do geral (ou do DR) a um dos bornes dele.`, 2800);
+        return true;
+      }
+      avisar(r?.erro ?? 'O pente não cabe aí.', 2200);
+      return false;
+    }
     if (aplicar(encaixarComponente, item.componente, posicao)) {
       som.tocar('disjuntorLiga');
       ui.armado = null;
@@ -352,14 +390,28 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       if (!a.movido && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) > LIMIAR_ARRASTO_PX) a.movido = true;
       if (!a.movido) return;
       const q = montagemDe(estado()).quadro;
-      const pos = encaixeNoTrilho(m3d.centrosTrilho(), e.clientX, e.clientY, a.item.largura, ocupacaoTrilho(q.trilho), raioPx() * 2.2);
+      const ocup = a.item.pente ? (q.pentes ?? []).map((k) => ({ de: k.posicao, ate: k.posicao + k.polos })) : ocupacaoTrilho(q.trilho);
+      const pos = encaixeNoTrilho(m3d.centrosTrilho(), e.clientX, e.clientY, a.item.largura, ocup, raioPx() * 2.2);
       if (pos !== a.posicao && pos != null) som.tocar('encaixe');
       a.posicao = pos;
-      m3d.fantasma(a.item.componente, pos);
+      if (a.item.pente) m3d.fantasmaPeca(a.item.pente ? { pente: a.item.pente } : null, pos);
+      else m3d.fantasma(a.item.componente, pos);
       tela.chipArrasto({ texto: `${a.item.nome} · ${a.item.precoTexto}`, x: e.clientX, y: e.clientY, encaixa: pos != null });
       return;
     }
     const g = ui.gesto;
+    if (!g && ui.onde === QUADRO && ui.armado && (ui.armado.barramento || ui.armado.pente) && close.ativo && !close.emTransicao) {
+      // Rodada 16: previa fantasma da peca armada sob o ponteiro (barramento no fundo, pente no trilho).
+      if (ui.armado.barramento) {
+        const p = m3d.pontoNoQuadro(e.clientX, e.clientY);
+        const s5 = p && { x: Math.round(p.x / 5) * 5, y: Math.round(p.y / 5) * 5 };
+        m3d.fantasmaPeca({ barramento: ui.armado.barramento }, s5, !!s5 && !validarBarramento(estado(), ui.armado.barramento, s5));
+      } else {
+        const q = montagemDe(estado()).quadro;
+        const pos = encaixeNoTrilho(m3d.centrosTrilho(), e.clientX, e.clientY, ui.armado.largura, (q.pentes ?? []).map((k) => ({ de: k.posicao, ate: k.posicao + k.polos })), raioPx() * 2.2);
+        m3d.fantasmaPeca({ pente: ui.armado.pente }, pos);
+      }
+    }
     if (!g && ui.onde && close.ativo && !close.emTransicao && e.pointerType === 'mouse') {
       // Passar o mouse numa ponta de fio: nome do fio e etiqueta (as duas pontas mostram a mesma).
       const cands = m3d.naTela(ui.onde);
@@ -396,6 +448,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!a || e.pointerId !== a.pointerId) return;
     ui.arrastoInv = null;
     m3d.fantasma(null);
+    if (a?.item?.pente) m3d.fantasmaPeca(null);
     tela.chipArrasto(null);
     if (e.type === 'pointercancel') return;
     if (!a.movido) {
@@ -413,6 +466,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
     if (ui.medicao) return; // medindo: toque curto encosta a ponta de prova (evento 'toque'); arrastar orbita
+    if (ui.onde === QUADRO && (ui.armado?.pente || ui.armado?.barramento)) return; // rodada 16: o toque solta a peca armada
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvo = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
@@ -539,9 +593,21 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
     if (ui.medicao) return void medirNoToque(x, y);
+    if (ui.onde === QUADRO && ui.armado?.barramento) {
+      let r = null;
+      const p = m3d.pontoNoQuadro(x, y);
+      if (p && aplicar((k) => (r = colocarBarramento(k, ui.armado.barramento, p)).estado)) {
+        som.tocar('catraca', { cliques: 4 });
+        avisar(`Barramento ${r.barramentoId} preso. Ele vira neutro ou terra pelo que você ligar nele.`, 2600);
+        ui.armado = null;
+        m3d.fantasmaPeca(null);
+      } else avisar(r?.erro ?? 'Toque no fundo do quadro.', 2200);
+      return;
+    }
     if (ui.onde === QUADRO && ui.armado) {
       const q = montagemDe(estado()).quadro;
-      const pos = encaixeNoTrilho(m3d.centrosTrilho(), x, y, ui.armado.largura, ocupacaoTrilho(q.trilho), raioPx() * 2.2);
+      const ocup = ui.armado.pente ? (q.pentes ?? []).map((k) => ({ de: k.posicao, ate: k.posicao + k.polos })) : ocupacaoTrilho(q.trilho);
+      const pos = encaixeNoTrilho(m3d.centrosTrilho(), x, y, ui.armado.largura, ocup, raioPx() * 2.2);
       if (pos != null) return void encaixarItem(ui.armado, pos);
     }
     const d = desc();
@@ -656,6 +722,28 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     return { ...base, leitura: c.texto, sub: `${sub}${c.continuidade ? ' · bip' : ''}` };
   }
 
+  const opcoesPente = () => [
+    { id: 'pente-1', texto: 'monofásico', ativo: ui.penteFases === 1 },
+    { id: 'pente-2', texto: 'bifásico', ativo: ui.penteFases === 2 },
+    { id: 'pente-menos', texto: '−', ativo: false },
+    { id: 'pente-polos', texto: `${ui.pentePolos} polos`, ativo: true, rotulo: true },
+    { id: 'pente-mais', texto: '+', ativo: false },
+  ];
+  /** Rodada 16: arma uma peca do quadro vinda da barra do jogo ({ barramento } | { pente }). */
+  function armar(dados) {
+    if (ui.onde !== QUADRO) return;
+    if (dados?.barramento) {
+      ui.categoria = 'barramento';
+      ui.armado = inventarioQuadro(regras, { categoria: 'barramento' }).find((i) => i.barramento.tipo === dados.barramento.tipo && i.barramento.furos === dados.barramento.furos) ?? null;
+      if (ui.armado) avisar(`${ui.armado.nome}: toque no fundo do quadro onde quer prender.`, 2600);
+    } else if (dados?.pente) {
+      ui.categoria = 'pente';
+      ui.penteFases = dados.pente.fases;
+      ui.armado = itensDoInventario()[0];
+      avisar(`Pente: escolha quantos polos (− +) e toque no trilho, em cima das entradas dos disjuntores.`, 2800);
+    }
+  }
+
   // ---------- a cada quadro ----------
   let chaveUi = '';
   function renderUi(forcar = false) {
@@ -667,7 +755,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       pendencias: d.pendencias.map((p) => p.texto),
       ferramenta: ui.ferramenta,
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
-      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
+      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva,
+        ...(ui.onde === QUADRO && estado().modo === 'livre' ? { categorias: CATEGORIAS_QUADRO_LIVRE, opcoes: ui.categoria === 'pente' ? opcoesPente() : null } : {}) },
       botoes: [...botoesDoLugar(d), ...botoesRabicho(d, { livre: estado().modo === 'livre', fio: fioDaBarra(), comprimentoCm: ui.rabichoCm }),
         ...(estado().modo === 'livre' && ui.selecionado && ui.ferramenta === 'mao' ? [{ id: 'remover-fio', texto: 'Tirar fio', ativo: true }] : [])],
       podeDesfazer: ui.historico.length > 0,
@@ -768,6 +857,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     entrar,
     sair,
     desfazer,
+    armar,
     ferramenta,
     get onde() {
       return ui.onde;
