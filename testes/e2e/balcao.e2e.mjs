@@ -166,7 +166,8 @@ try {
   await sim(() => window.sim.clicar());
   await espera(300);
   const el = await sim((cx) => window.sim.estado().instalacao.eletrodutos.find((e) => e.ate === cx || e.de === cx), cx);
-  const noPiso = el?.caminho.filter((p) => p.normal.y === 1).length ?? 0;
+  // Rodada 11 (VALIDACAO 99): no contrapiso o trecho e reto (diagonal); os pes guardam a normal da parede.
+  const noPiso = el?.caminho.filter((p) => p.y < 0).length ?? 0;
   const naLaje = el?.caminho.some((p) => p.y >= 269) ?? true;
   ok(el && noPiso >= 1 && !naLaje, `conduíte quadro → tomada do balcão pelo contrapiso (${el?.id}: ${noPiso} ponto(s) no piso, laje ${naLaje})`);
   const canaletas = await sim(() => {
