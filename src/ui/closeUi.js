@@ -119,8 +119,9 @@ export function criarCloseUi(raiz, cb) {
     const inv = vm.inventario ?? { tipo: 'nenhum', itens: [] };
     filtros.hidden = inv.tipo !== 'quadro';
     if (inv.tipo === 'quadro') {
-      trocar(categorias, { c: inv.categoria }, () => CATEGORIAS_QUADRO.map((c) => h('button', { type: 'button', role: 'tab', class: `cl-filtro${c.id === inv.categoria ? ' ativo' : ''}`, 'aria-selected': String(c.id === inv.categoria), 'data-categoria': c.id, onclick: () => cb.aoCategoria(c.id) }, c.nome)));
-      trocar(opcoes, { c: inv.categoria, p: inv.polos, k: inv.curva }, () => inv.categoria !== 'disjuntor' ? [] : [
+      const cats = inv.categorias ?? CATEGORIAS_QUADRO; // rodada 16: no Livre tambem Barramento e Pente
+      trocar(categorias, { c: inv.categoria, n: cats.length }, () => cats.map((c) => h('button', { type: 'button', role: 'tab', class: `cl-filtro${c.id === inv.categoria ? ' ativo' : ''}`, 'aria-selected': String(c.id === inv.categoria), 'data-categoria': c.id, onclick: () => cb.aoCategoria(c.id) }, c.nome)));
+      trocar(opcoes, { c: inv.categoria, p: inv.polos, k: inv.curva, o: inv.opcoes ?? null }, () => inv.opcoes ? inv.opcoes.map((o) => (o.rotulo ? h('span', { class: 'cl-filtro ativo', 'data-opcao': o.id }, o.texto) : h('button', { type: 'button', class: `cl-filtro${o.ativo ? ' ativo' : ''}`, 'data-opcao': o.id, onclick: () => cb.aoOpcao?.(o.id) }, o.texto))) : inv.categoria !== 'disjuntor' ? [] : [
         ...[1, 2].map((n) => h('button', { type: 'button', class: `cl-filtro${n === inv.polos ? ' ativo' : ''}`, 'data-polos': n, onclick: () => cb.aoPolos(n) }, `${n}P`)),
         h('span', { class: 'cl-sep' }),
         ...['B', 'C'].map((c) => h('button', { type: 'button', class: `cl-filtro${c === inv.curva ? ' ativo' : ''}`, 'data-curva': c, onclick: () => cb.aoCurva(c) }, `curva ${c}`)),

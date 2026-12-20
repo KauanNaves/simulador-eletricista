@@ -240,7 +240,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return;
     }
     if (no === QUADRO_ID) return void entrarClose(QUADRO);
-    if (no === PADRAO_ID) return avisar('Padrão de entrada: passe o conduíte daqui até o quadro e os fios do cabo de entrada (a ponta aqui liga sozinha pela cor).', 3200);
+    if (no === PADRAO_ID) return void entrarClose(LUGAR_PADRAO); // rodada 16: as pontas do cabo de entrada ligam a mao aqui
     avisar(tx('Mire num disjuntor, interruptor, tomada ou caixa e clique.', 'Mire num disjuntor, interruptor, tomada ou caixa e toque em Usar.'), 1800);
   }
 
@@ -377,8 +377,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         return avisar(r.leitura ? `Alicate no ${r.sub.toLowerCase()}: ${r.leitura}.` : 'Alicate: mire num fio (ponta no quadro ou na caixa).', 2200);
       }
       const no = noMirado();
-      if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1500);
-      entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
+      if (!no) return avisar('Mire numa caixa ou no quadro.', 1500);
+      entrarClose(no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no, FERR_CLOSE[f]);
       return;
     }
     if (it.tipo === 'ponto') return colocarItemPonto(it);
@@ -388,6 +388,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         som?.tocar('rasgar');
         avisar(`${it.nome} embutido. Agora o geral (disjuntor 2P) e o cabo de entrada do padrão.`, 2600);
       }
+      return;
+    }
+    if (it.tipo === 'pecaQuadro') {
+      // Rodada 16: barramento ou pente: abre o close do quadro com a peca na mao (o jogador escolhe onde).
+      if (!estado().livre?.quadro) return avisar('Ainda não tem quadro: escolha um QDC no Material e embuta numa parede.', 2200);
+      if (noMirado() !== QUADRO_ID) return avisar(`Mire no quadro para montar: ${it.nome.toLowerCase()}.`, 1800);
+      if (entrarClose(QUADRO, 'mao')) montagem()?.armar(it.dados);
       return;
     }
     if (it.tipo === 'componente') {
@@ -418,8 +425,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   function abrir() {
     if (!ativo()) return;
     const no = noMirado();
-    if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1400);
-    entrarClose(no === QUADRO_ID ? QUADRO : no);
+    if (!no) return avisar('Mire numa caixa ou no quadro.', 1400);
+    entrarClose(no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no);
   }
 
   /** Clique direito / Delete: desfaz o passo do tracado, cancela o fio ou tira o mirado. */
@@ -551,6 +558,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (!pq) return { texto: `${it.nome}: vai embutido numa parede`, erro: true };
       return pq.valido ? { texto: `${clique} para embutir o ${it.nome}` } : { texto: validarQuadroTexto(it), erro: true };
     }
+    if (it.tipo === 'pecaQuadro') {
+      if (!estado().livre?.quadro) return { texto: 'Sem quadro ainda: escolha um QDC no Material', erro: true };
+      return noMirado() === QUADRO_ID ? { texto: `${clique}: abre o quadro para montar ${it.nome.toLowerCase()}` } : { texto: `${it.nome}: mire no quadro` };
+    }
     if (it.tipo === 'componente') {
       if (!estado().livre?.quadro) return { texto: 'Sem quadro ainda: escolha um QDC no Material', erro: true };
       return noMirado() === QUADRO_ID ? { texto: `${clique} para encaixar ${it.nome} no trilho` } : { texto: `${it.nome}: mire no quadro` };
@@ -575,7 +586,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     }
     const f = it.dados.ferramenta;
     if (f === 'mao') {
-      if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: 'Entrada do padrão: daqui sai o conduíte do cabo de entrada até o quadro' };
+      if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: `Padrão de entrada — ${clique.toLowerCase()} ou ${tx('E', 'Abrir')}: ligar os fios do cabo de entrada (F, N e haste)` };
       if (alvo?.acionar) {
         const s = en.componentes[alvo.acionar] ?? 'desligado';
         return { texto: `${nomeAcionavel(alvo.acionar)} · ${s} — ${clique.toLowerCase()} ${s === 'ligado' ? 'desliga' : s === 'desarmado' ? 'rearma' : 'liga'}` };

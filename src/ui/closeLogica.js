@@ -75,10 +75,21 @@ export const CATEGORIAS_QUADRO = Object.freeze([
  * Itens do quadro da categoria escolhida: [{ chave, componente, nome, preco, precoTexto, largura }].
  * filtro: { categoria: 'disjuntor'|'dr'|'idr'|'dps', polos: 1|2, curva: 'B'|'C' }.
  */
-export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C' } = {}) {
+/** Rodada 16 (Livre): o QDC vem vazio; o inventario do close tambem tem barramentos avulsos e o pente cortavel. */
+export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente' }]);
+const real2 = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C', penteFases = 1, pentePolos = 4 } = {}) {
   const cat = regras.montagem.catalogo.quadro;
   const correntes = (precos) => Object.keys(precos).map(Number).sort((a, b) => a - b);
   let r = [];
+  if (categoria === 'barramento') {
+    const P = regras.livre.precos.barramento;
+    return ['neutro', 'terra'].flatMap((tipo) => [8, 12].map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })));
+  }
+  if (categoria === 'pente') {
+    const preco = Math.round(regras.livre.precos.pentePorPolo[penteFases] * pentePolos * 100) / 100;
+    return [{ chave: `pente-${penteFases}-${pentePolos}`, pente: { fases: penteFases, polos: pentePolos }, nome: `Pente ${penteFases === 2 ? 'bifásico' : 'monofásico'} ${pentePolos} polos`, preco, precoTexto: real2(preco), largura: pentePolos }];
+  }
   if (categoria === 'disjuntor') {
     const precos = cat.disjuntor.precos[String(polos)]?.[curva] ?? {};
     r = correntes(precos).map((a) => ({ chave: `disjuntor-${polos}-${curva}-${a}`, componente: { tipo: 'disjuntor', polos, curva, correnteA: a }, nome: `${polos}P ${curva}${a}`, preco: precos[a] }));
@@ -253,6 +264,7 @@ export function dicaEmendas(desc, { ferramenta = 'mao', selecionado = null } = {
 }
 
 export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+  if (desc.padrao) return dicaFios(desc, { ferramenta, selecionado }, () => null, 'no F (fase), no N (neutro) ou no ⏚ (haste de terra)') ?? (desc.fios.length ? 'Padrão ligado ✓ — volte (Esc) e ligue o cabo no quadro.' : 'Passe os fios do cabo de entrada (padrão → quadro) antes.');
   if (!desc.modulo && desc.livre && (desc.ponto?.tipo === 'caixa' || desc.emendas?.length)) {
     const vias = (desc.emendas ?? []).length > 0;
     return dicaEmendas(desc, { ferramenta, selecionado }) ?? dicaFios(desc, { ferramenta, selecionado }, () => null, 'numa via livre da emenda')
@@ -277,6 +289,7 @@ export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {})
 /** Uma linha: o que fazer agora no quadro. */
 export function dicaQuadro(desc, { ferramenta = 'mao', selecionado = null } = {}) {
   if (!desc.trilho.length) return 'Arraste um disjuntor (ou o DR) da barra de baixo até o trilho.';
+  if (desc.barramentos && !desc.barramentos.length && !selecionado) return 'QDC vazio: em Barramento, escolha o de neutro (azul) e o de terra (verde) e toque no fundo do quadro.';
   if (desc.tampa) return 'Tampa fechada ✓ — volte (Esc) e conclua a etapa.';
   const r = dicaFios(desc, { ferramenta, selecionado }, () => null, 'na saída (embaixo) do disjuntor ou num furo da barra');
   if (r) return r;
@@ -321,13 +334,19 @@ export function areaLivre(alturaPx, topoPx, basePx) {
 /** Titulo do close: 'Tomada · caixa 4x2', 'Quadro de distribuição'. */
 export function tituloDoLugar(desc) {
   if (desc.onde === QUADRO) return 'Quadro de distribuição';
+  if (desc.padrao) return 'Padrão de entrada · caixa de medição';
   const p = desc.ponto;
   return `${NOME_PONTO[p?.tipo] ?? 'Caixa'} · caixa ${desc.tipoCaixa}`;
 }
 
 /** Botoes de acao do close conforme o lugar: [{ id, texto, ativo }]. */
 export function botoesDoLugar(desc) {
-  if (desc.onde === QUADRO) return [{ id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
+  if (desc.onde === QUADRO) {
+    // Rodada 16 (Livre): tirar o ultimo barramento / pente colocado (Ctrl+Z tambem desfaz).
+    const pecas = desc.tampa ? [] : [...(desc.barramentos?.length ? [{ id: 'remover-barramento', texto: 'Tirar barramento', ativo: true }] : []), ...(desc.pentes?.length ? [{ id: 'remover-pente', texto: 'Tirar pente', ativo: true }] : [])];
+    return [...pecas, { id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
+  }
+  if (desc.padrao) return [];
   const tirar = desc.emendas?.length && !desc.fixado ? [{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }] : [];
   if (!desc.modulo) return tirar;
   if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, ...tirar, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
@@ -342,7 +361,7 @@ export function botoesDoLugar(desc) {
  * tira o ultimo. Nao aparece com o modulo parafusado nem com a tampa do quadro fechada.
  */
 export function botoesRabicho(desc, { livre = false, fio = null, comprimentoCm = 20 } = {}) {
-  if (!livre || desc.fixado || (desc.onde === QUADRO && desc.tampa)) return [];
+  if (!livre || desc.fixado || desc.padrao || (desc.onde === QUADRO && desc.tampa)) return [];
   const f = fio ?? { secaoMm2: 1.5, cor: 'preto' };
   const tem = (desc.fios ?? []).some((k) => k.rabicho);
   return [

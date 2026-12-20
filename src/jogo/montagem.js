@@ -530,9 +530,9 @@ export function encaixarComponente(estado, componente, posicao) {
 
 /**
  * Modo Livre (docs/LIVRE.md): o geral e o disjuntor 2P mais a esquerda do trilho (o jogador poe e liga; nao ha
- * geral automatico). O pente sai da saida dele e encaixa nas entradas dos componentes ENCOSTADOS a direita (um
- * modulo vago interrompe o pente). Devolve { geral: { posicao, componente } | null, alimentados: [{ posicao, componente }] }
- * (na ordem do trilho).
+ * geral automatico). Rodada 16: o pente automatico acabou (o jogador encaixa o pente dele: pinosDoPente); isto so
+ * acha o geral e, na migracao do save v5, o que o pente automatico alimentava (os ENCOSTADOS a direita do geral).
+ * Devolve { geral: { posicao, componente } | null, alimentados: [{ posicao, componente }] } (na ordem do trilho).
  */
 export function penteDoTrilho(trilho) {
   const ordem = [...trilho].sort((a, b) => a.posicao - b.posicao);

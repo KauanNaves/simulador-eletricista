@@ -566,6 +566,38 @@ function iconeTestador(prefixo) {
   return s.fim(c);
 }
 
+// Rodada 16: barramento avulso (isolador azul/verde com a barra de latao e os parafusos) e pente de fase.
+function iconeBarramento(tipo, furos, prefixo) {
+  const s = novoSvg(prefixo);
+  const cor = tipo === 'terra' ? ['#4fbf5a', '#21802c', '#17611f'] : ['#4a8fe0', '#1f5fb0', '#174887'];
+  const w = furos >= 12 ? 54 : 44;
+  const x = Math.round((64 - w - 4) / 2);
+  let c = sombra(s, 32, 50, w / 2 + 5, 2.4);
+  c += bloco(s, x, 30, w, 14, { d: 4, r: 2, frente: s.lin('iso', [[0, cor[0]], [1, cor[1]]]), lado: cor[2], topo: tom(cor[0], 0.25) });
+  c += `<rect x="${x + 2}" y="21" width="${w - 4}" height="9" rx="1" fill="${s.lin('latao', [[0, '#f3d27a'], [1, '#b8892b']])}" stroke="#8a6517" stroke-width="0.6"/>`;
+  const passo = (w - 6) / furos;
+  for (let k = 0; k < furos; k++) {
+    const cx = x + 3 + passo * (k + 0.5);
+    c += `<circle cx="${cx.toFixed(1)}" cy="25.5" r="${Math.min(1.7, passo * 0.36).toFixed(2)}" fill="#6b4d10"/><path d="M${(cx - 0.9).toFixed(1)} 25.5h1.8" stroke="#f6e3a8" stroke-width="0.5"/>`;
+  }
+  c += texto(32, 41.5, tipo === 'terra' ? `⏚ ${furos}` : `N ${furos}`, { tam: 7.5, cor: '#fff', peso: 800 });
+  return s.fim(c);
+}
+function iconePente(fases, prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 50, 27, 2.4);
+  // Barra isolada (cinza) com os dentes de cobre que entram nos bornes de entrada.
+  c += bloco(s, 6, 20, 50, 9, { d: 4, r: 2, frente: s.lin('iso', [[0, '#d7d9dc'], [1, '#9ea3a8']]), lado: '#7d8287', topo: '#eceef0' });
+  for (let k = 0; k < 6; k++) {
+    const x = 9 + k * 8;
+    const cobre = fases === 2 && k % 2 ? ['#f0a35f', '#a24c16'] : ['#f3b07a', '#b8612a'];
+    c += `<rect x="${x}" y="29" width="4" height="15" rx="0.8" fill="${s.lin(`dente${cobre[0].slice(1)}`, [[0, cobre[0]], [1, cobre[1]]])}"/>`;
+  }
+  c += texto(31, 27, fases === 2 ? '2F' : '1F', { tam: 7, cor: '#2a2d31', peso: 800 });
+  if (fases === 2) c += '<path d="M8 17H54" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="3 2"/>';
+  return s.fim(c);
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
@@ -597,7 +629,7 @@ const FERRAMENTAS = {
   detector: iconeDetector,
   testador: iconeTestador,
 };
-const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
+const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };
 
 /** Generico por categoria do catalogo ('quadro' | 'pontos' | 'infra' | 'fios' | 'ferramentas'). */
@@ -634,6 +666,8 @@ export function iconeDe(itemId, { prefixo } = {}) {
   else if (tipo === 'dr' && Number(a) > 0) svg = iconeDR(Number(a), prefixo);
   else if (tipo === 'idr' && Number(a) > 0) svg = iconeDDR(Number(a), prefixo);
   else if (tipo === 'dps') svg = iconeDPS(prefixo);
+  else if (tipo === 'barramento' && (a === 'neutro' || a === 'terra') && Number(b) > 0) svg = iconeBarramento(a, Number(b), prefixo);
+  else if (tipo === 'pente' && (a === '1' || a === '2')) svg = iconePente(Number(a), prefixo);
   else if (tipo === 'ponto' && PONTOS[a]) svg = PONTOS[a](prefixo);
   else if (tipo === 'eletroduto' && Number(a) > 0) svg = iconeConduite(Number(a), POLEGADAS[a] ?? `Ø${a}`, prefixo);
   else if (tipo === 'fio' && Number(a) > 0) svg = iconeFio(partes.slice(2).join(':') || 'cinza', Number(a), prefixo);
