@@ -4,7 +4,7 @@
 // Sem three.js e sem DOM.
 import {
   QUADRO, GERAL_ETIQUETA, ETIQUETAS_LIVRE, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
-  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar, PADRAO_LUGAR, bornesSobPente,
+  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar, PADRAO_LUGAR, bornesSobPente, fasesDoPadrao,
 } from './montagem.js';
 import { idCaixa } from './obra.js';
 import REGRAS from '../../regras/regras.json';
@@ -83,7 +83,7 @@ export function descreverCaixa(estado, fase, cx) {
     const pd = fase.geometria?.padrao;
     const nf = pd?.fora?.normal ?? { x: 0, y: 0, z: 1 };
     const posicao = pd ? { x: pd.fora.x + nf.x * 19, y: 145, z: pd.fora.z + nf.z * 19 } : { x: 0, y: 145, z: 0 };
-    return { onde: cx, padrao: true, ponto: { id: PADRAO_LUGAR, tipo: 'padrao', posicao, normal: { ...nf } }, tipoCaixa: '4x4', modulo: { tipo: 'padrao' }, fixado: false, espelho: false, pedeEspelho: false, livre: true, fios, bornes, emendas: [], pendencias: [] };
+    return { onde: cx, padrao: true, ponto: { id: PADRAO_LUGAR, tipo: 'padrao', posicao, normal: { ...nf } }, tipoCaixa: '4x4', modulo: { tipo: 'padrao', fases: fasesDoPadrao(estado) }, fixado: false, espelho: false, pedeEspelho: false, livre: true, fios, bornes, emendas: [], pendencias: [] };
   }
   const ponto = estado.instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
   const caixa = (estado.instalacao.caixas || []).find((c) => c.id === cx);

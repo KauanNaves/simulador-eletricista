@@ -4,7 +4,8 @@
 import { criarJogo, alternarVista } from './jogo/estado.js';
 import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
-  PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre } from './jogo/livre.js';
+  PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre, definirFornecimento, fornecimentoDe, dadosFornecimento, FORNECIMENTOS } from './jogo/livre.js';
+import { criarEscolhaFornecimento } from './ui/fornecimentoUi.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import * as montagem from './jogo/montagem.js';
 import { criarCena } from './cena/index.js';
@@ -84,6 +85,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       { id: 'inspecao', texto: 'Inspeção (NBR 5410)', tecla: 'F', acao: () => abrirInspecao() },
       { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
+      // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
+      { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
       { id: 'recomecar', texto: 'Recomeçar esta casa (apaga)', acao: () => recomecar() },
       { id: 'sair', texto: 'Sair para o início', acao: () => sair() },
     ],
@@ -106,8 +109,31 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
 
   // Campo da etiqueta (rodada 11): ferramenta Etiqueta no mundo e no close.
   const editorEtiqueta = criarEditorEtiqueta(raizHud);
+  // Rodada 17: tipo de fornecimento (casa nova: escolhe antes de construir; menu ☰: troca e reinicia a energia).
+  const padraoForn = regras.livre.fornecimento?.padrao ?? 'bi127';
+  const tiposForn = [padraoForn, ...FORNECIMENTOS.filter((t) => t !== padraoForn)].map((id) => dadosFornecimento(regras, id));
+  let avisoInicial = null;
+  const escolhaForn = criarEscolhaFornecimento(raizHud, {
+    tipos: tiposForn,
+    aoAbrir: (v) => aoPainel(v),
+    aoEscolher: (tipo, { troca }) => {
+      const nome = dadosFornecimento(regras, tipo).nome;
+      if (troca) {
+        if (tipo === fornecimentoDe(jogo.estado)) return;
+        jogo.aplicar(definirFornecimento, tipo);
+        salvarDepois();
+        interacao.avisar(`Fornecimento: ${nome}. A energia foi reiniciada (o quadro ficou desligado).`, 4200);
+      } else {
+        jogo.aplicar(() => criarEstadoLivre(fase, { fornecimento: tipo }));
+        // Aviso pendente do iniciar (save antigo reiniciado) tem prioridade.
+        interacao.avisar(avisoInicial ?? `Casa ${nome}. A energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).`, avisoInicial ? 6000 : 4800);
+        avisoInicial = null;
+      }
+      interacao.redesenhar();
+    },
+  });
   function painelAberto() {
-    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto;
+    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto;
   }
   function aoPainel(aberto) {
     if (aberto) cena.controles.soltar();
@@ -152,6 +178,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     apagarLivre(storage, fase.id);
     jogo.aplicar(() => criarEstadoLivre(fase));
     interacao.avisar('Casa limpa: comece de novo.', 2000);
+    escolhaForn.abrir();
   }
 
   // ---------- teclado global (paineis) ----------
@@ -159,6 +186,11 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     if (!vivo || !iniciado || e.target?.closest?.('input, select, textarea')) return;
     if (cena.close.ativo || cena.close.emTransicao) return;
     if (e.code === 'Escape') {
+      if (escolhaForn.aberto) {
+        escolhaForn.fecharComEsc();
+        e.preventDefault();
+        return;
+      }
       if (editorEtiqueta.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo()) {
         e.preventDefault();
         aoPainel(false);
@@ -220,7 +252,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra });
   }
   jogo.assinar((novo, ant) => {
-    if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios) salvarDepois();
+    if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento) salvarDepois();
   });
   let tSalvar = null;
   function salvarDepois() {
@@ -257,7 +289,12 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       }
     }
     interacao.redesenhar();
-    interacao.avisar(aviso ?? (jogo.estado.livre?.quadro ? (toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.')
+    // Rodada 17: casa nova = escolher o fornecimento antes de construir.
+    if (!save?.estado) {
+      avisoInicial = aviso;
+      escolhaForn.abrir();
+      if (aviso) interacao.avisar(aviso, 6000);
+    } else interacao.avisar(aviso ?? (jogo.estado.livre?.quadro ? (toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.')
       : 'Casa do zero: a energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).'), aviso ? 6000 : 4800);
     if (primeiraVez && !toque) {
       rodape.hidden = false;
@@ -363,6 +400,9 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       return r.fioId;
     },
     acionar: (id) => jogo.aplicar(alternarComponente, id),
+    // Rodada 17: fornecimento ('bi127' | 'mono220'); sem argumento devolve o atual. escolhaFornecimento: a tela.
+    fornecimento: (tipo) => (tipo ? (jogo.aplicar(definirFornecimento, tipo), fornecimentoDe(jogo.estado)) : fornecimentoDe(jogo.estado)),
+    escolhaFornecimento: { aberta: () => escolhaForn.aberto, abrir: (troca = false) => escolhaForn.abrir({ troca, atual: fornecimentoDe(jogo.estado) }) },
     interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),
     aparelho: (pontoId) => jogo.aplicar(alternarAparelho, pontoId),
     padrao: () => jogo.aplicar(alternarComponente, PADRAO_LIVRE),

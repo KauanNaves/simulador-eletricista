@@ -164,11 +164,15 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
       if (reg.peca.userData.partes?.alavanca) ligarDisjuntor(reg.peca, comp[id] === 'ligado');
     }
     const acesas = new Set(energia.luzes);
+    const fracas = new Set(energia.luzesFracas ?? []); // rodada 17: 220 V em 127 V (~33 %): vidro aceso, sem halo
     const ativos = new Set();
     for (const p of estado.instalacao.pontos) {
       const est = m3d.estacao(idCaixa(p.id));
       const tipo = estado.montagem.caixas[idCaixa(p.id)]?.modulo?.tipo;
-      if (est?.modulo && (tipo === 'bocal' || tipo === 'plafon')) acenderLampada(est.modulo, acesas.has(p.id));
+      if (est?.modulo && (tipo === 'bocal' || tipo === 'plafon')) {
+        acenderLampada(est.modulo, acesas.has(p.id) || fracas.has(p.id));
+        if (fracas.has(p.id) && est.modulo.userData.partes?.halo) est.modulo.userData.partes.halo.visible = false;
+      }
       if (est?.modulo && tipo?.startsWith('interruptor')) {
         const pos = energia.interruptores[p.id];
         ligarInterruptor(est.modulo, pos === true || pos === 2);
@@ -222,11 +226,12 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
     const { estado, energia } = ultimo;
     if (estado && energia) {
       cena.camera.getWorldPosition(cam);
-      const acesas = estado.instalacao.pontos.filter((p) => energia.luzes.includes(p.id)).map((p) => ({ p, pos: v3(p.posicao, p.normal, 14) }))
+      const comLuz = new Set([...energia.luzes, ...(energia.luzesFracas ?? [])]);
+      const acesas = estado.instalacao.pontos.filter((p) => comLuz.has(p.id)).map((p) => ({ p, pos: v3(p.posicao, p.normal, 14) }))
         .sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam));
       luzes.forEach((l, i) => {
         const a = acesas[i];
-        l.intensity = a ? INTENSIDADE_LAMPADA : 0;
+        l.intensity = a ? INTENSIDADE_LAMPADA * (energia.brilhos?.[a.p.id] ?? 1) : 0;
         if (a) l.position.copy(a.pos);
       });
     }

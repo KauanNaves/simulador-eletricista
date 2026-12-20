@@ -488,7 +488,7 @@ describe('modo Livre: emendas (rodada 12)', () => {
 });
 
 // ---------- rodada 13: rabicho (fio curto dentro da mesma caixa) ----------
-import { criarRabicho, comprimentoFio, ocupacaoEletroduto } from '../src/jogo/livre.js';
+import { criarRabicho, comprimentoFio, ocupacaoEletroduto, VERSAO_LIVRE } from '../src/jogo/livre.js';
 import { ondeDoFio } from '../src/jogo/montagem.js';
 import { dicaComEtiqueta } from '../src/jogo/etiquetas.js';
 
@@ -603,7 +603,7 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     const mem = new Map();
     const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
     salvarLivre(st, fase.id, et);
-    expect(JSON.parse(mem.get(`simulador-eletricista:livre:${fase.id}`)).versao).toBe(6);
+    expect(JSON.parse(mem.get(`simulador-eletricista:livre:${fase.id}`)).versao).toBe(VERSAO_LIVRE);
     const lido = carregarLivre(st, fase.id).estado;
     expect(lido.livre.fios.find((f) => f.id === rR)).toMatchObject({ rabicho: true, comprimentoCm: 20, de: cxL, ate: cxL });
     expect(lido.etiquetas[`fio:${rR}`]).toBe('RET');

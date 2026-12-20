@@ -33,6 +33,15 @@ export const BORNES_PADRAO = Object.freeze([
   { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 2, y: 0 } },
   { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 16, y: 0 } },
 ]);
+/** Rodada 17: padrao 127/220 V bifasico (Cemig): disjuntor 2P com F1 (borne 'F', o mesmo do monofasico) e F2. */
+export const BORNES_PADRAO_BI = Object.freeze([
+  { nome: 'F', rotulo: 'F1', papel: 'fase', pos: { x: -16, y: 0 } },
+  { nome: 'F2', rotulo: 'F2', papel: 'fase', pos: { x: -10, y: 0 } },
+  { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 2, y: 0 } },
+  { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 16, y: 0 } },
+]);
+/** Fases do padrao de entrada do Livre (estado.livre.fornecimento: 'bi127' = 2; sem nada / 'mono220' = 1). */
+export const fasesDoPadrao = (estado) => (estado?.livre?.fornecimento === 'bi127' ? 2 : 1);
 
 // Papel de cada borne (o que a verificacao espera nele):
 // fase | neutro | terra (tomada, chuveiro, plafon), carga (centro do bocal: fase ou retorno),
@@ -236,7 +245,7 @@ export function caixasComFios(estado, fase, pontas = fiosDaObra(estado, fase)) {
 // ---------- bornes ----------
 /** Bornes do modulo da caixa: [{ id: 'mod:<caixa>:<nome>', nome, rotulo, papel, pos }] (vazio sem modulo). */
 export function bornesDaCaixa(estado, cx) {
-  if (cx === PADRAO_LUGAR) return BORNES_PADRAO.map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));
+  if (cx === PADRAO_LUGAR) return (fasesDoPadrao(estado) === 2 ? BORNES_PADRAO_BI : BORNES_PADRAO).map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));
   const mod = caixaDe(estado, cx).modulo;
   if (!mod) return [];
   return MODULOS[mod.tipo].bornes.map((b) => ({ id: `mod:${cx}:${b.nome}`, nome: b.nome, rotulo: b.rotulo, papel: b.papel, pos: { ...b.pos } }));

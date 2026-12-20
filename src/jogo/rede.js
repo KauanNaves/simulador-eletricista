@@ -1,16 +1,24 @@
 // Solucionador de rede eletrica do modo Livre (sandbox). PURO: nao conhece o jogo, three.js nem DOM.
 // Contrato: docs/LIVRE.md. Recebe nos e elementos e devolve o estado de cada carga, condutor e protecao.
 //
+// Rodada 17 (127/220 V): analise nodal com FASORES (tensoes complexas). Um fixo e um numero (real, como antes) ou
+// { re, im } (ex.: F2 = polar(127, -120)). As cargas seguem resistivas (condutancia real), entao a matriz e real e so
+// as tensoes/correntes sao complexas (src/jogo/complexo.js). Curto, desarme, DR (soma fasorial) e aquecimento usam o modulo.
+//
 // rede = {
-//   fixos: { [no]: tensaoV },                              // ex.: { 'REDE:F': 220, 'REDE:N': 0, TERRA: 0 }
+//   fixos: { [no]: tensaoV | {re,im} },                    // ex.: { 'REDE:F': 220, 'REDE:N': 0, TERRA: 0 }
 //   condutores: [{ id, a, b, izA? }],                      // fios e pontes (barramento, pente): resistencia zero
 //   chaves: [{ id, a, b, fechada }],                       // contatos (disjuntor, DR, interruptor); a = entrada
-//   cargas: [{ id, a, b, potenciaW }],                     // resistivas na tensao nominal (condutancia P / V^2)
+//   cargas: [{ id, a, b, potenciaW, tensaoNominalV? }],   // resistivas na tensao nominal (condutancia P / V^2);
+//     // tensaoNominalV: 127 | 220 | 'bivolt' (padrao: opcoes.tensaoNominalV). Bivolt: a nominal e a de opcoes.tensoesBivolt
+//     // mais perto da tensao que chega (a fonte do aparelho se ajusta).
 //   protecoes: [{ id, chaves: [ids], correnteA?, sensibilidadeMa? }],
 //     // correnteA: sobrecorrente (disjuntor, geral, DDR); sensibilidadeMa: diferencial (DR, DDR), chaves[0] = polo da fase
 // }
 // opcoes: { desarmadas: [ids ja desarmadas], tensaoNominalV (padrao: maior fixo), tensaoAcesaFrac (0,85),
-//           fatorSobrecarga (1), maxIteracoes (16) }
+//           fatorSobrecarga (1), maxIteracoes (16), tensoesBivolt ([127, 220]), tensaoQueimaFrac (1,25) }
+// Saida extra por carga: nominalV, potenciaW (G·V²), brilho (V/Vn)² ate 1, sobretensao (V > Vn x 1,25: queima),
+// fraca (tem tensao mas abaixo de 85 %: 220 V em 127 V = ~33 % da potencia). nos: modulo; fasores: { re, im }.
 //
 // Algoritmo (repete ate estabilizar, uma protecao desarma por vez):
 //  1. junta os nos ligados por resistencia zero (condutor e chave fechada de protecao nao desarmada);
@@ -21,6 +29,8 @@
 //  5. diferencial: |soma das correntes que saem pelos polos| > sensibilidade -> desarma (fuga / neutro por fora);
 //  6. sobrecarga: corrente na protecao > nominal x fator -> desarma a de menor corrente;
 //  7. condutor com corrente > izA -> aquecendo.
+
+import { cx, comoCx, somar, subtrair, escalar, abs } from './complexo.js';
 
 const EPS = 1e-9;
 
@@ -40,7 +50,7 @@ function uniao() {
   return { achar, unir: (a, b) => pai.set(achar(a), achar(b)) };
 }
 
-/** Resolve o sistema A x = b (Gauss com pivo parcial). A e b sao alterados. */
+/** Resolve o sistema A x = b (Gauss com pivo parcial): A real, b e x complexos ({ re, im }). A e b sao alterados. */
 function gauss(A, b) {
   const n = b.length;
   for (let c = 0; c < n; c++) {
@@ -53,21 +63,21 @@ function gauss(A, b) {
       const f = A[i][c] / A[c][c];
       if (!f) continue;
       for (let j = c; j < n; j++) A[i][j] -= f * A[c][j];
-      b[i] -= f * b[c];
+      b[i] = subtrair(b[i], escalar(b[c], f));
     }
   }
-  const x = new Array(n).fill(0);
+  const x = new Array(n).fill(cx());
   for (let i = n - 1; i >= 0; i--) {
     let s = b[i];
-    for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j];
-    x[i] = Math.abs(A[i][i]) < EPS ? 0 : s / A[i][i];
+    for (let j = i + 1; j < n; j++) s = subtrair(s, escalar(x[j], A[i][j]));
+    x[i] = Math.abs(A[i][i]) < EPS ? cx() : cx(s.re / A[i][i], s.im / A[i][i]);
   }
   return x;
 }
 
 /** Uma passada: grupos, curto, tensoes e correntes com as chaves como estao. */
-function passada(rede, fechadas, Vn) {
-  const fixos = rede.fixos;
+function passada(rede, fechadas, Vn, nominais) {
+  const fixos = rede.fixos; // ja em { re, im }
   const uf = uniao();
   const nos = new Set(Object.keys(fixos));
   const zero = []; // { id, tipo: 'condutor'|'chave', a, b }
@@ -101,8 +111,8 @@ function passada(rede, fechadas, Vn) {
   // ---------- curto ----------
   for (const g of grupos.values()) {
     if (g.fixos.length < 2) continue;
-    const alto = g.fixos.reduce((m, n) => (fixos[n] > fixos[m] ? n : m), g.fixos[0]);
-    const baixos = g.fixos.filter((n) => Math.abs(fixos[n] - fixos[alto]) > EPS);
+    const alto = g.fixos.reduce((m, n) => (abs(fixos[n]) > abs(fixos[m]) + EPS ? n : m), g.fixos[0]);
+    const baixos = g.fixos.filter((n) => abs(subtrair(fixos[n], fixos[alto])) > EPS);
     if (!baixos.length) continue;
     // BFS do fixo mais alto ate um fixo de outra tensao: o caminho do curto.
     const via = new Map([[alto, null]]);
@@ -132,7 +142,10 @@ function passada(rede, fechadas, Vn) {
   // ---------- tensoes (analise nodal nos grupos) ----------
   const V = new Map(); // raiz do grupo -> tensao
   for (const [r, g] of grupos) if (g.fixos.length) V.set(r, fixos[g.fixos[0]]);
-  const cargas = rede.cargas.map((c) => ({ ...c, ga: uf.achar(c.a), gb: uf.achar(c.b), G: (Number(c.potenciaW) || 0) / (Vn * Vn) }));
+  const cargas = rede.cargas.map((c) => {
+    const vn = nominais.get(c.id) ?? Vn;
+    return { ...c, ga: uf.achar(c.a), gb: uf.achar(c.b), vn, G: (Number(c.potenciaW) || 0) / (vn * vn) };
+  });
   // Grupos sem fixo ligados (por cargas) a algum grupo com fixo.
   const vizinhos = new Map();
   for (const c of cargas) {
@@ -159,19 +172,19 @@ function passada(rede, fechadas, Vn) {
   if (incognitas.length) {
     const n = incognitas.length;
     const A = Array.from({ length: n }, () => new Array(n).fill(0));
-    const b = new Array(n).fill(0);
+    const b = new Array(n).fill(cx());
     for (const c of cargas) {
       if (c.ga === c.gb || !(c.G > 0)) continue;
       const i = idx.get(c.ga), j = idx.get(c.gb);
       if (i !== undefined) {
         A[i][i] += c.G;
         if (j !== undefined) A[i][j] -= c.G;
-        else if (V.has(c.gb)) b[i] += c.G * V.get(c.gb);
+        else if (V.has(c.gb)) b[i] = somar(b[i], escalar(V.get(c.gb), c.G));
       }
       if (j !== undefined) {
         A[j][j] += c.G;
         if (i !== undefined) A[j][i] -= c.G;
-        else if (V.has(c.ga)) b[j] += c.G * V.get(c.ga);
+        else if (V.has(c.ga)) b[j] = somar(b[j], escalar(V.get(c.ga), c.G));
       }
     }
     const x = gauss(A, b);
@@ -181,17 +194,19 @@ function passada(rede, fechadas, Vn) {
 
   // ---------- correntes ----------
   const inj = new Map(); // corrente que entra na rede de resistencia zero pelo no (vinda das cargas)
-  const somar = (n, i) => inj.set(n, (inj.get(n) ?? 0) + i);
+  const injetar = (n, i) => inj.set(n, somar(inj.get(n) ?? cx(), i));
   const resCargas = {};
+  const mod = (v) => (v == null ? null : abs(v));
   for (const c of cargas) {
     const va = V.get(c.ga), vb = V.get(c.gb);
     const ok = va !== undefined && vb !== undefined;
-    const i = ok ? (va - vb) * c.G : 0; // de a para b, pela carga
-    if (i) {
-      somar(c.a, -i);
-      somar(c.b, i);
+    const i = ok ? escalar(subtrair(va, vb), c.G) : cx(); // de a para b, pela carga
+    if (abs(i) > 0) {
+      injetar(c.a, escalar(i, -1));
+      injetar(c.b, i);
     }
-    resCargas[c.id] = { tensaoV: ok ? Math.abs(va - vb) : 0, correnteA: Math.abs(i), va: ok ? va : tensaoNo(c.a), vb: ok ? vb : tensaoNo(c.b) };
+    const tensaoV = ok ? abs(subtrair(va, vb)) : 0;
+    resCargas[c.id] = { tensaoV, correnteA: abs(i), va: ok ? abs(va) : mod(tensaoNo(c.a)), vb: ok ? abs(vb) : mod(tensaoNo(c.b)), nominalV: c.vn, G: c.G };
   }
   const correnteAB = new Map(); // id do elemento -> corrente de a para b
   for (const g of grupos.values()) {
@@ -209,25 +224,36 @@ function passada(rede, fechadas, Vn) {
     const S = new Map();
     for (let k = ordem.length - 1; k >= 0; k--) {
       const u = ordem[k];
-      const s = (S.get(u) ?? 0) + (inj.get(u) ?? 0);
+      const s = somar(S.get(u) ?? cx(), inj.get(u) ?? cx());
       S.set(u, s);
       const p = pai.get(u);
       if (!p) continue;
-      S.set(p.de, (S.get(p.de) ?? 0) + s);
+      S.set(p.de, somar(S.get(p.de) ?? cx(), s));
       // A corrente s sai da subarvore de u em direcao ao pai pelo elemento p.e.
-      correnteAB.set(p.e.id, (correnteAB.get(p.e.id) ?? 0) + (p.e.a === u ? s : -s));
+      correnteAB.set(p.e.id, somar(correnteAB.get(p.e.id) ?? cx(), p.e.a === u ? s : escalar(s, -1)));
     }
   }
   return { tensaoNo, resCargas, correnteAB, nos };
 }
 
 export function resolverRede(rede, opcoes = {}) {
-  const fixos = rede.fixos ?? {};
-  const Vn = opcoes.tensaoNominalV ?? Math.max(1, ...Object.values(fixos).map(Math.abs));
+  const fixos = Object.fromEntries(Object.entries(rede.fixos ?? {}).map(([k, v]) => [k, comoCx(v)]));
+  const Vn = opcoes.tensaoNominalV ?? Math.max(1, ...Object.values(fixos).map(abs));
+  const bivolt = opcoes.tensoesBivolt ?? [127, 220];
+  const fracQueima = opcoes.tensaoQueimaFrac ?? 1.25;
+  // Nominal de cada carga (bivolt: comeca na mais perto da nominal da rede e se ajusta a tensao que chega).
+  const maisPerto = (v) => bivolt.reduce((m, k) => (Math.abs(k - v) < Math.abs(m - v) ? k : m), bivolt[0]);
+  const nominais = new Map();
+  for (const c of rede.cargas ?? []) {
+    const t = c.tensaoNominalV;
+    nominais.set(c.id, t === 'bivolt' ? maisPerto(Vn) : Number(t) > 0 ? Number(t) : Vn);
+  }
+  const ehBivolt = (rede.cargas ?? []).filter((c) => c.tensaoNominalV === 'bivolt');
   const fracAcesa = opcoes.tensaoAcesaFrac ?? 0.85;
   const fator = opcoes.fatorSobrecarga ?? 1;
   const maxIt = opcoes.maxIteracoes ?? 16;
   const r = { condutores: [], chaves: [], cargas: [], protecoes: [], ...rede, fixos };
+  const somaPolos = (p, ps) => abs((p.chaves ?? []).reduce((s, c) => somar(s, ps.correnteAB.get(c) ?? cx()), cx()));
   const protecoes = r.protecoes;
   const desarmadas = new Set(opcoes.desarmadas ?? []);
   const protecoesDaChave = new Map();
@@ -238,10 +264,26 @@ export function resolverRede(rede, opcoes = {}) {
   let semSaida = false;
   for (let it = 0; it < maxIt; it++) {
     const fechadas = new Set(r.chaves.filter((c) => c.fechada && !(protecoesDaChave.get(c.id) ?? []).some((p) => desarmadas.has(p))).map((c) => c.id));
-    const ps = passada(r, fechadas, Vn);
+    let ps = passada(r, fechadas, Vn, nominais);
+    // Bivolt: a fonte do aparelho se ajusta a tensao que chega (resolve de novo se alguma mudou de faixa).
+    for (let k = 0; k < 3 && !ps.curto && ehBivolt.length; k++) {
+      let mudou = false;
+      for (const c of ehBivolt) {
+        const t = ps.resCargas[c.id]?.tensaoV ?? 0;
+        if (t < 1) continue;
+        const n = maisPerto(t);
+        if (n !== nominais.get(c.id)) {
+          nominais.set(c.id, n);
+          mudou = true;
+        }
+      }
+      if (!mudou) break;
+      ps = passada(r, fechadas, Vn, nominais);
+    }
     if (ps.curto) {
       const cand = protecoes.filter((p) => p.correnteA > 0 && !desarmadas.has(p.id) && (p.chaves ?? []).some((c) => ps.curto.chaves.includes(c)));
-      const entre = fixos[ps.curto.ate] === 0 && ps.curto.ate !== 'REDE:N' && /TERRA|PE/i.test(ps.curto.ate) ? 'terra' : 'neutro';
+      const zero = abs(fixos[ps.curto.ate]) < EPS;
+      const entre = !zero ? 'fases' : ps.curto.ate !== 'REDE:N' && /TERRA|PE/i.test(ps.curto.ate) ? 'terra' : 'neutro';
       curtos.push({ ...ps.curto, entre });
       if (!cand.length) {
         semSaida = true; // curto sem protecao no caminho: nada desarma (a rede fica em curto)
@@ -255,9 +297,10 @@ export function resolverRede(rede, opcoes = {}) {
     }
     ultima = { ...ps, fechadas };
     // Diferencial: o que sai por um polo tem que voltar pelo outro.
-    const fuga = protecoes.find((p) => p.sensibilidadeMa > 0 && !desarmadas.has(p.id) && Math.abs((p.chaves ?? []).reduce((s, c) => s + (ps.correnteAB.get(c) ?? 0), 0)) * 1000 > p.sensibilidadeMa);
+    // Rodada 17: soma FASORIAL das correntes dos polos (fases e neutro).
+    const fuga = protecoes.find((p) => p.sensibilidadeMa > 0 && !desarmadas.has(p.id) && somaPolos(p, ps) * 1000 > p.sensibilidadeMa);
     if (fuga) {
-      const residualMa = Math.abs(fuga.chaves.reduce((s, c) => s + (ps.correnteAB.get(c) ?? 0), 0)) * 1000;
+      const residualMa = somaPolos(fuga, ps) * 1000;
       desarmadas.add(fuga.id);
       desarmes.push({ protecaoId: fuga.id, motivo: 'fuga', residualMa });
       continue;
@@ -265,7 +308,7 @@ export function resolverRede(rede, opcoes = {}) {
     // Sobrecarga: desarma a de menor corrente nominal entre as que passaram do limite.
     const sobre = protecoes
       .filter((p) => p.correnteA > 0 && !desarmadas.has(p.id))
-      .map((p) => ({ p, i: Math.max(0, ...(p.chaves ?? []).map((c) => Math.abs(ps.correnteAB.get(c) ?? 0))) }))
+      .map((p) => ({ p, i: Math.max(0, ...(p.chaves ?? []).map((c) => abs(ps.correnteAB.get(c) ?? cx()))) }))
       .filter((k) => k.i > k.p.correnteA * fator + EPS);
     if (sobre.length) {
       const k = sobre.reduce((m, x) => (x.p.correnteA < m.p.correnteA ? x : m), sobre[0]);
@@ -277,21 +320,32 @@ export function resolverRede(rede, opcoes = {}) {
   }
 
   // ---------- resultado ----------
-  const res = { nos: {}, cargas: {}, condutores: {}, chaves: {}, protecoes: {}, desarmes, curtos, curtoSemProtecao: semSaida, desarmadas: [...desarmadas] };
-  const corr = (id) => (ultima ? ultima.correnteAB.get(id) ?? 0 : 0);
-  if (ultima) for (const n of ultima.nos) res.nos[n] = ultima.tensaoNo(n);
+  const res = { nos: {}, fasores: {}, cargas: {}, condutores: {}, chaves: {}, protecoes: {}, desarmes, curtos, curtoSemProtecao: semSaida, desarmadas: [...desarmadas] };
+  const corr = (id) => (ultima ? ultima.correnteAB.get(id) ?? cx() : cx());
+  if (ultima) {
+    for (const n of ultima.nos) {
+      const v = ultima.tensaoNo(n);
+      res.fasores[n] = v;
+      res.nos[n] = v == null ? null : abs(v); // modulo (monofasico: o numero de antes)
+    }
+  }
   for (const c of r.cargas) {
-    const k = ultima?.resCargas[c.id] ?? { tensaoV: 0, correnteA: 0, va: null, vb: null };
-    res.cargas[c.id] = { ...k, ligada: k.tensaoV >= Vn * fracAcesa };
+    const k = ultima?.resCargas[c.id] ?? { tensaoV: 0, correnteA: 0, va: null, vb: null, nominalV: nominais.get(c.id) ?? Vn, G: 0 };
+    const vn = k.nominalV;
+    const { G, ...resto } = k;
+    res.cargas[c.id] = {
+      ...resto, ligada: k.tensaoV >= vn * fracAcesa, potenciaW: (G ?? 0) * k.tensaoV * k.tensaoV, brilho: Math.min(1, (k.tensaoV / vn) ** 2),
+      sobretensao: k.tensaoV > vn * fracQueima, fraca: k.tensaoV > 1 && k.tensaoV < vn * fracAcesa,
+    };
   }
   for (const c of r.condutores) {
-    const i = Math.abs(corr(c.id));
+    const i = abs(corr(c.id));
     res.condutores[c.id] = { correnteA: i, aquecendo: c.izA > 0 && i > c.izA + EPS };
   }
-  for (const c of r.chaves) res.chaves[c.id] = { correnteA: Math.abs(corr(c.id)), fechada: !!ultima?.fechadas.has(c.id) };
+  for (const c of r.chaves) res.chaves[c.id] = { correnteA: abs(corr(c.id)), fechada: !!ultima?.fechadas.has(c.id) };
   for (const p of protecoes) {
-    const i = Math.max(0, ...(p.chaves ?? []).map((c) => Math.abs(corr(c))));
-    const residualMa = p.sensibilidadeMa > 0 ? Math.abs((p.chaves ?? []).reduce((s, c) => s + corr(c), 0)) * 1000 : 0;
+    const i = Math.max(0, ...(p.chaves ?? []).map((c) => abs(corr(c))));
+    const residualMa = p.sensibilidadeMa > 0 ? abs((p.chaves ?? []).reduce((s, c) => somar(s, corr(c)), cx())) * 1000 : 0;
     res.protecoes[p.id] = { correnteA: i, residualMa, desarmada: desarmadas.has(p.id) };
   }
   return res;

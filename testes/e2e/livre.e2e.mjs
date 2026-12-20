@@ -15,6 +15,9 @@
 //         toque no fundo), pente de 4 polos no trilho, rabicho preto do geral ao pente, rabicho azul do geral a barra de
 //         neutro, terra da haste na barra de terra e, no close do padrao (caixa de medicao), fase no F, neutro no N e terra
 //         na haste. Antes do padrao ligado nada acende. Mais 1 tomada dupla. CAPTURAS16=pasta: 1 captura (o quadro montado).
+// Rodada 17 (pc): a casa nova abre a tela "Tipo de fornecimento" (o roteiro escolhe 220 V monofasico, o de antes). No
+//         fim, pelo menu ☰, troca para 127/220 V bifasico: a lampada bivolt acende em 127 V e o multimetro no close do
+//         quadro mede 127 V (F-N) e 220 V (F1-F2, com a F2 do padrao num disjuntor novo). CAPTURAS17=pasta: 1 captura.
 // Rodada 12 (pc): conector 3 vias na octogonal de passagem derivando fase e neutro para duas lampadas (Material +
 //         mira, close com alavanca, dica com a etiqueta na mira e no close). CAPTURAS12=pasta: 1 captura.
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
@@ -45,6 +48,8 @@ const CAPTURAS15 = process.env.CAPTURAS15 || null; // rodada 15: no maximo 1 (o 
 if (CAPTURAS15) mkdirSync(CAPTURAS15, { recursive: true });
 const CAPTURAS16 = process.env.CAPTURAS16 || null; // rodada 16: no maximo 1 (o quadro montado a mao)
 if (CAPTURAS16) mkdirSync(CAPTURAS16, { recursive: true });
+const CAPTURAS17 = process.env.CAPTURAS17 || null; // rodada 17: no maximo 1 (o multimetro medindo 127 V no quadro)
+if (CAPTURAS17) mkdirSync(CAPTURAS17, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -250,6 +255,12 @@ async function abrirLivre(g, { saveAntigo = false } = {}) {
   await g.botao('#botao-livre');
   const abriu = await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 }).then(() => true, () => false);
   ok(abriu, 'Livre abriu no banheiro pronto');
+  // Rodada 17: casa nova = escolher o fornecimento (o roteiro segue em 220 V monofasico).
+  const tela = await page.waitForSelector('.livre-fornecimento:not([hidden]) [data-fornecimento="bi127"]', { timeout: 5000 }).then(() => true, () => false);
+  const opcoes = await sim(() => [...document.querySelectorAll('.livre-fornecimento [data-fornecimento]')].map((b) => b.dataset.fornecimento).join(','));
+  ok(tela && opcoes === 'bi127,mono220', `casa nova: tela "Tipo de fornecimento" com 127/220 V primeiro (${opcoes})`);
+  await g.botao('.livre-fornecimento [data-fornecimento="mono220"]');
+  ok((await sim(() => window.sim.fornecimento())) === 'mono220' && !(await sim(() => window.sim.escolhaFornecimento.aberta())), 'casa nova: escolheu 220 V monofásico e a tela fechou');
   await sim(() => window.sim.forcarMira(true));
   await espera(600);
 }
@@ -568,6 +579,65 @@ async function cenarioPc(g) {
   ok((await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]))) === antes, `${tag}: o save do Livre volta igual`);
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: depois de recarregar a lâmpada continua acesa`);
   ok((await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' }))) === 'FAS', `${tag}: a etiqueta FAS volta com o save`);
+  await trecho127(g, tag);
+}
+
+/** Rodada 17: troca para 127/220 V pelo menu; lampada bivolt em 127 V; multimetro 127 V (F-N) e 220 V (F1-F2) no quadro. */
+async function trecho127(g, tag) {
+  const { page, sim, espera } = g;
+  await sim(() => window.sim.forcarMira(true)); // o reload do save tirou a mira forcada
+  await g.botao('.hud-menu-botao');
+  await g.botao('.hud-menu-item[data-menu="fornecimento"]');
+  const aviso = await sim(() => document.querySelector('.livre-fornecimento .livre-forn-texto')?.textContent ?? '');
+  ok(/reinicia a energia/.test(aviso), `${tag} 127/220: o menu ☰ abre a troca com o aviso de que reinicia a energia`);
+  await g.botao('.livre-fornecimento [data-fornecimento="bi127"]');
+  ok((await sim(() => window.sim.fornecimento())) === 'bi127', `${tag} 127/220: fornecimento bifásico`);
+  // F2 do padrao num disjuntor novo (so para medir F1-F2); liga o geral e o circuito da lampada.
+  const r = await sim(() => {
+    const s = window.sim;
+    let f2 = null;
+    for (const sec of [10, 6, 4, 2.5]) {
+      f2 = s.fio(sec, 'vermelho', 'padrao', 'quadro');
+      if (/^F\d+$/.test(f2)) break;
+    }
+    if (!/^F\d+$/.test(f2)) return { erro: f2 };
+    s.ligarPonta(`${f2}@padrao`, 'mod:padrao:F2');
+    s.componente({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 });
+    const qF2 = s.estado().montagem.quadro.trilho.at(-1).componente.id;
+    s.ligarPonta(`${f2}@quadro`, `dj:${qF2}:in`);
+    for (const t of s.estado().montagem.quadro.trilho) if (t.componente.tipo !== 'dps' && s.energia().componentes[t.componente.id] !== 'ligado') s.acionar(t.componente.id);
+    if (!s.energia().luzes.includes('luz-1')) s.interruptor('interruptor-1');
+    const en = s.energia();
+    return { f2, qF2, luzes: en.luzes, comp: en.componentes, tensao: s.energia().entrada.tensaoQuadroV };
+  });
+  if (!ok(!r.erro, `${tag} 127/220: fio da F2 do padrão ao quadro (${r.erro ?? r.f2} → ${r.qF2})`)) return;
+  ok(r.luzes.includes('luz-1'), `${tag} 127/220: a lâmpada bivolt acende em 127 V (${JSON.stringify(r.comp)})`);
+  const q = await g.quadro();
+  await sim(() => { window.sim.item('ferr:multimetro', 8); window.sim.medicao.modo('V'); });
+  await page.keyboard.press('Digit9');
+  await g.olharPara(q.pos, q.normal, 70);
+  await g.clicar();
+  const abriu = await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 }).then(() => true, () => false);
+  await espera(400);
+  ok(abriu, `${tag} 127/220: multímetro abre o close do quadro`);
+  const medir = async (a, b) => {
+    for (const id of [a, b]) {
+      const al = (await g.estadoClose()).alvos.find((k) => k.tipo === 'borne' && k.id === id);
+      if (al && al.x > 0 && al.y > 0) await g.tocar(al); else await sim((x) => window.sim.montagemClose.medirEm(x), id);
+      await espera(150);
+    }
+    return sim(() => ({ l: window.sim.montagemClose.leitura(), painel: window.sim.medicao.texto() }));
+  };
+  const v220 = await medir('dj:Q2:out', `dj:${r.qF2}:out`);
+  ok(v220.l?.leitura === '220 V', `${tag} 127/220: multímetro entre F1 (saída do Q2) e F2 (saída do ${r.qF2}) = ${v220.l?.leitura}`);
+  const v127 = await medir('dj:Q2:out', 'barra-neutro-B1:1');
+  ok(v127.l?.leitura === '127 V' && /127 V/.test(v127.painel), `${tag} 127/220: multímetro entre F (saída do Q2) e N (barra) = ${v127.l?.leitura}`);
+  if (CAPTURAS17) {
+    await espera(300);
+    await page.screenshot({ path: `${CAPTURAS17}/multimetro-127v.png` });
+    nota(`captura ${CAPTURAS17}/multimetro-127v.png`);
+  }
+  await g.sairDoClose();
 }
 
 /**

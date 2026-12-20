@@ -4,12 +4,12 @@
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
 import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
-import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes } from './livre.js';
+import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro } from './livre.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
 
-const GRAVIDADE = { choque: 0, desarme: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
+const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
 /**
@@ -39,7 +39,14 @@ export function inspecionarLivre(estado, fase, regras) {
 
   // ---------- cores pela funcao real do borne ----------
   const cores = regras.cores;
+  // Rodada 17: no bifasico o polo 2 do disjuntor e o "N/F" do chuveiro podem levar a F2 (vale o que chega no borne).
+  const biCor = fornecimentoDe(estado) === 'bi127';
+  const cxCor = biCor ? conexoesLivre(estado, fase, regras, { chavesFechadas: true }) : null;
   const papelDoBorne = (borne) => {
+    const p0 = papelDoBorne0(borne);
+    return p0 === 'neutro' && cxCor && !borne.startsWith('barra-') && cxCor.fixo(borne) === 'REDE:F2' ? 'fase' : p0;
+  };
+  const papelDoBorne0 = (borne) => {
     if (borne.startsWith('barra-neutro')) return 'neutro';
     if (borne.startsWith('barra-terra') || borne.endsWith(':pe')) return 'terra';
     if (borne.startsWith('dj:')) return /:(in|out):2$/.test(borne) ? 'neutro' : 'fase';
@@ -68,8 +75,10 @@ export function inspecionarLivre(estado, fase, regras) {
   // ---------- circuitos (o que esta em cada disjuntor) ----------
   const molhado = (p) => fase.comodos.find((c) => c.id === p.comodo)?.areaMolhada
     || [].concat(fase.box || []).some((b) => b.comodo === p.comodo && distanciaHorizontalAoBoxCm(p.posicao, b) <= (regras.areaMolhada?.distanciaMinimaBoxCm ?? 60));
-  const tensao = Number(fase.tensaoV) || 220;
-  for (const c of circuitosLivres(estado, fase, regras)) {
+  const bi = fornecimentoDe(estado) === 'bi127';
+  const circs = circuitosLivres(estado, fase, regras);
+  for (const c of circs) {
+    const tensao = c.tensaoV || Number(fase.tensaoV) || 220;
     const nome = `${c.componenteId} (${c.componente.curva ?? ''}${c.componente.correnteA} A)`;
     const pts = c.pontos.map((id) => porId.get(id)).filter(Boolean);
     const tipos = new Set(pts.map((p) => p.tipo));
@@ -82,8 +91,42 @@ export function inspecionarLivre(estado, fase, regras) {
     if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
     if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
   }
+  // ---------- rodada 17: 127/220 V (bifasico) ----------
+  if (bi) {
+    const nomeF = (f) => (f === 'REDE:F2' ? 'F2' : 'F1');
+    const porFase = { 'REDE:F': 0, 'REDE:F2': 0 };
+    for (const c of circs) {
+      const nome = `${c.componenteId} (${c.componente.curva ?? ''}${c.componente.correnteA} A)`;
+      // Circuito 220 V (carga entre F1 e F2) com disjuntor que so corta uma fase.
+      if (c.pontosFF.length && (c.componente.tipo === 'disjuntor' && c.componente.polos === 1 || c.fases.length < 2)) {
+        add('fora_da_norma', `${nome}: circuito 220 V (F1 + F2) protegido só numa fase — use disjuntor 2P, que corta as duas fases juntas.`, { componenteId: c.componenteId });
+      }
+      for (const id of c.pontos) {
+        const mod = m.caixas[idCaixa(id)]?.modulo;
+        if (mod?.tipo !== 'chuveiro') continue;
+        const ff = c.pontosFF.includes(id);
+        const t220 = dadosChuveiro(mod, regras).tensaoV === 220;
+        // Chuveiro 220 V em F1 + F2: o neutro nao precisa ir ate ele.
+        const neutro = (estado.livre?.fios ?? []).find((f) => !f.rabicho && funcaoDaCor(f.cor) === 'neutro' && (f.de === idCaixa(id) || f.ate === idCaixa(id)));
+        if (t220 && ff && neutro) add('aviso', `Chuveiro ${id} 220 V: ele liga em F1 + F2 — o neutro (fio ${neutro.id}) não precisa ir até ele.`, { pontoId: id });
+        if (t220 && !ff && c.fases.length) add('aviso', `Chuveiro ${id} 220 V ligado em fase + neutro (127 V): fica morno — ligue em F1 + F2 com disjuntor 2P.`, { pontoId: id });
+        if (!t220 && ff) add('desarme', `Chuveiro ${id} 127 V ligado entre duas fases (220 V): queima — ligue em fase + neutro.`, { pontoId: id });
+      }
+      // Carga por fase (boa pratica: equilibrar). Circuito F-F divide a carga entre as duas.
+      if (c.pontosFF.length && c.fases.length >= 1) {
+        porFase['REDE:F'] += c.cargaW / 2;
+        porFase['REDE:F2'] += c.cargaW / 2;
+      } else if (c.fases.length === 1) porFase[c.fases[0]] += c.cargaW;
+    }
+    const [a, b] = [porFase['REDE:F'], porFase['REDE:F2']];
+    const lim = regras.livre.fornecimento?.desequilibrioFrac ?? 0.3;
+    if (Math.max(a, b) > 0 && Math.abs(a - b) / Math.max(a, b) > lim) {
+      const menor = a < b ? 'REDE:F' : 'REDE:F2';
+      add('aviso', `Fases desequilibradas: F1 ${Math.round(a)} W × F2 ${Math.round(b)} W (${Math.round((Math.abs(a - b) / Math.max(a, b)) * 100)} % de diferença) — passe circuitos para a ${nomeF(menor)} (boa prática: equilibrar as fases).`);
+    }
+  }
   // Rodada 16: ar-condicionado so em tomada de 20 A e em circuito proprio (aviso).
-  for (const c of circuitosLivres(estado, fase, regras)) {
+  for (const c of circs) {
     for (const id of c.pontos) {
       const ap = estado.livre?.energia?.aparelhos?.[id];
       const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === ap);
@@ -93,7 +136,7 @@ export function inspecionarLivre(estado, fase, regras) {
       if (c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
     }
   }
-  const comProtecao = new Set(circuitosLivres(estado, fase, regras).flatMap((c) => c.pontos));
+  const comProtecao = new Set(circs.flatMap((c) => c.pontos));
   for (const p of pontos) {
     if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;
     if (!comProtecao.has(p.id) && p.tipo !== 'interruptor') add('incompleto', `${NOME_PONTO[p.tipo] ?? 'Ponto'} ${p.id}: não chega fio de nenhum disjuntor.`, { pontoId: p.id });
@@ -187,12 +230,14 @@ function quadroManual(estado, fase, regras, add) {
   }
   // Padrao: ponta do cabo de entrada solta (nada liga sozinho pela cor).
   const noPadrao = new Set((m.caixas[PADRAO_LUGAR]?.ligacoes ?? []).map((l) => l.fio));
-  for (const f of fios) if (!f.rabicho && (f.de === PADRAO_LUGAR || f.ate === PADRAO_LUGAR) && !noPadrao.has(`${f.id}@${PADRAO_LUGAR}`)) add('incompleto', `Padrão: a ponta do fio ${f.id} está solta — no close do padrão ligue a fase no F, o neutro no N e o terra no ⏚ (haste).`);
+  for (const f of fios) if (!f.rabicho && (f.de === PADRAO_LUGAR || f.ate === PADRAO_LUGAR) && !noPadrao.has(`${f.id}@${PADRAO_LUGAR}`)) add('incompleto', `Padrão: a ponta do fio ${f.id} está solta — no close do padrão ligue ${fornecimentoDe(estado) === 'bi127' ? 'as fases no F1 e no F2' : 'a fase no F'}, o neutro no N e o terra no ⏚ (haste).`);
   // Geral sem neutro.
   const geral = geralDoQuadro(estado);
   const nLig = (b) => q.ligacoes.filter((l) => l.borne === b).length + (pente.has(b) ? 1 : 0);
-  if (geral && !nLig(`dj:${geral}:in:2`)) add('incompleto', `Quadro: o geral ${geral} está sem o neutro na entrada (polo 2): ligue o neutro do cabo de entrada nele.`);
-  else if (geral && !nLig(`dj:${geral}:out:2`)) add('incompleto', `Quadro: nada sai do polo 2 (neutro) do geral ${geral} — leve um rabicho azul-claro dele até a barra de neutro.`);
+  // Rodada 17: no bifasico o geral 2P corta F1 e F2 (o neutro vai direto para a barra de neutro).
+  const biQ = fornecimentoDe(estado) === 'bi127';
+  if (geral && !nLig(`dj:${geral}:in:2`)) add('incompleto', biQ ? `Quadro: o geral ${geral} está sem a F2 na entrada (polo 2): ligue a segunda fase do cabo de entrada nele.` : `Quadro: o geral ${geral} está sem o neutro na entrada (polo 2): ligue o neutro do cabo de entrada nele.`);
+  else if (geral && !nLig(`dj:${geral}:out:2`)) add('incompleto', biQ ? `Quadro: nada sai do polo 2 (F2) do geral ${geral} — leve a F2 até o pente bifásico ou aos disjuntores.` : `Quadro: nada sai do polo 2 (neutro) do geral ${geral} — leve um rabicho azul-claro dele até a barra de neutro.`);
   // Barramento e pente sem alimentacao (sem caminho ate o padrao, contando as chaves como fechadas).
   const cx = conexoesLivre(estado, fase, regras, { chavesFechadas: true });
   for (const b of q.barramentos ?? []) {

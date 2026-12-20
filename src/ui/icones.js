@@ -256,7 +256,7 @@ function iconeArandela(prefixo) {
   return s.fim(c);
 }
 
-function iconeChuveiro(prefixo) {
+function iconeChuveiro(prefixo, rotulo = null) {
   const s = novoSvg(prefixo);
   let c = `<rect x="3" y="3" width="7" height="30" fill="${s.lin('concreto', PALETA.concreto, [0, 0, 1, 0])}"/>`;
   c += `<path d="M10 9H30V16" fill="none" stroke="${s.lin('cano', [[0, '#ffffff'], [1, '#bdb8ac']])}" stroke-width="4.5" stroke-linejoin="round"/>`;
@@ -268,6 +268,7 @@ function iconeChuveiro(prefixo) {
   c += '<g stroke="#7cc4f0" stroke-width="1.2" stroke-linecap="round" opacity="0.85">';
   for (const [x1, x2] of [[22, 19], [27, 25.5], [32, 32], [37, 38.5], [42, 45]]) c += `<path d="M${x1} 37L${x2} 49" stroke-dasharray="3 3.4"/>`;
   c += '</g>' + sombra(s, 32, 59, 18, 2.4);
+  if (rotulo) c += `<rect x="40" y="3" width="21" height="10" rx="2" fill="${rotulo.startsWith('127') ? '#1f6fb5' : '#b5361f'}"/>` + texto(50.5, 10.4, rotulo, { tam: 5.6, cor: '#fff', peso: 800 });
   return s.fim(c);
 }
 
@@ -643,8 +644,12 @@ const PONTOS = {
   'luz-teto-led-15': (p) => iconeLuzTeto(p, 'LED 15W'),
   'luz-teto-inc-60': (p) => iconeLuzTeto(p, '60 W'),
   'plafon-led-18': (p) => iconeLuzTeto(p, 'LED 18W', true),
+  // Rodada 17: incandescente de uma tensao so e chuveiro 127/220 (a tensao na etiqueta).
+  'luz-teto-inc-127': (p) => iconeLuzTeto(p, '127 V'),
+  'luz-teto-inc-220': (p) => iconeLuzTeto(p, '220 V'),
   arandela: iconeArandela,
-  chuveiro: iconeChuveiro,
+  chuveiro: (p) => iconeChuveiro(p, '220 V'),
+  'chuveiro-127': (p) => iconeChuveiro(p, '127 V'),
   'caixa-4x2': (p) => iconeCaixa('4x2', p),
   'caixa-4x4': (p) => iconeCaixa('4x4', p),
   'caixa-octogonal': (p) => iconeCaixa('octogonal', p),
