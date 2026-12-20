@@ -31,6 +31,14 @@ const real = (v) => `R$ ${Number(v).toFixed(2).replace('.', ',')}`;
 export const formatarPreco = real;
 
 // ---------- inventario ----------
+/** Emendas para soltar dentro da caixa (Livre, rodada 12): [{ chave, emenda: { tipo, vias? }, nome, preco, precoTexto }]. */
+export function inventarioEmendas(regras) {
+  const p = regras.livre.precos;
+  return [
+    ...[2, 3, 5].map((v) => ({ chave: `emenda:conector:${v}`, emenda: { tipo: 'conector', vias: v }, nome: `Conector ${v} vias`, preco: p.conector[v] })),
+    { chave: 'emenda:fita', emenda: { tipo: 'torcida' }, nome: 'Emenda torcida + fita', preco: p.fitaPorEmenda },
+  ].map((i) => ({ ...i, precoTexto: real(i.preco) }));
+}
 const NOME_CURTO_MODULO = {
   'interruptor-simples': 'Interruptor simples',
   'interruptor-paralelo': 'Interruptor paralelo',
@@ -96,10 +104,10 @@ export function nomeComponente(c) {
 // Prioridade por ferramenta (menor primeiro). Tipos de candidato: ponta (fio solto), fio (fio ligado, meio da curva),
 // borne, parafuso, componente (retangulo na tela).
 const PRIORIDADE = {
-  mao: { borne: 0, ponta: 1, fio: 2, componente: 3 },
+  mao: { borne: 0, alavanca: 1, ponta: 1, fio: 2, componente: 3, emenda: 4 },
   desencapador: { ponta: 0, fio: 1 },
-  chave: { parafuso: 0 },
-  etiqueta: { componente: 0, ponta: 1, fio: 1 },
+  chave: { parafuso: 0, alavanca: 0 },
+  etiqueta: { componente: 0, emenda: 0, ponta: 1, fio: 1 },
 };
 
 function distancia(c, x, y) {
@@ -154,6 +162,10 @@ export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tamp
     if (alvo.tipo === 'fio') return { tipo: 'aviso', texto: 'Este fio está ligado: solte-o com a Mão antes de descascar de novo.' };
   }
   if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aviso', texto: 'Segure a chave no parafuso para apertar.' };
+  // Rodada 12: alavanca do conector fecha com um toque (Mao ou Chave); a emenda leva etiqueta e mostra a dica.
+  if ((ferramenta === 'mao' || ferramenta === 'chave') && alvo.tipo === 'alavanca') return { tipo: 'alavanca', borne: alvo.id, fechada: !!alvo.apertado };
+  if (ferramenta === 'etiqueta' && alvo.tipo === 'emenda') return { tipo: 'etiquetar', alvo: { tipo: 'emenda', id: alvo.id } };
+  if (alvo.tipo === 'emenda') return { tipo: 'dicaEmenda', id: alvo.id };
   if (ferramenta === 'etiqueta' && alvo.tipo === 'componente') return { tipo: 'etiquetar', componenteId: alvo.id, alvo: { tipo: 'componente', id: alvo.id } };
   // Rodada 11: etiqueta no fio (as duas pontas do mesmo fio mostram a mesma etiqueta).
   if (ferramenta === 'etiqueta' && (alvo.tipo === 'ponta' || alvo.tipo === 'fio')) return { tipo: 'etiquetar', alvo: { tipo: 'fio', id: alvo.id } };
@@ -171,6 +183,8 @@ export function gestoDoPressionar(alvo, { ferramenta = 'mao', tampa = false } = 
   if (ferramenta === 'mao' && alvo.tipo === 'componente') return tampa ? { tipo: 'toque' } : { tipo: 'arrastarComponente', componenteId: alvo.id };
   if (ferramenta === 'desencapador' && alvo.tipo === 'ponta') return { tipo: 'decape', fio: alvo.id };
   if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aperto', borne: alvo.id };
+  // Emenda torcida: segurar a Mao torce (e depois passa a fita).
+  if (ferramenta === 'mao' && alvo.tipo === 'emenda' && alvo.tipoEmenda === 'torcida') return { tipo: 'torcer', id: alvo.id };
   return { tipo: 'toque' };
 }
 
@@ -225,15 +239,35 @@ export const MODULOS_TRILHO = QUADRO_PADRAO.modulosDin;
 const NOME_MODULO_PONTO = { tomada: 'uma tomada', interruptor: 'um interruptor', luz: 'o bocal (ou plafon)', chuveiro: 'o conector do chuveiro' };
 
 /** Uma linha: o que fazer agora na caixa. ui: { ferramenta, selecionado }. */
+/** Proximo passo nas emendas da caixa (rodada 12) ou null. */
+export function dicaEmendas(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+  const ems = desc.emendas ?? [];
+  if (!ems.length) return null;
+  const sel = selecionado && desc.fios.find((f) => f.id === selecionado);
+  if (sel && !sel.borne) return null; // pegar/descascar/ligar: dicaFios
+  const via = (f) => desc.bornes.find((b) => b.id === f.borne);
+  if (desc.fios.some((f) => f.borne && !f.apertado && via(f)?.tipoEmenda === 'conector')) return 'Toque na alavanca laranja da via para fechar (clique).';
+  if (ems.some((e) => e.tipo === 'torcida' && e.fios >= 2 && !(e.torcaoS > 0))) return ferramenta === 'mao' ? 'Segure a Mão na emenda para torcer as pontas.' : 'Pegue a Mão e segure na emenda para torcer.';
+  if (ems.some((e) => e.tipo === 'torcida' && e.torcaoS > 0 && !e.fitaOk)) return 'Segure de novo na emenda para passar a fita isolante.';
+  return null;
+}
+
 export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+  if (!desc.modulo && desc.livre && (desc.ponto?.tipo === 'caixa' || desc.emendas?.length)) {
+    const vias = (desc.emendas ?? []).length > 0;
+    return dicaEmendas(desc, { ferramenta, selecionado }) ?? dicaFios(desc, { ferramenta, selecionado }, () => null, 'numa via livre da emenda')
+      ?? (vias ? 'Emendas prontas ✓ — volte (Esc).' : 'Emenda só dentro de caixa: escolha um conector (ou a fita) na barra de baixo.');
+  }
   if (!desc.modulo) return `Escolha o módulo na barra de baixo: este ponto pede ${NOME_MODULO_PONTO[desc.ponto?.tipo] ?? 'um módulo'}.`;
   if (desc.fixado) {
     if (desc.livre && desc.fios.some((f) => !f.borne)) return 'Toque em Soltar módulo para ligar os fios que chegaram.';
     if (desc.pedeEspelho && !desc.espelho) return 'Toque em Encaixar espelho para fechar a caixa.';
     return 'Caixa pronta ✓ — volte (Esc) e vá para a próxima.';
   }
+  const em = dicaEmendas(desc, { ferramenta, selecionado });
+  if (em) return em;
   return dicaFios(desc, { ferramenta, selecionado }, () => {
-    const vazios = desc.bornes.filter((b) => !b.fios.length).length;
+    const vazios = desc.bornes.filter((b) => b.papel !== 'emenda' && !b.fios.length).length;
     const soltos = desc.fios.filter((f) => !f.borne).length;
     if (vazios && soltos) return null;
     return 'Fios ligados: toque em Parafusar módulo.';
@@ -294,7 +328,9 @@ export function tituloDoLugar(desc) {
 /** Botoes de acao do close conforme o lugar: [{ id, texto, ativo }]. */
 export function botoesDoLugar(desc) {
   if (desc.onde === QUADRO) return [{ id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
-  if (!desc.modulo) return [];
+  const tirar = desc.emendas?.length && !desc.fixado ? [{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }] : [];
+  if (!desc.modulo) return tirar;
+  if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, ...tirar, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
   if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
   const soltar = desc.livre ? [{ id: 'soltar-modulo', texto: 'Soltar módulo', ativo: true }] : [];
   return [...soltar, ...(desc.pedeEspelho ? [{ id: 'espelho', texto: desc.espelho ? 'Espelho ✓' : 'Encaixar espelho', ativo: !desc.espelho }] : [])];
@@ -303,7 +339,7 @@ export function botoesDoLugar(desc) {
 /** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */
 export function motivoNaoFixar(desc) {
   if (!desc.modulo) return 'Encaixe um módulo primeiro.';
-  const vazios = desc.bornes.filter((b) => !b.fios.length).length;
+  const vazios = desc.bornes.filter((b) => b.papel !== 'emenda' && !b.fios.length).length;
   const soltos = desc.fios.filter((f) => !f.borne).length;
   if (vazios && soltos) return `Ligue os fios antes de parafusar (${vazios} borne${vazios > 1 ? 's' : ''} vazio${vazios > 1 ? 's' : ''}).`;
   return null;

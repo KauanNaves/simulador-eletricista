@@ -14,9 +14,9 @@ import {
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
-import { montagemDe, QUADRO } from './jogo/montagem.js';
+import { montagemDe, QUADRO, colocarEmenda } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
-import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta } from './jogo/etiquetas.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const LIMITE_DESFAZER = 60;
@@ -129,6 +129,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   function itemMirado() {
     if (!alvo) return null;
     if (alvo.fioPonta) return { tipo: 'fio', id: alvo.fioPonta };
+    if (alvo.emenda) return { tipo: 'emenda', id: alvo.emenda };
     if (alvo.acionar && alvo.acionar !== PADRAO_LIVRE) return { tipo: 'componente', id: alvo.acionar };
     if (alvo.tipo === 'eletroduto') return { tipo: 'eletroduto', id: alvo.id };
     const no = noMirado();
@@ -344,6 +345,16 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     }
     if (it.tipo === 'eletroduto') return usarEletroduto(it);
     if (it.tipo === 'fio') return usarFio(it);
+    if (it.tipo === 'emenda') {
+      // Rodada 12: emenda so dentro de caixa: solta na caixa mirada e ja abre o close para ligar as pontas.
+      const no = noMirado();
+      if (!no || no === QUADRO_ID || no === PADRAO_ID) return avisar('Emenda só dentro de caixa: mire numa caixa (4×2, 4×4, octogonal ou de passagem).', 2200);
+      const antes = estado();
+      obra(colocarEmenda, no, it.dados.tipo, it.dados.vias);
+      if (estado() === antes) return avisar('Não cabe mais emenda nesta caixa.', 1800);
+      som?.tocar('encaixe');
+      entrarClose(no, 'mao');
+    }
   }
 
   /** E: monta de perto a caixa ou o quadro mirado (qualquer ferramenta). */
@@ -500,6 +511,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (!ui.fioOrigem) return no ? { texto: `${clique}: fio ${nome} sai do ${nomeLugar(no)}` } : { texto: `Fio ${nome}: mire no quadro ou numa caixa (origem)` };
       return no && lugar(no === QUADRO_ID ? QUADRO : no) !== ui.fioOrigem ? { texto: `${clique}: fio vai até o ${nomeLugar(no)}` } : { texto: `Fio saindo do ${nomeLugar(ui.fioOrigem)}: mire na caixa de destino` };
     }
+    if (it.tipo === 'emenda') {
+      const no = noMirado();
+      return no && no !== QUADRO_ID && no !== PADRAO_ID ? { texto: `${clique}: solta ${it.nome.toLowerCase()} dentro da caixa e monta de perto` } : { texto: `${it.nome}: emenda só dentro de caixa — mire numa caixa`, erro: !!no };
+    }
     const f = it.dados.ferramenta;
     if (f === 'mao') {
       if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: 'Entrada do padrão: daqui sai o conduíte do cabo de entrada até o quadro' };
@@ -545,6 +560,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const item = itemMirado();
     if (!item || it?.dados?.ferramenta === 'etiqueta') return d;
     if (item.tipo === 'fio') return { ...d, texto: `${dicaComEtiqueta(estado(), item)}${d.texto ? ` — ${d.texto}` : ''}` };
+    if (item.tipo === 'emenda') return { ...d, texto: `${dicaEmenda(estado(), item.id, regras)}${d.texto ? ` — ${d.texto}` : ''}` };
     const t = etiquetaDe(estado(), item);
     return t && !d.texto.includes(t) ? { ...d, texto: d.texto ? `${d.texto} · ${t}` : `${nomeItem(estado(), item)} · ${t}` } : d;
   }

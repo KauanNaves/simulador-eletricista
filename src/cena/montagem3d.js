@@ -16,7 +16,11 @@ import {
   quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, definirEtiqueta,
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
+  conectorAlavanca, emendaTorcida, definirFitaEmenda,
 } from './pecas.js';
+import REGRAS from '../../regras/regras.json';
+
+const FITA_MIN_S = REGRAS.montagem.emendas.torcida.fitaMinS;
 import { caixasComFios, QUADRO, penteDoTrilho } from '../jogo/montagem.js';
 import { descreverCaixa, descreverQuadro, rotuloBorne, larguraComponente } from '../jogo/montagemVista.js';
 import { QUADRO_ID } from '../jogo/tracado.js';
@@ -280,6 +284,43 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         if (loc) est.bornes.set(b.id, { ...loc, desc: b });
       }
       aplicarApertos(est, desc.bornes.map((b) => ({ ...b, nomeLocal: b.nome })), mapa, novos);
+    }
+    // Emendas (rodada 12): conector de alavanca / emenda torcida. Puxadas para fora da caixa enquanto monta; dentro
+    // dela depois de parafusar o modulo. Cada via vira um borne da estacao (o fio faz a curva ate ela).
+    est.emendas ??= new Map();
+    const ems = desc.emendas ?? [];
+    const vivasEm = new Set();
+    ems.forEach((em, k) => {
+      const chaveEm = `${em.tipo}:${em.vias}`;
+      let reg = est.emendas.get(em.id);
+      if (!reg || reg.chave !== chaveEm) {
+        if (reg) est.raiz.remove(reg.peca);
+        const peca = em.tipo === 'conector' ? conectorAlavanca({ vias: em.vias }) : emendaTorcida();
+        peca.userData.emendaId = `${desc.onde}/${em.id}`;
+        est.raiz.add(peca);
+        reg = { peca, chave: chaveEm };
+        est.emendas.set(em.id, reg);
+        novos.add(peca);
+      }
+      vivasEm.add(em.id);
+      const x = (k - (ems.length - 1) / 2) * 2.4 - (desc.modulo && !desc.fixado ? 1.2 : 0);
+      const pos = desc.fixado ? v(x * 0.55, 0.8, -2.2) : v(x, 1.4, 3.4);
+      if (novos.has(reg.peca)) tween(reg.peca, pose(pos), { de: pose(pos.clone().add(v(0, -6, 3))), dur: 0.36 });
+      else if (!tweens.some((t) => t.obj === reg.peca)) reg.peca.position.copy(pos);
+      reg.peca.userData.posFinal = pos;
+      if (em.tipo === 'torcida') definirFitaEmenda(reg.peca, em.fitaS / FITA_MIN_S, em.torcaoS > 0);
+      const pAntes = reg.peca.position.clone();
+      reg.peca.position.copy(pos);
+      const mapaE = bornesLocais(est, reg.peca);
+      reg.peca.position.copy(pAntes);
+      const dela = desc.bornes.filter((b) => b.emenda === em.id);
+      for (const b of dela) if (mapaE[String(b.via)]) est.bornes.set(b.id, { ...mapaE[String(b.via)], desc: b });
+      if (em.tipo === 'conector') aplicarApertos(est, dela.map((b) => ({ ...b, nomeLocal: String(b.via) })), mapaE, novos);
+    });
+    for (const [id, reg] of [...est.emendas]) {
+      if (vivasEm.has(id)) continue;
+      est.raiz.remove(reg.peca);
+      est.emendas.delete(id);
     }
     // Fios: raiz dentro da caixa; ponta descansando embaixo (ou dobrada dentro, depois de parafusar) ou no borne.
     const n = desc.fios.length;
@@ -581,12 +622,28 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     for (const [id, b] of est.bornes) {
       if (fechado) continue;
       const s = tela(b.pos);
-      if (s.frente) r.push({ tipo: 'borne', id, x: s.x, y: s.y, rotulo: rotuloBorne(b.desc), cheio: b.desc.cheio, ocupado: b.desc.fios.length > 0 });
+      if (s.frente) r.push({ tipo: 'borne', id, x: s.x, y: s.y, rotulo: rotuloBorne(b.desc), cheio: b.desc.cheio, ocupado: b.desc.fios.length > 0, ...(b.desc.emenda ? { emenda: b.desc.emenda } : {}) });
+      if (b.desc.papel === 'emenda') {
+        // Alavanca do conector (so com fio na via); a torcida nao tem alavanca.
+        if (b.desc.fios.length && b.parafuso) {
+          const pa = est.raiz.worldToLocal(b.parafuso.localToWorld(new THREE.Vector3(0, -0.006, 0.0012)));
+          const sa = tela(pa);
+          if (sa.frente) r.push({ tipo: 'alavanca', id, x: sa.x, y: sa.y, apertado: b.desc.apertado });
+        }
+        continue;
+      }
       if (b.desc.fios.length) {
         const pp = b.parafuso ? est.raiz.worldToLocal(b.parafuso.getWorldPosition(new THREE.Vector3())) : b.pos.clone();
         const sp = tela(pp);
         if (sp.frente) r.push({ tipo: 'parafuso', id, x: sp.x, y: sp.y, apertado: b.desc.apertado });
       }
+    }
+    // Emendas: o corpo (dica, etiqueta e, na torcida, segurar para torcer/passar a fita).
+    for (const [id, reg] of est.emendas ?? []) {
+      if (fechado) continue;
+      const em = (desc.emendas ?? []).find((e) => e.id === id);
+      const s = tela((reg.peca.userData.posFinal ?? reg.peca.position).clone().add(v(0, em?.tipo === 'torcida' ? 0.2 : -0.1, 0.5)));
+      if (s.frente) r.push({ tipo: 'emenda', id: `${onde}/${id}`, x: s.x, y: s.y, tipoEmenda: em?.tipo, fios: em?.fios ?? 0, torcida: (em?.torcaoS ?? 0) > 0, fitaOk: !!em?.fitaOk });
     }
     if (onde === QUADRO) {
       for (const [id, reg] of est.componentes) {

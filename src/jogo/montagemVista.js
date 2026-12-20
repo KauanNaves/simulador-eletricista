@@ -4,9 +4,12 @@
 // Sem three.js e sem DOM.
 import {
   QUADRO, GERAL_ETIQUETA, ETIQUETAS_LIVRE, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
-  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos,
+  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar,
 } from './montagem.js';
 import { idCaixa } from './obra.js';
+import REGRAS from '../../regras/regras.json';
+
+const FITA_MIN_S = REGRAS.montagem.emendas.torcida.fitaMinS;
 
 /** Largura (modulos DIN de 18 mm) do componente. */
 export const larguraComponente = (c) => TIPOS_COMPONENTE[c.tipo]?.largura(c) ?? 1;
@@ -54,7 +57,8 @@ function fiosDoLugar(estado, fase, onde, local, bornesValidos) {
 function bornesComFios(lista, fios) {
   return lista.map((b) => {
     const nele = fios.filter((f) => f.borne === b.id);
-    return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= MAX_FIOS_POR_BORNE };
+    // Via de emenda (rodada 12): 1 fio por via.
+    return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= (b.papel === 'emenda' ? 1 : MAX_FIOS_POR_BORNE) };
   });
 }
 
@@ -64,8 +68,14 @@ function bornesComFios(lista, fios) {
  */
 export function descreverCaixa(estado, fase, cx) {
   const local = montagemDe(estado).caixas[cx] ?? { modulo: null, ligacoes: [], decapados: {}, fixado: false, espelho: false };
-  const lista = bornesDaCaixa(estado, cx);
+  const lista = bornesDoLugar(estado, cx);
   const fios = fiosDoLugar(estado, fase, cx, local, new Set(lista.map((b) => b.id)));
+  const bornes = bornesComFios(lista, fios);
+  // Emendas (rodada 12): { id, tipo, vias, torcaoS, fitaS, fios (quantos), etiqueta }.
+  const emendas = (local.emendas ?? []).map((em) => ({
+    id: em.id, tipo: em.tipo, vias: em.tipo === 'conector' ? em.vias : 3, torcaoS: em.torcaoS ?? 0, fitaS: em.fitaS ?? 0, fitaOk: (em.fitaS ?? 0) >= FITA_MIN_S,
+    fios: bornes.filter((b) => b.emenda === em.id).reduce((n, b) => n + b.fios.length, 0), etiqueta: estado.etiquetas?.[`em:${cx}/${em.id}`] || '',
+  }));
   const ponto = estado.instalacao.pontos.find((p) => idCaixa(p.id) === cx) ?? null;
   const caixa = (estado.instalacao.caixas || []).find((c) => c.id === cx);
   return {
@@ -78,7 +88,8 @@ export function descreverCaixa(estado, fase, cx) {
     pedeEspelho: !!local.modulo && temEspelho(local.modulo.tipo),
     livre: estado.modo === 'livre',
     fios,
-    bornes: bornesComFios(lista, fios),
+    bornes,
+    emendas,
     pendencias: ponto ? pendenciasModulos(estado, fase).filter((p) => p.id === ponto.id) : [],
   };
 }
