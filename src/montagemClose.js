@@ -20,15 +20,18 @@ import {
 import { criarCloseUi } from './ui/closeUi.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { fiosDaObra } from './jogo/montagem.js';
-import { criarRabicho, removerFio } from './jogo/livre.js';
+import { criarRabicho, removerFio, resolverLivre } from './jogo/livre.js';
+import { medirTensao, medirContinuidade, medirCorrente, detectar, noDaPonta, fioDaPontaId, opcoesMedicao } from './jogo/medicao.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const GIZMO = { mao: 'mao', desencapador: 'desencapador', chave: 'chave', etiqueta: 'mao' };
 const LETRA_FUNCAO = { fase: 'F', neutro: 'N', retorno: 'R', terra: '⏚' };
 const LIMIAR_ARRASTO_PX = 8;
+// Rodada 15: ferramentas de medicao no close (so no Livre). A mao continua como gizmo; o toque mede em vez de agir.
+const MEDICAO = new Set(['multimetro', 'detector']);
 
 /** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
-export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null }) {
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null, medicao = null }) {
   const close = cena.close;
   const m3d = cena.montagem3d;
   const ui = {
@@ -47,7 +50,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     mensagemAte: 0,
     toque: false,
     rabichoCm: regras.livre?.rabicho?.comprimentoPadraoCm ?? 20,
+    medicao: null, // 'multimetro' | 'detector' | null
+    sondas: [], // [{ alvoId, no, fio, rotulo }]: ponta vermelha e preta (multimetro), ou o ponto do detector/alicate
+    medidaChave: null, // ultima medicao que tocou bip / faisca (nao repete a cada quadro)
   };
+  const opcMed = opcoesMedicao(regras);
   const estado = () => jogo.estado;
   const raioPx = () => (ui.toque ? RAIO_DEDO_PX : RAIO_MOUSE_PX);
   const desc = () => (ui.onde === QUADRO ? descreverQuadro(estado(), fase) : descreverCaixa(estado(), fase, ui.onde));
@@ -77,7 +84,17 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   }
 
   function ferramenta(id) {
+    if (MEDICAO.has(id)) {
+      if (estado().modo !== 'livre' || !medicao) return;
+      ui.medicao = id;
+      ui.sondas = [];
+      ui.medidaChave = null;
+      selecionar(null);
+      if (close.ativo) close.ferramenta('mao');
+      return;
+    }
     if (!FERRAMENTAS.some((f) => f.id === id)) return;
+    ui.medicao = null; // trocar de ferramenta guarda o multimetro (o visor some)
     ui.ferramenta = id;
     if (close.ativo) close.ferramenta(GIZMO[id]);
   }
@@ -116,6 +133,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     ui.onde = onde;
     ui.selecionado = null;
     ui.gesto = null;
+    ui.medicao = null;
+    ui.sondas = [];
     ui.armado = null;
     ui.historico = [];
     aoMudar();
@@ -140,6 +159,9 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     cancelarGesto();
     ui.onde = null;
     ui.selecionado = null;
+    ui.medicao = null;
+    ui.sondas = [];
+    medicao?.render(null);
     m3d.selecionar(null);
     tela.mostrar(false);
     aoMudar();
@@ -390,6 +412,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   close.ao('pressionar', ({ x, y, t, evento }) => {
     if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
+    if (ui.medicao) return; // medindo: toque curto encosta a ponta de prova (evento 'toque'); arrastar orbita
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvo = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
@@ -515,6 +538,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   close.ao('toque', ({ x, y, evento }) => {
     if (!ui.onde || tela.etiquetasAbertas || etiquetas?.aberto) return;
     ui.toque = evento?.pointerType === 'touch' || evento?.pointerType === 'pen';
+    if (ui.medicao) return void medirNoToque(x, y);
     if (ui.onde === QUADRO && ui.armado) {
       const q = montagemDe(estado()).quadro;
       const pos = encaixeNoTrilho(m3d.centrosTrilho(), x, y, ui.armado.largura, ocupacaoTrilho(q.trilho), raioPx() * 2.2);
@@ -532,12 +556,105 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (e.type !== 'keydown' || e.repeat || !ui.onde || etiquetas?.aberto) return;
     const n = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
     if (n) return ferramenta(FERRAMENTAS[Number(n[1]) - 1].id);
+    if (e.code === 'KeyR' && ui.medicao === 'multimetro') return void medicao.proximoModo();
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       return desfazer();
     }
     if (e.code === 'Backspace' || e.code === 'Delete') return desfazer();
   });
+
+  // ---------- medicao (rodada 15) ----------
+  /** Ponto de medicao de um alvo do close: borne (o proprio no) ou ponta/fio (o borne onde esta, ou a ponta solta). */
+  function pontoDeMedicao(c) {
+    if (!c) return null;
+    if (c.tipo === 'borne') {
+      const l = (ui.onde === QUADRO ? montagemDe(estado()).quadro : montagemDe(estado()).caixas[ui.onde])?.ligacoes?.find((k) => k.borne === c.id);
+      return { alvoId: c.id, no: c.id, fio: l ? fioDaPontaId(l.fio) : null, rotulo: c.rotulo || c.id.split(':').at(-1), cobre: true };
+    }
+    if (c.tipo === 'ponta' || c.tipo === 'fio') {
+      const p = noDaPonta(estado(), c.id);
+      return { alvoId: c.id, no: p.no, fio: fioDaPontaId(c.id), rotulo: fioDaPontaId(c.id), cobre: p.decapeMm > 0 };
+    }
+    if (c.tipo === 'emenda') return { alvoId: c.id, no: `EM:${c.id.replace('/', ':')}`, fio: null, rotulo: 'emenda', cobre: true };
+    return null;
+  }
+  function alvoDeMedicao(x, y) {
+    const tipos = ui.medicao === 'multimetro' && medicao.modo === 'A' ? ['ponta', 'fio', 'borne'] : ['borne', 'ponta', 'fio', 'emenda'];
+    let melhor = null;
+    let nota = Infinity;
+    for (const c of m3d.naTela(ui.onde)) {
+      const k = tipos.indexOf(c.tipo);
+      if (k < 0) continue;
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d > raioPx() * 1.3) continue;
+      if (d + k * 4 < nota) {
+        nota = d + k * 4;
+        melhor = c;
+      }
+    }
+    return melhor;
+  }
+  function medirNoToque(x, y) {
+    medirAlvo(alvoDeMedicao(x, y));
+  }
+  /** Encosta a ponta de prova (ou o detector / o alicate) no alvo do close. */
+  function medirAlvo(c) {
+    const p = pontoDeMedicao(c);
+    if (!p) return avisar(ui.medicao === 'detector' ? 'Encoste o detector num fio, borne ou emenda.' : 'Toque num borne, numa via de conector ou numa ponta descascada.', 1800);
+    ui.medidaChave = null;
+    if (ui.medicao === 'detector' || medicao.modo === 'A') {
+      if (ui.medicao !== 'detector' && !p.fio) return avisar('Alicate: toque num fio (ou no borne com fio) para abraçar.', 1800);
+      ui.sondas = [p];
+      return;
+    }
+    if (!p.cobre) return avisar('Ponta encapada: descasque para encostar a ponta de prova.', 1800);
+    ui.sondas = ui.sondas.length === 1 ? [ui.sondas[0], p] : [p];
+    if (ui.sondas.length === 1) som.tocar('encaixe', { volume: 0.25 });
+  }
+  let cacheCont = null;
+  /** O que o visor mostra agora (recalcula a cada quadro: ligar o disjuntor muda a leitura na hora). */
+  function vmMedicao() {
+    if (!ui.medicao || !medicao) return null;
+    const med = resolverLivre(estado(), fase, regras);
+    const [a, b] = ui.sondas;
+    const uma = (k) => {
+      if (k && k !== ui.medidaChave) {
+        ui.medidaChave = k;
+        return true;
+      }
+      return false;
+    };
+    if (ui.medicao === 'detector') {
+      if (!a) return { ferramenta: 'detector', leitura: '', sub: 'Encoste num fio, borne ou emenda' };
+      const d = detectar(med, a.no, opcMed);
+      if (uma(`det:${a.alvoId}:${d.energizado}`) && d.energizado) som.tocar('bipDetector');
+      return { ferramenta: 'detector', aceso: d.energizado, leitura: d.energizado ? 'TENSÃO' : 'sem tensão', alerta: d.energizado, sub: a.rotulo };
+    }
+    const modo = medicao.modo;
+    const base = { ferramenta: 'multimetro', modo };
+    if (modo === 'A') {
+      if (!a) return { ...base, leitura: '', sub: 'Toque num fio (alicate)' };
+      return { ...base, leitura: medirCorrente(med, a.fio).texto, sub: `Fio ${a.fio}` };
+    }
+    if (!a) return { ...base, leitura: '', sub: 'Toque no 1º ponto (vermelha)' };
+    if (!b) return { ...base, leitura: '', sub: `+ ${a.rotulo} · toque no 2º ponto (preta)` };
+    const sub = `${a.rotulo} ↔ ${b.rotulo}`;
+    if (modo === 'V') return { ...base, leitura: medirTensao(med, a.no, b.no).texto, sub };
+    if (!cacheCont || cacheCont.med !== med || cacheCont.a !== a || cacheCont.b !== b) cacheCont = { med, a, b, v: medirContinuidade(med, a.no, b.no, opcMed) };
+    const c = cacheCont.v;
+    const chave = `ohm:${a.alvoId}:${b.alvoId}:${c.energizado ? 'E' : c.continuidade ? 'C' : 'A'}`;
+    if (c.energizado) {
+      if (uma(chave)) {
+        avisar(`${c.aviso}.`, 2600);
+        som.tocar('faisca', { dur: 0.12, volume: 0.25 }); // susto leve: o multimetro nao queima e o jogador nao leva dano
+      }
+      return { ...base, leitura: '⚠ tensão', alerta: true, sub: c.aviso };
+    }
+    if (c.continuidade && uma(chave)) som.tocar('bip');
+    else uma(chave);
+    return { ...base, leitura: c.texto, sub: `${sub}${c.continuidade ? ' · bip' : ''}` };
+  }
 
   // ---------- a cada quadro ----------
   let chaveUi = '';
@@ -577,7 +694,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         lista.push({ x: c.x, y: c.y, classe, texto: ui.onde === QUADRO ? `${c.circuitoId} ${LETRA_FUNCAO[c.funcao] ?? ''}` : (LETRA_FUNCAO[c.funcao] ?? '') });
       } else if (c.tipo === 'borne') {
         const livre = !c.cheio;
-        const quer = sel && livre;
+        const quer = (sel && livre) || !!ui.medicao;
         if (ui.onde === QUADRO && !quer && c.id.startsWith('barra-')) continue; // furos da barra: so com fio na mao
         if (ui.onde === QUADRO && !quer && !c.id.includes(':out') && !c.id.endsWith(':pe')) continue;
         // Furos da barra lado a lado: so o primeiro livre de cada barra leva o rotulo (sem rotulos encavalados).
@@ -597,12 +714,18 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         lista.push({ x: c.x, y: c.y, classe: 'componente alvo', texto: c.etiqueta ? '' : '?' });
       }
     }
+    // Pontas de prova (rodada 15): vermelha (+) e preta (COM) no ponto onde encostaram.
+    ui.sondas.forEach((s, i) => {
+      const c = cands.find((k) => k.id === s.alvoId);
+      if (c) lista.push({ x: c.x, y: c.y, classe: `sonda ${i === 0 && ui.medicao === 'multimetro' ? 'vermelha' : i === 1 ? 'preta' : 'vermelha'}`, texto: ui.medicao === 'multimetro' && medicao.modo !== 'A' ? (i === 0 ? '+' : 'COM') : '' });
+    });
     tela.marcadores(lista);
   }
 
   cena.aoQuadro(() => {
     if (!ui.onde || !close.ativo) return;
     const d = renderUi();
+    medicao?.render(vmMedicao());
     const g = ui.gesto;
     if (g && !close.arrastar.ativo) cancelarGesto();
     else if (g?.tipo === 'decape') {
@@ -652,6 +775,16 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     get ativo() {
       return !!ui.onde;
     },
+    /** Rodada 15: medindo no close ('multimetro' | 'detector' | null), limpar as pontas e medir num alvo pelo id (e2e). */
+    get medicao() {
+      return ui.medicao;
+    },
+    limparSondas: () => {
+      ui.sondas = [];
+      ui.medidaChave = null;
+    },
+    medirEm: (alvoId) => medirAlvo(m3d.naTela(ui.onde).find((c) => c.id === alvoId) ?? null),
+    leitura: () => vmMedicao(),
     ui,
     /** QA: estado da UI do close e os alvos na tela (px do cliente) para clicar de verdade. */
     estadoDebug: () => ({

@@ -103,3 +103,19 @@ export function detectar(med, alvo, opcoes) {
 
 /** Opcoes a partir de regras.livre.medicao. */
 export const opcoesMedicao = (regras) => cfg(regras?.livre?.medicao);
+
+// ---------- ponte com o estado do Livre ----------
+/**
+ * No da rede de uma ponta de fio ('F4@cx-p3', 'F7@cx-p3#1'): o borne onde ela esta ligada (se descascada) ou o no
+ * proprio 'ponta:<id>'. { no, decapeMm, ligada }.
+ */
+export function noDaPonta(estado, pontaId) {
+  const onde = ondeDoFio(pontaId);
+  const m = estado?.montagem;
+  const local = onde === 'quadro' ? m?.quadro : m?.caixas?.[onde];
+  const decapeMm = Number(local?.decapados?.[pontaId]) || 0;
+  const l = (local?.ligacoes ?? []).find((k) => k.fio === pontaId);
+  return { no: l && decapeMm > 0 ? l.borne : `ponta:${pontaId}`, decapeMm, ligada: !!l };
+}
+/** Id do fio de uma ponta ('F4@cx-p3#1' -> 'F4'). */
+export const fioDaPontaId = (pontaId) => String(pontaId).split('@')[0];

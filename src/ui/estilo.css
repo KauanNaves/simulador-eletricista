@@ -683,7 +683,7 @@ html.toque .hud-mudo { top: var(--g-topo); right: calc(var(--g-dir) + 168px); }
 /* ---------- close da montagem (etapas 7 e 8): src/ui/closeUi.js ---------- */
 /* No close o HUD normal some (a camada do close fica); html.em-close e posto pelo close.js. */
 /* O editor de etiqueta (rodada 11) abre por cima do close: fica de fora. */
-html.em-close #hud > :not(.close-ui):not(.etq-editor) { display: none !important; }
+html.em-close #hud > :not(.close-ui):not(.etq-editor):not(.med-painel) { display: none !important; }
 html.em-close #cena canvas { cursor: default; }
 #hud > .close-ui, .close-ui { position: fixed; inset: 0; z-index: 25; pointer-events: none; font-size: 14px; -webkit-user-select: none; user-select: none; }
 .close-ui[hidden] { display: none; }
@@ -965,3 +965,32 @@ html.em-close #hud.livre > .hud-menu-botao { display: none !important; }
 .etq-editor.grande .etq-campo { font-size: 1.6rem; padding: 12px 14px; }
 .etq-editor.grande .etq-sugestao { padding: 9px 14px; font-size: 1rem; }
 .etq-editor.grande .botao { min-height: 44px; }
+
+/* ---------- medicao (rodada 15): visor do multimetro, LED do detector, LEDs do testador ---------- */
+.med-painel { position: fixed; right: 12px; top: 28%; z-index: 26; width: 168px; padding: 8px 9px 9px; border-radius: 12px; box-sizing: border-box;
+  background: linear-gradient(#f2c230, #d99a00); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.25); color: #17140a; font-family: var(--fonte); }
+.med-painel[hidden] { display: none !important; }
+.med-painel[data-ferramenta="testador"] { background: linear-gradient(#fbfaf6, #cfcabe); }
+.med-painel[data-ferramenta="detector"] { background: linear-gradient(#fff36b, #d8bb00); }
+.med-titulo { font: 800 11px/1.2 var(--fonte); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; }
+.med-modos { display: flex; gap: 4px; margin-bottom: 6px; }
+.med-modos[hidden], .med-leds[hidden], .med-led[hidden] { display: none; }
+.med-modo { flex: 1; min-height: 30px; border: 0; border-radius: 6px; background: #2b2d32; color: #e9e8e2; font: 800 13px var(--fonte); cursor: pointer; pointer-events: auto; }
+.med-modo.ativo { background: #17140a; color: #ffd23f; box-shadow: inset 0 0 0 2px #ffd23f; }
+.med-lcd { min-height: 34px; padding: 4px 8px; border-radius: 6px; background: linear-gradient(#c9e2b3, #93b97a); color: #142010; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  font: 700 22px/34px var(--mono); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.med-lcd:empty::before { content: '- - -'; opacity: 0.45; }
+.med-lcd.alerta { color: #8f0d06; font-size: 15px; }
+.med-sub { margin-top: 5px; font: 600 11px/1.3 var(--fonte); min-height: 14px; }
+.med-leds { display: flex; justify-content: space-between; gap: 4px; margin-bottom: 6px; }
+.med-led { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 10px var(--fonte); }
+.med-led i { width: 16px; height: 16px; border-radius: 50%; background: #5d5a52; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4); }
+.med-led.ambar.aceso i { background: #ffb300; box-shadow: 0 0 10px #ffb300; }
+.med-led.vermelho.aceso i { background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
+.cl-marca.sonda::before { left: -8px; top: -8px; width: 16px; height: 16px; border: 3px solid #fff; }
+.cl-marca.sonda.vermelha::before { background: #e53935; }
+.cl-marca.sonda.preta::before { background: #141416; }
+.cl-marca.sonda > span { background: #e53935; }
+.cl-marca.sonda.preta > span { background: #141416; }
+.cl-marca.medivel::before { border-color: rgba(255, 210, 63, 0.9); }
+@media (max-width: 560px) { .med-painel { width: 140px; top: 22%; right: 8px; } .med-lcd { font-size: 18px; } }

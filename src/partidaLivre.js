@@ -21,6 +21,7 @@ import { som } from './cena/som.js';
 import { ligarSonsDoJogo } from './somDoJogo.js';
 import { h } from './ui/dom.js';
 import { criarEditorEtiqueta } from './ui/etiquetaUi.js';
+import { criarMedicaoUi } from './ui/medicaoUi.js';
 import { etiquetarItem, etiquetaDe } from './jogo/etiquetas.js';
 import { curvasDe, comprimentoM } from './jogo/tracado.js';
 
@@ -65,6 +66,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     ['Clique', 'usa o item: coloca, traça conduíte, passa fio, liga disjuntor/interruptor'],
     ['E', 'monta de perto (close) a caixa ou o quadro mirado'],
     ['L', 'lanterna'],
+    ['R', 'troca o modo do multímetro (V~ · Ω · A)'],
     [['Clique dir.'], 'tira o que está na mira (no conduíte: desfaz o último ponto)'],
     [['Ctrl', 'Z'], 'desfaz'],
     ['F', 'inspeção (NBR 5410)'],
@@ -113,7 +115,10 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   }
 
   let montagemClose = null;
+  // Visor da medicao (rodada 15): o mesmo painel no mundo e no close; trocar o modo tira as pontas de prova.
+  const medicaoUi = criarMedicaoUi(raizHud, { aoModo: () => montagemClose?.limparSondas() });
   interacao = criarInteracaoLivre({
+    medicao: medicaoUi,
     jogo, cena, hud: hudLivre, livre3d, fase, faseAgora, regras, som, dev,
     pronto: () => iniciado && vivo,
     painelAberto,
@@ -128,7 +133,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora, fioDaBarra: () => {
     const it = interacao.itemDaBarra?.();
     return it?.tipo === 'fio' ? it.dados : null;
-  } });
+  }, medicao: medicaoUi });
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {
@@ -343,7 +348,10 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     abrirInspecao,
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
-    montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info() },
+    montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),
+      medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura() },
+    // Medicao (rodada 15): visor (texto), modo do multimetro e a leitura no mundo.
+    medicao: { texto: () => medicaoUi.texto(), visivel: () => medicaoUi.visivel, modo: (m) => (m ? medicaoUi.definirModo(m) : medicaoUi.modo), mundo: () => interacao.medicaoMundo() },
     info: () => ({ ...cena.infoDebug(), comodo: cena.comodoAtual(), livre3d: livre3d.info() }),
     close: Object.assign(Object.create(cena.close), { estado: () => cena.close.estado(), sair: (o) => cena.close.sair(o) }),
     /** Posicao (cm, mundo) da alavanca de um componente do quadro ('Q1'...) ou da caixa do padrao ('PADRAO'). */
