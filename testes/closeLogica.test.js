@@ -203,3 +203,14 @@ describe('banheiro montado so pelo caminho toque -> acao', () => {
     expect(r.avisos.filter((a) => a.regra === 'montagem_acabamento')).toEqual([]);
   });
 });
+
+import { botoesRabicho as botoesRab } from '../src/ui/closeLogica.js';
+describe('botoes do rabicho (rodada 13)', () => {
+  it('Rabicho com a bitola/cor da barra, comprimento e Tirar rabicho; some com o modulo parafusado', () => {
+    const d = { onde: 'cx-p1', fixado: false, fios: [{ id: 'F3@cx-p1#1', rabicho: true }] };
+    expect(botoesRab(d, { livre: true, fio: { secaoMm2: 2.5, cor: 'azul-claro' }, comprimentoCm: 15 }).map((b) => b.texto)).toEqual(['Rabicho 2,5 azul-claro', '15 cm', 'Tirar rabicho']);
+    expect(botoesRab({ ...d, fios: [] }, { livre: true }).map((b) => b.texto)).toEqual(['Rabicho 1,5 preto', '20 cm']);
+    expect(botoesRab({ ...d, fixado: true }, { livre: true })).toEqual([]);
+    expect(botoesRab(d, { livre: false })).toEqual([]);
+  });
+});

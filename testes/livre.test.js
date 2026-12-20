@@ -479,7 +479,7 @@ describe('modo Livre: emendas (rodada 12)', () => {
 });
 
 // ---------- rodada 13: rabicho (fio curto dentro da mesma caixa) ----------
-import { criarRabicho, comprimentoFio } from '../src/jogo/livre.js';
+import { criarRabicho, comprimentoFio, ocupacaoEletroduto } from '../src/jogo/livre.js';
 import { ondeDoFio } from '../src/jogo/montagem.js';
 import { dicaComEtiqueta } from '../src/jogo/etiquetas.js';
 
@@ -603,5 +603,30 @@ describe('modo Livre: rabicho (rodada 13)', () => {
     mem.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify(v4));
     const mig = carregarLivre(st, fase.id);
     expect(mig.estado.livre.fios.length).toBe(v4.estado.livre.fios.length);
+  });
+});
+
+describe('modo Livre: remover um fio sozinho (rodada 13)', () => {
+  it('tira o fio inteiro: as duas pontas, as ligacoes, a etiqueta e a ocupacao do eletroduto', () => {
+    const { e, cxL, q } = luzComRabicho();
+    const fF = e.livre.fios.find((f) => f.de === 'quadro' && f.cor === 'preto').id;
+    const et = etiquetarItem(e, { tipo: 'fio', id: `${fF}@quadro` }, 'fas');
+    expect(dicaComEtiqueta(et, { tipo: 'fio', id: `${fF}@${cxL}` })).toBe('Fio 1,5 mm² preto · FAS');
+    const el = et.livre.fios.find((f) => f.id === fF).eletrodutos[0];
+    const antes = ocupacaoEletroduto(et, regras, el);
+    const sem = removerFio(et, fF);
+    expect(sem.livre.fios.some((f) => f.id === fF)).toBe(false);
+    expect(fiosDaObra(sem, fase).some((p) => p.fioId === fF)).toBe(false);
+    expect(sem.montagem.quadro.ligacoes.some((l) => l.fio.startsWith(`${fF}@`))).toBe(false);
+    expect(sem.montagem.caixas[cxL].ligacoes.some((l) => l.fio.startsWith(`${fF}@`))).toBe(false);
+    expect(sem.etiquetas[`fio:${fF}`]).toBeUndefined();
+    expect(ocupacaoEletroduto(sem, regras, el).n).toBe(antes.n - 1);
+    // Sem a fase a lampada nao acende; o resto continua (o outro fio e o rabicho ficam).
+    expect(sem.livre.fios.length).toBe(et.livre.fios.length - 1);
+    const ligado = energizar(alternarComponente(alternarComponente(sem, 'Q1'), q), fase, regras);
+    expect(energiaLivre(ligado, fase, regras).luzes).toEqual([]);
+    // Rabicho tambem sai sozinho.
+    const r = e.livre.fios.find((f) => f.rabicho).id;
+    expect(removerFio(e, r).montagem.caixas[cxL].ligacoes.some((l) => l.fio.startsWith(`${r}@`))).toBe(false);
   });
 });

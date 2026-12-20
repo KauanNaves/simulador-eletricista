@@ -254,6 +254,15 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     } else if (id === 'rabicho-cm') {
       const R = regras.livre.rabicho;
       ui.rabichoCm = ui.rabichoCm + 5 > R.comprimentoMaxCm ? R.comprimentoMinCm : ui.rabichoCm + 5;
+    } else if (id === 'remover-fio') {
+      // Rodada 13: tira o fio inteiro da ponta na mao (as duas pontas, as ligacoes e a etiqueta). Ctrl+Z desfaz.
+      const ponta = ui.selecionado;
+      const nome = ponta && dicaComEtiqueta(estado(), { tipo: 'fio', id: ponta });
+      if (ponta && aplicar(removerFio, ponta.split('@')[0])) {
+        selecionar(null);
+        som.tocar('encaixe');
+        avisar(`${nome} tirado (as duas pontas). Ctrl+Z desfaz.`, 2000);
+      }
     } else if (id === 'remover-rabicho') {
       const ids = [...new Set(d.fios.filter((k) => k.rabicho).map((k) => k.circuitoId))];
       const ultimo = ids.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).at(-1);
@@ -542,7 +551,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       ferramenta: ui.ferramenta,
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
       inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
-      botoes: [...botoesDoLugar(d), ...botoesRabicho(d, { livre: estado().modo === 'livre', fio: fioDaBarra(), comprimentoCm: ui.rabichoCm })],
+      botoes: [...botoesDoLugar(d), ...botoesRabicho(d, { livre: estado().modo === 'livre', fio: fioDaBarra(), comprimentoCm: ui.rabichoCm }),
+        ...(estado().modo === 'livre' && ui.selecionado && ui.ferramenta === 'mao' ? [{ id: 'remover-fio', texto: 'Tirar fio', ativo: true }] : [])],
       podeDesfazer: ui.historico.length > 0,
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
     };

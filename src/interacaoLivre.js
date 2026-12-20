@@ -10,13 +10,14 @@ import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
+  removerFio,
 } from './jogo/livre.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
 import { montagemDe, QUADRO, colocarEmenda } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
-import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda, fioDaPonta } from './jogo/etiquetas.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const LIMITE_DESFAZER = 60;
@@ -213,6 +214,15 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (obra(removerComponenteLivre, alvo.acionar)) {
         som?.tocar('encaixe');
         avisar(`${alvo.acionar} tirado do quadro.`, 1400);
+      }
+      return;
+    }
+    if (alvo.fioPonta) {
+      // Rodada 13 (pedido do Kauan): o fio sai sozinho, inteiro (as duas pontas, as ligacoes e a etiqueta).
+      const nome = dicaComEtiqueta(estado(), { tipo: 'fio', id: alvo.fioPonta });
+      if (obra(removerFio, fioDaPonta(alvo.fioPonta))) {
+        som?.tocar('encaixe');
+        avisar(`${nome} removido (as duas pontas). Ctrl+Z desfaz.`, 2000);
       }
       return;
     }
@@ -540,6 +550,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (f === 'remover') {
       if (alvo?.acionar === PADRAO_LIVRE || alvo?.tipo === 'padrao') return { texto: 'O padrão de entrada é da concessionária' };
       if (alvo?.acionar) return { texto: `${clique}: tira ${alvo.acionar} do quadro`, erro: true };
+      if (alvo?.fioPonta) return { texto: `Remover: ${dicaComEtiqueta(estado(), { tipo: 'fio', id: alvo.fioPonta })}`, erro: true };
       if (noMirado() === QUADRO_ID && estado().livre?.quadro) return { texto: `${clique}: tira o quadro (e o que está nele)`, erro: true };
       if (alvo?.tipo === 'eletroduto') return { texto: `${clique}: tira o eletroduto ${alvo.id}`, erro: true };
       const no = noMirado();
@@ -559,6 +570,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const d = dicaBase(it, en);
     const item = itemMirado();
     if (!item || it?.dados?.ferramenta === 'etiqueta') return d;
+    if (item.tipo === 'fio' && d.texto.startsWith('Remover: ')) return d;
     if (item.tipo === 'fio') return { ...d, texto: `${dicaComEtiqueta(estado(), item)}${d.texto ? ` — ${d.texto}` : ''}` };
     if (item.tipo === 'emenda') return { ...d, texto: `${dicaEmenda(estado(), item.id, regras)}${d.texto ? ` — ${d.texto}` : ''}` };
     const t = etiquetaDe(estado(), item);

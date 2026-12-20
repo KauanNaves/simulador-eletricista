@@ -300,7 +300,9 @@ export function removerFios(estado, ids) {
   const limpa = (l) => ({ ...l, ligacoes: l.ligacoes.filter((k) => !pontaFora(k.fio)), decapados: Object.fromEntries(Object.entries(l.decapados ?? {}).filter(([k]) => !pontaFora(k))) });
   const m = montagemDe(estado);
   const caixas = Object.fromEntries(Object.entries(m.caixas).map(([k, c]) => [k, limpa(c)]));
-  return comLivre({ ...estado, montagem: { ...m, caixas, quadro: limpa(m.quadro) } }, (l) => ({ ...l, fios: l.fios.filter((f) => !fora.has(f.id)) }));
+  // A etiqueta do fio sai junto (rodada 13: Remover tira um fio sozinho).
+  const et = estado.etiquetas && Object.fromEntries(Object.entries(estado.etiquetas).filter(([k]) => !(k.startsWith('fio:') && fora.has(k.slice(4)))));
+  return comLivre({ ...estado, montagem: { ...m, caixas, quadro: limpa(m.quadro) }, ...(et ? { etiquetas: et } : {}) }, (l) => ({ ...l, fios: l.fios.filter((f) => !fora.has(f.id)) }));
 }
 export const removerFio = (estado, id) => removerFios(estado, [id]);
 
