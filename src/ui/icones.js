@@ -607,6 +607,19 @@ function iconeDesconhecido(prefixo) {
     + texto(31, 42, '?', { tam: 24, cor: '#ecebe6', peso: 800 }));
 }
 
+// Rodada 16: modulos combinados num espelho 4x2.
+function iconeCombinado(tipo, prefixo) {
+  const s = novoSvg(prefixo);
+  let c = espelho(s);
+  const tomada = (cy) => `<circle cx="32" cy="${cy}" r="6.4" fill="#d9d5cb"/>` + [[-3.2, 1], [3.2, 1], [0, -2.4]].map(([dx, dy]) => `<circle cx="${32 + dx}" cy="${cy + dy}" r="1.1" fill="#141416"/>`).join('');
+  const tecla = (y) => `<rect x="25" y="${y}" width="14" height="12" rx="1.6" fill="#eceae3" stroke="#bdb8ac" stroke-width="0.6"/><path d="M28 ${y + 6}h8" stroke="#a9a498" stroke-width="0.6"/>`;
+  if (tipo === 'tomada-dupla') c += tomada(21) + tomada(42);
+  else if (tipo === 'interruptor-tomada') c += tecla(13) + tomada(41);
+  else if (tipo === 'interruptor-duplo') c += tecla(14) + tecla(35);
+  else c += '<rect x="25" y="14" width="14" height="35" rx="1.6" fill="#f6f5f0" stroke="#d2cdc1" stroke-width="0.6"/>' + texto(32, 35, 'cego', { tam: 5.5, cor: '#9b968a', peso: 700 });
+  return s.fim(c);
+}
+
 // ---------- tabela id → icone ----------
 const PONTOS = {
   'tomada-10': (p) => iconeTomada(10, p),
@@ -614,6 +627,10 @@ const PONTOS = {
   'interruptor-simples': (p) => iconeInterruptor(false, p),
   'interruptor-paralelo': (p) => iconeInterruptor(true, p),
   'interruptor-intermediario': (p) => iconeInterruptor(true, p, true),
+  'tomada-dupla': (p) => iconeCombinado('tomada-dupla', p),
+  'interruptor-tomada': (p) => iconeCombinado('interruptor-tomada', p),
+  'interruptor-duplo': (p) => iconeCombinado('interruptor-duplo', p),
+  'espelho-cego': (p) => iconeCombinado('cego', p),
   'luz-teto': iconeLuzTeto,
   arandela: iconeArandela,
   chuveiro: iconeChuveiro,

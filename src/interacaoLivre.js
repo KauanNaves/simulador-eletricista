@@ -228,12 +228,12 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         som?.tocar('interruptor');
         return;
       }
-      if (mod?.tipo === 'tomada' || mod?.tipo === 'chuveiro') {
+      if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla' || mod?.tipo === 'chuveiro') {
         jogo.aplicar(alternarAparelho, p.id);
         const en = energiaLivre(estado(), fase, regras);
-        const ligado = mod.tipo === 'tomada' ? en.tomadas[p.id]?.aparelho : en.chuveiros[p.id]?.aparelho;
+        const ligado = mod.tipo !== 'chuveiro' ? en.tomadas[p.id]?.aparelho : en.chuveiros[p.id]?.aparelho;
         som?.tocar('interruptor');
-        avisar(mod.tipo === 'tomada' ? (ligado ? 'Aparelho ligado na tomada (600 VA).' : 'Aparelho desligado da tomada.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1500);
+        avisar(mod.tipo !== 'chuveiro' ? (ligado ? 'Aparelho ligado na tomada (600 VA).' : 'Aparelho desligado da tomada.') : (ligado ? 'Chuveiro ligado.' : 'Chuveiro desligado.'), 1500);
         return;
       }
       entrarClose(no);
@@ -596,7 +596,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         const mod = moduloDe(no);
         const p = pontoDaCaixa(no);
         if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
-        if (mod?.tipo === 'tomada') {
+        if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla') {
           const t = en.tomadas[p.id];
           return { texto: `Tomada ${t?.tensaoV > 150 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${t?.aparelho ? ' · aparelho ligado' : ''} — ${clique.toLowerCase()} liga/desliga aparelho`, led: { ponto: p, ligado: t?.tensaoV > 150 } };
         }

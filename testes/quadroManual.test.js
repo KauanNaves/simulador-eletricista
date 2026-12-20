@@ -215,7 +215,8 @@ describe('save v6: migracao do quadro automatico (v5)', () => {
 
 // ---------- rodada 16, parte B: arsenal ----------
 import { colocarPonto, alternarInterruptorLivre, tracarEletrodutoLivre, passarFio } from '../src/jogo/livre.js';
-import { colocarEmenda } from '../src/jogo/montagem.js';
+import { colocarEmenda, bornesDaCaixa } from '../src/jogo/montagem.js';
+import { criarRabicho } from '../src/jogo/livre.js';
 
 describe('arsenal: interruptor intermediario (four-way)', () => {
   it('tres pontos: paralelo -> intermediario -> paralelo; qualquer um troca o estado da lampada', () => {
@@ -264,5 +265,54 @@ describe('arsenal: interruptor intermediario (four-way)', () => {
     // Dois mudam: volta.
     expect(acesa(alternarInterruptorLivre(alternarInterruptorLivre(base, pI), pM))).toBe(est0);
     expect(q && pL).toBeTruthy();
+  });
+});
+
+describe('arsenal: modulos combinados num 4x2', () => {
+  const trocarModulo = (e, cx, tipo) => ({ ...e, montagem: { ...e.montagem, caixas: { ...e.montagem.caixas, [cx]: { ...e.montagem.caixas[cx], modulo: { tipo }, ligacoes: [] } } } });
+  it('interruptor duplo: a tecla 1 comanda a luz; o clique passa por tecla 1, as duas, tecla 2, nenhuma', () => {
+    let { e, pI, pL, cxI, fF, fR } = montarLuz();
+    e = trocarModulo(e, cxI, 'interruptor-duplo');
+    expect(e.montagem.caixas[cxI].modulo.tipo).toBe('interruptor-duplo');
+    e = ligarPonta(e, `${fF}@${cxI}`, `mod:${cxI}:L1`);
+    e = ligarPonta(e, `${fR}@${cxI}`, `mod:${cxI}:R1`);
+    const base = ligarTodos(e);
+    const luzes = [];
+    let x = base;
+    for (let i = 0; i < 4; i++) {
+      x = alternarInterruptorLivre(x, pI);
+      luzes.push(energiaLivre(energizar(x, fase, regras), fase, regras).luzes.includes(pL));
+    }
+    expect(luzes).toEqual([true, true, false, false]);
+  });
+
+  it('tomada dupla: cada tomada tem os bornes dela; rabicho leva a fase e o neutro para a de baixo; espelho cego sem bornes', () => {
+    let { e, q } = montarLuz();
+    const r = colocarPonto(e, fase, 'tomada-dupla', { x: 200, y: 120, z: 170 });
+    expect(r.erro).toBeUndefined();
+    e = r.estado;
+    const cx = `cx-${r.pontoId}`;
+    expect(r.estado.instalacao.pontos.at(-1).tipo).toBe('tomada');
+    e = tracarEletrodutoLivre(e, fase, 'QD', [], cx, 25);
+    let fT, nT;
+    [e, fT] = fio(e, 'quadro', cx, 2.5, 'preto');
+    [e, nT] = fio(e, 'quadro', cx, 2.5, 'azul-claro');
+    e = ligarPonta(e, `${fT}@quadro`, `dj:${q}:out`);
+    e = ligarPonta(e, `${nT}@quadro`, 'barra-neutro-B1:2');
+    e = ligarPonta(e, `${fT}@${cx}`, `mod:${cx}:F1`);
+    e = ligarPonta(e, `${nT}@${cx}`, `mod:${cx}:N1`);
+    let t = energiaLivre(ligarTodos(e), fase, regras).tomadas[r.pontoId];
+    expect(t.tensaoV).toBeCloseTo(220);
+    expect(t.tensao2V).toBe(0);
+    for (const [a, b, cor] of [['F1', 'F2', 'preto'], ['N1', 'N2', 'azul-claro']]) {
+      const rb = criarRabicho(e, fase, regras, { secaoMm2: 2.5, cor }, cx);
+      e = ligarPonta(ligarPonta(rb.estado, `${rb.fioId}@${cx}#1`, `mod:${cx}:${a}`), `${rb.fioId}@${cx}#2`, `mod:${cx}:${b}`);
+    }
+    t = energiaLivre(ligarTodos(e), fase, regras).tomadas[r.pontoId];
+    expect(t.tensao2V).toBeCloseTo(220);
+    const cego = colocarPonto(e, fase, 'espelho-cego', { x: 120, y: 120, z: 250 });
+    expect(cego.erro).toBeUndefined();
+    expect(cego.estado.instalacao.pontos.at(-1).tipo).toBe('caixa');
+    expect(bornesDaCaixa(cego.estado, `cx-${cego.pontoId}`)).toEqual([]);
   });
 });

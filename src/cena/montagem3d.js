@@ -44,8 +44,45 @@ function orientar(obj, n) {
   else obj.rotation.set(0, Math.atan2(n.x, n.z), 0);
 }
 
+/**
+ * Rodada 16: modulo combinado (varios modulos num espelho 4x2): cada parte [peca, { borne: novoNome }, dyCm] fica
+ * empilhada; os bornes e parafusos ganham o nome novo (o desenho da caixa so ve um modulo).
+ */
+function combinado(partes) {
+  const g = new THREE.Group();
+  g.name = 'moduloCombinado';
+  const bornes = {}, ps = {};
+  partes.forEach(([peca, nomes, dy], i) => {
+    peca.position.y = dy * CM;
+    g.add(peca);
+    for (const [n, b] of Object.entries(peca.userData.bornes)) {
+      const novo = nomes[n];
+      if (!novo) continue;
+      const parafuso = b.parafuso ? `${i}:${b.parafuso}` : null;
+      if (parafuso) ps[parafuso] = peca.userData.partes[b.parafuso];
+      bornes[novo] = { nome: novo, pos: b.pos.clone().add(peca.position), dir: b.dir.clone(), parafuso };
+    }
+    if (!ps.tecla && peca.userData.partes?.tecla) ps.tecla = peca.userData.partes.tecla;
+  });
+  g.userData = { tipo: 'moduloCombinado', bornes, partes: ps, estado: { ligado: false } };
+  return g;
+}
+let matCego = null;
+function moduloCego() {
+  matCego ??= new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.4 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.068, 0.006), matCego);
+  const g = new THREE.Group();
+  g.add(m);
+  g.userData = { tipo: 'moduloCego', bornes: {}, partes: {} };
+  return g;
+}
+
 // Pecas da caixa por modulo do modelo (src/jogo/montagem.js MODULOS).
 function criarModulo(mod) {
+  if (mod.tipo === 'tomada-dupla') return combinado([[moduloTomada(), { F: 'F1', N: 'N1', PE: 'PE1' }, 2.4], [moduloTomada(), { F: 'F2', N: 'N2', PE: 'PE2' }, -2.4]]);
+  if (mod.tipo === 'interruptor-tomada') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L', R: 'R' }, 2.3], [moduloTomada(), { F: 'F', N: 'N', PE: 'PE' }, -1.2]]);
+  if (mod.tipo === 'interruptor-duplo') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L1', R: 'R1' }, 2.3], [moduloInterruptor({ tipo: 'simples' }), { L: 'L2', R: 'R2' }, -2.3]]);
+  if (mod.tipo === 'cego') return moduloCego();
   if (mod.tipo === 'padrao') return bornesPadrao(); // rodada 16: bornes da caixa de medicao
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
   if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });

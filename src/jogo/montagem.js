@@ -73,6 +73,29 @@ export const MODULOS = Object.freeze({
       { nome: 'B2', rotulo: 'B2', papel: 'chave', pos: { x: 8, y: -12 } },
     ],
   },
+  // Rodada 16: modulos combinados num espelho 4x2 (o jogador escolhe a combinacao no close da caixa).
+  'tomada-dupla': {
+    nome: 'Tomada dupla 2P+T',
+    bornes: [
+      { nome: 'F1', rotulo: 'L1', papel: 'fase', pos: { x: -9, y: 10 } }, { nome: 'N1', rotulo: 'N1', papel: 'neutro', pos: { x: 9, y: 10 } }, { nome: 'PE1', rotulo: '⏚1', papel: 'terra', pos: { x: 0, y: 22 } },
+      { nome: 'F2', rotulo: 'L2', papel: 'fase', pos: { x: -9, y: -14 } }, { nome: 'N2', rotulo: 'N2', papel: 'neutro', pos: { x: 9, y: -14 } }, { nome: 'PE2', rotulo: '⏚2', papel: 'terra', pos: { x: 0, y: -24 } },
+    ],
+  },
+  'interruptor-tomada': {
+    nome: 'Interruptor + tomada',
+    bornes: [
+      { nome: 'L', rotulo: 'L', papel: 'chave', pos: { x: -8, y: 20 } }, { nome: 'R', rotulo: '↑', papel: 'chave', pos: { x: 8, y: 20 } },
+      { nome: 'F', rotulo: 'L', papel: 'fase', pos: { x: -9, y: -10 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: -10 } }, { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 0, y: -22 } },
+    ],
+  },
+  'interruptor-duplo': {
+    nome: 'Interruptor duplo (2 teclas)',
+    bornes: [
+      { nome: 'L1', rotulo: 'L1', papel: 'chave', pos: { x: -8, y: 18 } }, { nome: 'R1', rotulo: '↑1', papel: 'chave', pos: { x: 8, y: 18 } },
+      { nome: 'L2', rotulo: 'L2', papel: 'chave', pos: { x: -8, y: -18 } }, { nome: 'R2', rotulo: '↑2', papel: 'chave', pos: { x: 8, y: -18 } },
+    ],
+  },
+  cego: { nome: 'Módulo cego (espelho cego)', bornes: [] },
   bocal: {
     nome: 'Bocal E27',
     bornes: [
@@ -99,7 +122,7 @@ export const MODULOS = Object.freeze({
 });
 export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS));
 const CORRENTES_TOMADA = [10, 20];
-const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'chuveiro']);
+const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'chuveiro']);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
 
 // Componentes do trilho. largura em modulos DIN (18 mm).
