@@ -897,6 +897,21 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
   display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--borda); background: var(--painel-solido); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden;
 }
 .livre-inspecao { height: auto; max-height: calc(100% - 32px); width: min(620px, calc(100% - 32px)); }
+/* Rodada 17: tipo de fornecimento (127/220 V bifasico ou 220 V monofasico). */
+.livre-fornecimento {
+  position: absolute; z-index: 16; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto;
+  display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--borda); background: var(--painel-solido); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.livre-forn-texto { margin: 0 14px 10px; font-size: 0.85rem; color: var(--texto-2); line-height: 1.4; }
+.livre-forn-opcoes { display: grid; gap: 8px; padding: 0 14px 8px; }
+.livre-forn-op { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 56px; padding: 10px 14px; text-align: left; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; cursor: pointer; }
+.livre-forn-op:hover, .livre-forn-op:focus-visible { border-color: #f5a524; background: rgba(245, 165, 36, 0.1); outline: none; }
+.livre-forn-op strong { font-size: 1rem; }
+.livre-forn-op span { flex: 1 1 100%; font-size: 0.8rem; color: var(--texto-2); }
+.livre-forn-op em { font-style: normal; font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; background: rgba(245, 165, 36, 0.18); color: #ffc66b; }
+.livre-forn-op.atual { border-color: rgba(245, 165, 36, 0.6); }
+.livre-forn-rodape { display: flex; justify-content: flex-end; padding: 4px 14px 12px; }
+.livre-forn-rodape .botao[hidden] { display: none; }
 .livre-mat-topo { display: flex; align-items: center; gap: 12px; padding: 12px 14px 8px; }
 .livre-mat-topo h2 { margin: 0; font-size: 1.05rem; }
 .livre-mat-slot { flex: 1; font-size: 0.8rem; color: var(--texto-2); }
