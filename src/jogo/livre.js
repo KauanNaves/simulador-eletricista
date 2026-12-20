@@ -109,6 +109,10 @@ export const FERRAMENTAS_LIVRES = Object.freeze({
   etiqueta: 'Etiqueta',
   marreta: 'Marreta (abrir parede)',
   remover: 'Remover',
+  // Rodada 15 (medicao): ferramentas do eletricista (preco no Material, fora do orcamento da obra).
+  multimetro: 'Multímetro',
+  detector: 'Detector de tensão',
+  testador: 'Testador de tomada',
 });
 const NOME_COR = { preto: 'preto', vermelho: 'vermelho', 'azul-claro': 'azul-claro', 'verde-amarelo': 'verde-amarelo', branco: 'branco', verde: 'verde' };
 const real = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -184,7 +188,10 @@ export function catalogoLivre(regras) {
     add({ id: `emenda:conector:${vias}`, categoria: 'emendas', grupo: 'Conector de alavanca', tipo: 'emenda', nome: `Conector ${vias} vias`, preco: L.precos.conector[vias], dados: { tipo: 'conector', vias } });
   }
   add({ id: 'emenda:fita', categoria: 'emendas', grupo: 'Emenda torcida', tipo: 'emenda', nome: 'Fita isolante (emenda torcida)', preco: L.precos.fitaPorEmenda, unidade: '/emenda', dados: { tipo: 'torcida' } });
-  for (const [k, nome] of Object.entries(FERRAMENTAS_LIVRES)) add({ id: `ferr:${k}`, categoria: 'ferramentas', grupo: 'Ferramentas', tipo: 'ferramenta', nome, preco: null, dados: { ferramenta: k } });
+  for (const [k, nome] of Object.entries(FERRAMENTAS_LIVRES)) {
+    const preco = L.medicao?.precos?.[k] ?? null;
+    add({ id: `ferr:${k}`, categoria: 'ferramentas', grupo: preco != null ? 'Medição (ferramenta: fora do orçamento)' : 'Ferramentas', tipo: 'ferramenta', nome, preco, dados: { ferramenta: k } });
+  }
   return itens;
 }
 export const CATEGORIAS_LIVRES = Object.freeze([
