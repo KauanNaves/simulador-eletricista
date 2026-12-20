@@ -846,7 +846,13 @@ export function moduloInterruptor({ tipo = 'simples' } = {}) {
     const t = c.parte('tecla', [0, 0, z1 + 0.25]);
     t.cx(m.branco, [-1.95, 1.95], [-h / 2 + 0.2, h / 2 - 0.2], [0, 0.32], 0.12);
     t.cx(m.brancoFosco, [-0.4, 0.4], [h / 2 - 0.55, h / 2 - 0.4], [0.32, 0.34]);
-    if (tipo === 'paralelo') {
+    if (tipo === 'intermediario') {
+      // Rodada 16: four-way (duas travessas): A1/A2 em cima, B1/B2 embaixo.
+      borneTras(c, m, 'A1', -1.1, 0.55);
+      borneTras(c, m, 'A2', 1.1, 0.55);
+      borneTras(c, m, 'B1', -1.1, -0.45);
+      borneTras(c, m, 'B2', 1.1, -0.45);
+    } else if (tipo === 'paralelo') {
       borneTras(c, m, 'C', 0, 0.55);
       borneTras(c, m, 'R1', -1.1, -0.35);
       borneTras(c, m, 'R2', 1.1, -0.35);

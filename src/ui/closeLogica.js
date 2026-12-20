@@ -48,11 +48,12 @@ const NOME_CURTO_MODULO = {
 };
 
 /** Modulos do catalogo: [{ chave, modulo: { tipo, correnteA? }, nome, preco, precoTexto }]. */
-export function inventarioModulos(regras) {
+export function inventarioModulos(regras, { livre = false } = {}) {
   const cat = regras.montagem.catalogo.modulos;
+  const extra = livre ? regras.livre?.precos?.modulos ?? {} : {}; // rodada 16: modulos so do Livre
   const r = [];
   for (const tipo of Object.keys(MODULOS)) {
-    const c = cat[tipo];
+    const c = cat[tipo] ?? (extra[tipo] != null ? { nome: MODULOS[tipo].nome, preco: extra[tipo] } : null);
     if (!c) continue;
     if (tipo === 'tomada') {
       for (const a of Object.keys(c.precoPorCorrente).map(Number).sort((x, y) => x - y)) {

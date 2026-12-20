@@ -96,6 +96,8 @@ export const PONTOS_LIVRES = Object.freeze({
   'tomada-20': { nome: 'Tomada 20 A', tipo: 'tomada', caixa: '4x2', modulo: { tipo: 'tomada', correnteA: 20 }, onde: 'parede' },
   'interruptor-simples': { nome: 'Interruptor simples', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-simples' }, onde: 'parede' },
   'interruptor-paralelo': { nome: 'Interruptor paralelo', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-paralelo' }, onde: 'parede' },
+  // Rodada 16 (arsenal): intermediario para 3 ou mais pontos (entre dois paralelos).
+  'interruptor-intermediario': { nome: 'Interruptor intermediário (four-way)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-intermediario' }, onde: 'parede' },
   'luz-teto': { nome: 'Lâmpada no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal' }, onde: 'laje' },
   arandela: { nome: 'Arandela (lâmpada na parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal' }, onde: 'parede' },
   chuveiro: { nome: 'Chuveiro', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
@@ -142,7 +144,7 @@ function precoPonto(p, regras) {
   if (m.tipo === 'tomada') mod = cat.modulos.tomada.precoPorCorrente[m.correnteA] ?? 0;
   else if (m.tipo === 'bocal') mod = (cat.modulos.bocal.preco ?? 0) + (regras.livre?.precos?.lampada ?? 0);
   else if (m.tipo === 'chuveiro') mod = (cat.modulos.chuveiro.preco ?? 0) + (regras.livre?.precos?.chuveiro ?? 0);
-  else mod = cat.modulos[m.tipo]?.preco ?? 0;
+  else mod = regras.livre?.precos?.modulos?.[m.tipo] ?? cat.modulos[m.tipo]?.preco ?? 0;
   return caixa + mod + ac(p.caixa === '4x4' ? '4x4' : '4x2');
 }
 
@@ -638,7 +640,7 @@ export function alternarInterruptorLivre(estado, pontoId) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   if (!mod?.tipo.startsWith('interruptor')) return estado;
   const atual = livreDe(estado).energia.interruptores[pontoId];
-  const novo = mod.tipo === 'interruptor-paralelo' ? (atual === 2 ? 1 : 2) : !atual;
+  const novo = mod.tipo === 'interruptor-paralelo' || mod.tipo === 'interruptor-intermediario' ? (atual === 2 ? 1 : 2) : !atual;
   return comEnergia(estado, (en) => ({ ...en, interruptores: { ...en.interruptores, [pontoId]: novo } }));
 }
 
@@ -657,7 +659,7 @@ function aparelhoLigado(estado, pontoId, mod) {
 export function posicaoInterruptor(estado, pontoId) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   const v = livreDe(estado).energia.interruptores[pontoId];
-  return mod?.tipo === 'interruptor-paralelo' ? (v === 2 ? 2 : 1) : !!v;
+  return mod?.tipo === 'interruptor-paralelo' || mod?.tipo === 'interruptor-intermediario' ? (v === 2 ? 2 : 1) : !!v;
 }
 
 // ---------- energia: rede ----------
@@ -716,6 +718,9 @@ export function redeDoLivre(estado, fase, regras) {
     else if (mod.tipo === 'interruptor-paralelo') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('C'), b: b('R1'), fechada: pos === 1 }, { id: `int:${p.id}:2`, a: b('C'), b: b('R2'), fechada: pos === 2 });
+    } else if (mod.tipo === 'interruptor-intermediario') {
+      const pos = posicaoInterruptor(estado, p.id);
+      rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
     } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.luzW });
     else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.tugVA });
     else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.chuveiroW });

@@ -324,7 +324,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     // Caixa: modulos (sem modulo) e, no Livre, as emendas (com ou sem modulo, enquanto a caixa esta aberta).
     const d = desc();
     if (d.padrao) return [];
-    return [...(d.modulo ? [] : inventarioModulos(regras)), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
+    return [...(d.modulo ? [] : inventarioModulos(regras, { livre: d.livre })), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
   }
 
   // Inventario: na caixa, toque encaixa o modulo; no quadro, arrastar ate o trilho (ou tocar e depois tocar no trilho).

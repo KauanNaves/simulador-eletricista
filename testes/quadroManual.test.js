@@ -212,3 +212,57 @@ describe('save v6: migracao do quadro automatico (v5)', () => {
     expect(AVISO_MIGRACAO_REFAZER).toMatch(/refaça as ligações/);
   });
 });
+
+// ---------- rodada 16, parte B: arsenal ----------
+import { colocarPonto, alternarInterruptorLivre, tracarEletrodutoLivre, passarFio } from '../src/jogo/livre.js';
+import { colocarEmenda } from '../src/jogo/montagem.js';
+
+describe('arsenal: interruptor intermediario (four-way)', () => {
+  it('tres pontos: paralelo -> intermediario -> paralelo; qualquer um troca o estado da lampada', () => {
+    let { e, q, pI, pL, cxI, cxL } = montarLuz(); // interruptor simples vira paralelo; mais 1 paralelo e 1 intermediario
+    const novo = (chave, pos) => {
+      const r = colocarPonto(e, fase, chave, pos);
+      expect(r.erro).toBeUndefined();
+      e = r.estado;
+      return [`cx-${r.pontoId}`, r.pontoId];
+    };
+    e = { ...e, montagem: { ...e.montagem, caixas: { ...e.montagem.caixas, [cxI]: { ...e.montagem.caixas[cxI], modulo: { tipo: 'interruptor-paralelo' }, ligacoes: [] } } } };
+    const [cxM, pM] = novo('interruptor-intermediario', { x: 150, y: 120, z: 250 });
+    const [cxP, pP] = novo('interruptor-paralelo', { x: 120, y: 120, z: 250 });
+    e = tracarEletrodutoLivre(e, fase, cxI, [], cxM, 25);
+    e = tracarEletrodutoLivre(e, fase, cxM, [], cxP, 25);
+    const f = (de, ate, cor) => {
+      const r = passarFio(e, fase, regras, { secaoMm2: 1.5, cor }, de, ate);
+      expect(r.erro).toBeUndefined();
+      e = r.estado;
+      return r.fioId;
+    };
+    const fase0 = e.livre.fios.find((k) => k.de === 'quadro' && k.ate === cxI).id; // a fase do C10 chega no 1o paralelo
+    const ret = e.livre.fios.find((k) => k.de === cxI && k.ate === cxL).id; // retorno do 1o ponto ate a luz
+    const t1 = f(cxI, cxM, 'vermelho'), t2 = f(cxI, cxM, 'vermelho'), t3 = f(cxM, cxP, 'vermelho'), t4 = f(cxM, cxP, 'vermelho');
+    const r2 = f(cxP, cxI, 'branco');
+    // 1o paralelo: C = fase; R1/R2 = travessas. Intermediario: A1/A2 de um lado, B1/B2 do outro. 2o paralelo: R1/R2 e C = retorno.
+    e = ligarPonta(e, `${fase0}@${cxI}`, `mod:${cxI}:C`);
+    e = ligarPonta(e, `${t1}@${cxI}`, `mod:${cxI}:R1`);
+    e = ligarPonta(e, `${t2}@${cxI}`, `mod:${cxI}:R2`);
+    e = ligarPonta(e, `${t1}@${cxM}`, `mod:${cxM}:A1`);
+    e = ligarPonta(e, `${t2}@${cxM}`, `mod:${cxM}:A2`);
+    e = ligarPonta(e, `${t3}@${cxM}`, `mod:${cxM}:B1`);
+    e = ligarPonta(e, `${t4}@${cxM}`, `mod:${cxM}:B2`);
+    e = ligarPonta(e, `${t3}@${cxP}`, `mod:${cxP}:R1`);
+    e = ligarPonta(e, `${t4}@${cxP}`, `mod:${cxP}:R2`);
+    e = ligarPonta(e, `${r2}@${cxP}`, `mod:${cxP}:C`);
+    // O retorno do 2o paralelo volta a caixa do 1o e encontra o retorno que vai a luz num conector de 2 vias.
+    e = colocarEmenda(e, cxI, 'conector', 2);
+    e = ligarPonta(e, `${r2}@${cxI}`, `em:${cxI}:EM1:1`);
+    e = ligarPonta(e, `${ret}@${cxI}`, `em:${cxI}:EM1:2`);
+    const acesa = (x) => energiaLivre(energizar(x, fase, regras), fase, regras).luzes.includes(pL);
+    const base = ligarTodos(e);
+    const est0 = acesa(base);
+    // Cada interruptor troca o estado da lampada.
+    for (const p of [pI, pM, pP]) expect(acesa(alternarInterruptorLivre(base, p))).toBe(!est0);
+    // Dois mudam: volta.
+    expect(acesa(alternarInterruptorLivre(alternarInterruptorLivre(base, pI), pM))).toBe(est0);
+    expect(q && pL).toBeTruthy();
+  });
+});

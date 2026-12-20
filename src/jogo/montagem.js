@@ -63,6 +63,16 @@ export const MODULOS = Object.freeze({
       { nome: 'R2', rotulo: '2', papel: 'chave', pos: { x: 8, y: -12 } },
     ],
   },
+  // Rodada 16: intermediario (four-way): duas travessas. Posicao 1: A1-B1 e A2-B2; posicao 2: cruzado (A1-B2, A2-B1).
+  'interruptor-intermediario': {
+    nome: 'Interruptor intermediário',
+    bornes: [
+      { nome: 'A1', rotulo: 'A1', papel: 'chave', pos: { x: -8, y: 12 } },
+      { nome: 'A2', rotulo: 'A2', papel: 'chave', pos: { x: 8, y: 12 } },
+      { nome: 'B1', rotulo: 'B1', papel: 'chave', pos: { x: -8, y: -12 } },
+      { nome: 'B2', rotulo: 'B2', papel: 'chave', pos: { x: 8, y: -12 } },
+    ],
+  },
   bocal: {
     nome: 'Bocal E27',
     bornes: [
@@ -89,7 +99,7 @@ export const MODULOS = Object.freeze({
 });
 export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS));
 const CORRENTES_TOMADA = [10, 20];
-const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'chuveiro']);
+const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'chuveiro']);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
 
 // Componentes do trilho. largura em modulos DIN (18 mm).

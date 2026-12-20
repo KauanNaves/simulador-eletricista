@@ -50,6 +50,7 @@ function criarModulo(mod) {
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
   if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });
   if (mod.tipo === 'interruptor-paralelo') return moduloInterruptor({ tipo: 'paralelo' });
+  if (mod.tipo === 'interruptor-intermediario') return moduloInterruptor({ tipo: 'intermediario' });
   if (mod.tipo === 'chuveiro') return conectorChuveiro();
   const b = bocalLampada({ acesa: false });
   if (mod.tipo === 'plafon') b.userData.bornes.PE = { nome: 'PE', pos: v(0, 2.2, 0), dir: new THREE.Vector3(0, 0, -1), parafuso: null };
@@ -852,6 +853,17 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     if (peca.barramento) f.position.set((onde.x / 10) * CM, (onde.y / 10 + 0.85) * CM, -0.7 * CM);
     else f.position.set((onde * 18 + f.userData.meioMm) / 1000, 4.45 * CM, (TRILHO_ALTURA_CM + 2.6) * CM);
   }
+  /** Rodada 16 (e2e): ponto (mm, referencial do trilho, y = linha dos furos) do fundo do quadro na tela (px do cliente). */
+  function telaDoQuadro(xMm, yMm) {
+    const est = estacoes.get(QUADRO);
+    if (!est?.quadro) return null;
+    const ref = est.quadro.userData.referencia;
+    ref.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    const { larg, alt, esq, topo } = tamanho();
+    const s = paraTela(ref.localToWorld(v(xMm / 10, (yMm + 8.5) / 10, 1.2)), larg, alt);
+    return { x: s.x + esq, y: s.y + topo };
+  }
   /** Ponto do fundo do quadro sob o ponteiro, em mm no referencial do trilho (GEOMETRIA_QUADRO), ou null. */
   function pontoNoQuadro(x, y) {
     const est = estacoes.get(QUADRO);
@@ -920,6 +932,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     fantasma,
     fantasmaPeca,
     pontoNoQuadro,
+    telaDoQuadro,
     moverComponente,
     soltarComponente,
     ligarComponentes,

@@ -198,7 +198,7 @@ function iconeTomada(correnteA, prefixo) {
   return s.fim(c);
 }
 
-function iconeInterruptor(paralelo, prefixo) {
+function iconeInterruptor(paralelo, prefixo, intermediario = false) {
   const s = novoSvg(prefixo);
   let c = espelho(s);
   // tecla basculante (metade de cima apertada: mais clara)
@@ -206,7 +206,10 @@ function iconeInterruptor(paralelo, prefixo) {
     + `<rect x="24.5" y="16.4" width="15" height="15" rx="1.6" fill="${s.lin('tecla1', [[0, '#ffffff'], [1, '#ece9e1']])}"/>`
     + `<rect x="24.5" y="31.4" width="15" height="15.2" rx="1.6" fill="${s.lin('tecla2', [[0, '#e1ddd3'], [1, '#c8c3b7']])}"/>`
     + `<path d="M24.6 31.4H39.4" stroke="#a9a498" stroke-width="0.6"/>`;
-  if (paralelo) {
+  if (intermediario) {
+    // travessas cruzadas (X): marca do intermediario
+    c += '<g fill="none" stroke="#5b5e64" stroke-width="1.5" stroke-linecap="round"><path d="M27 24l10 13M37 24 27 37"/></g>';
+  } else if (paralelo) {
     // setas (vai e volta): marca do paralelo
     c += '<g fill="none" stroke="#5b5e64" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
       + '<path d="M29 37V24M26.2 26.8 29 24l2.8 2.8"/><path d="M35 24v13M32.2 34.2 35 37l2.8-2.8"/></g>';
@@ -610,6 +613,7 @@ const PONTOS = {
   'tomada-20': (p) => iconeTomada(20, p),
   'interruptor-simples': (p) => iconeInterruptor(false, p),
   'interruptor-paralelo': (p) => iconeInterruptor(true, p),
+  'interruptor-intermediario': (p) => iconeInterruptor(true, p, true),
   'luz-teto': iconeLuzTeto,
   arandela: iconeArandela,
   chuveiro: iconeChuveiro,
