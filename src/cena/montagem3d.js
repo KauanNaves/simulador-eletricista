@@ -83,6 +83,8 @@ function criarModulo(mod) {
   if (mod.tipo === 'interruptor-tomada') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L', R: 'R' }, 2.3], [moduloTomada(), { F: 'F', N: 'N', PE: 'PE' }, -1.2]]);
   if (mod.tipo === 'interruptor-duplo') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L1', R: 'R1' }, 2.3], [moduloInterruptor({ tipo: 'simples' }), { L: 'L2', R: 'R2' }, -2.3]]);
   if (mod.tipo === 'cego') return moduloCego();
+  if (mod.tipo === 'pulsador') return moduloInterruptor({ tipo: 'simples' });
+  if (mod.tipo === 'campainha') return combinado([[moduloCego(), {}, 0], [moduloInterruptor({ tipo: 'simples' }), { L: 'F', R: 'N' }, 0]]);
   if (mod.tipo === 'padrao') return bornesPadrao(); // rodada 16: bornes da caixa de medicao
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
   if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });

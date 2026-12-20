@@ -103,6 +103,9 @@ export const PONTOS_LIVRES = Object.freeze({
   'interruptor-tomada': { nome: 'Interruptor + tomada', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-tomada' }, onde: 'parede' },
   'interruptor-duplo': { nome: 'Interruptor duplo (2 teclas)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'interruptor-duplo' }, onde: 'parede' },
   'espelho-cego': { nome: 'Espelho cego (módulo cego)', tipo: 'caixa', caixa: '4x2', modulo: { tipo: 'cego' }, onde: 'parede' },
+  // Rodada 16 (arsenal): campainha = botao pulsador (4x2) + cigarra (4x2), que toca quando tem tensao.
+  'botao-campainha': { nome: 'Botão de campainha (pulsador)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'pulsador' }, onde: 'parede' },
+  campainha: { nome: 'Campainha (cigarra)', tipo: 'campainha', caixa: '4x2', modulo: { tipo: 'campainha' }, onde: 'parede' },
   'luz-teto': { nome: 'Lâmpada no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal' }, onde: 'laje' },
   arandela: { nome: 'Arandela (lâmpada na parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal' }, onde: 'parede' },
   chuveiro: { nome: 'Chuveiro', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
@@ -251,7 +254,8 @@ const comEnergia = (estado, fn) => comLivre(estado, (l) => ({ ...l, energia: fn(
 export function tipoDoModulo(modulo) {
   if (!modulo || modulo.tipo === 'cego') return 'caixa';
   if (modulo.tipo === 'tomada' || modulo.tipo === 'tomada-dupla') return 'tomada';
-  if (modulo.tipo.startsWith('interruptor')) return 'interruptor';
+  if (modulo.tipo.startsWith('interruptor') || modulo.tipo === 'pulsador') return 'interruptor';
+  if (modulo.tipo === 'campainha') return 'campainha';
   if (modulo.tipo === 'bocal' || modulo.tipo === 'plafon') return 'luz';
   return 'chuveiro';
 }
@@ -650,6 +654,13 @@ export function alternarInterruptorLivre(estado, pontoId) {
   return comEnergia(estado, (en) => ({ ...en, interruptores: { ...en.interruptores, [pontoId]: novo } }));
 }
 
+/** Rodada 16: botao de campainha (pulsador): fechado so enquanto apertado (a interface solta sozinha). */
+export function pressionarPulsador(estado, pontoId, apertado = true) {
+  if (montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo?.tipo !== 'pulsador') return estado;
+  if (!!livreDe(estado).energia.interruptores[pontoId] === !!apertado) return estado;
+  return comEnergia(estado, (en) => ({ ...en, interruptores: { ...en.interruptores, [pontoId]: !!apertado } }));
+}
+
 /** Tomada: liga/desliga um aparelho (carga TUG); chuveiro: liga/desliga (comeca ligado). */
 export function alternarAparelho(estado, pontoId) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
@@ -725,7 +736,9 @@ export function redeDoLivre(estado, fase, regras) {
     else if (mod.tipo === 'interruptor-paralelo') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('C'), b: b('R1'), fechada: pos === 1 }, { id: `int:${p.id}:2`, a: b('C'), b: b('R2'), fechada: pos === 2 });
-    } else if (mod.tipo === 'interruptor-duplo') {
+    } else if (mod.tipo === 'pulsador') rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: livreDe(estado).energia.interruptores[p.id] === true });
+    else if (mod.tipo === 'campainha') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.campainhaW ?? 8 });
+    else if (mod.tipo === 'interruptor-duplo') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('L1'), b: b('R1'), fechada: !!(pos & 1) }, { id: `int:${p.id}:2`, a: b('L2'), b: b('R2'), fechada: !!(pos & 2) });
     } else if (mod.tipo === 'interruptor-tomada') {
@@ -836,6 +849,7 @@ export function energiaLivre(estado, fase, regras) {
   const tomadas = {};
   const chuveiros = {};
   const interruptores = {};
+  const campainhas = []; // rodada 16: cigarras com tensao (tocando)
   const fiosQuentes = Object.entries(r.condutores).filter(([id, c]) => c.aquecendo && !id.startsWith('ponte:')).map(([id]) => id);
   const quentes = new Set(fiosQuentes);
   const fios = livreDe(estado).fios;
@@ -855,6 +869,8 @@ export function energiaLivre(estado, fase, regras) {
     } else if (mod.tipo === 'interruptor-tomada') {
       interruptores[p.id] = posicaoInterruptor(estado, p.id);
       tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: false, ligada: false };
+    } else if (mod.tipo === 'campainha') {
+      if (carga?.ligada) campainhas.push(p.id);
     } else if (mod.tipo === 'cego') continue;
     else if (mod.tipo === 'chuveiro') {
       const aquecendo = fios.some((f) => quentes.has(f.id) && (f.de === cx || f.ate === cx));
@@ -906,7 +922,7 @@ export function energiaLivre(estado, fase, regras) {
   const temQuadro = !!livreDe(estado).quadro;
   const vq = temQuadro ? Math.max(0, ...bornesDoQuadro(estado).map((b) => Math.abs(V(b.id) ?? 0))) : 0;
   const entrada = { quadro: temQuadro, fios: fios.filter((f) => (f.de === LUGAR_PADRAO && f.ate === QUADRO) || (f.ate === LUGAR_PADRAO && f.de === QUADRO)).map((f) => f.id), tensaoQuadroV: Math.round(vq) };
-  return { componentes, geral: geralDoQuadro(estado), entrada, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
+  return { componentes, geral: geralDoQuadro(estado), entrada, campainhas, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
 }
 
 // ---------- ligacoes de resistencia zero (rodada 16: o quadro e todo manual) ----------

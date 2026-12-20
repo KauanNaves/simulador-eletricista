@@ -10,7 +10,7 @@ import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
-  removerFio, resolverLivre,
+  removerFio, resolverLivre, pressionarPulsador,
 } from './jogo/livre.js';
 import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
@@ -223,6 +223,14 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (no && no !== QUADRO_ID) {
       const mod = moduloDe(no);
       const p = pontoDaCaixa(no);
+      if (mod?.tipo === 'pulsador') {
+        // Rodada 16: aperta o botao da campainha e solta sozinho.
+        jogo.aplicar(pressionarPulsador, p.id, true);
+        som?.tocar('interruptor');
+        setTimeout(() => jogo.aplicar(pressionarPulsador, p.id, false), 1200);
+        return;
+      }
+      if (mod?.tipo === 'campainha') return avisar('Campainha: toca quando recebe tensão — aperte o botão de campainha.', 1800);
       if (mod?.tipo.startsWith('interruptor')) {
         jogo.aplicar(alternarInterruptorLivre, p.id);
         som?.tocar('interruptor');
@@ -474,8 +482,13 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (!energiaCache || energiaCache.e !== estado()) energiaCache = { e: estado(), v: energiaLivre(estado(), fase, regras) };
     return energiaCache.v;
   }
+  let campainhasAntes = new Set();
   function redesenhar() {
     const en = energia();
+    // Rodada 16: a cigarra toca quando passa a ter tensao.
+    const agora = new Set(en.campainhas ?? []);
+    if ([...agora].some((id) => !campainhasAntes.has(id))) som?.tocar('campainha');
+    campainhasAntes = agora;
     cena.desenharEletrica(estado(), { tracado: ui.tracado, aquecidos: new Set(en.eletrodutosQuentes) });
     cena.desenharMontagem(estado(), { ativo: true, foco: montagem()?.onde ?? null, fase: faseAgora() });
     livre3d.aplicar(estado(), en);

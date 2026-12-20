@@ -616,6 +616,8 @@ function iconeCombinado(tipo, prefixo) {
   if (tipo === 'tomada-dupla') c += tomada(21) + tomada(42);
   else if (tipo === 'interruptor-tomada') c += tecla(13) + tomada(41);
   else if (tipo === 'interruptor-duplo') c += tecla(14) + tecla(35);
+  else if (tipo === 'pulsador') c += '<circle cx="32" cy="31" r="7" fill="#e6e3da" stroke="#a9a498" stroke-width="0.8"/><circle cx="32" cy="31" r="4.2" fill="#f7f6f1"/><path d="M29.5 31h5M32 28.5v5" stroke="#c7a12a" stroke-width="1"/>';
+  else if (tipo === 'campainha') c += '<path d="M24 40h16l-2-3V29a6 6 0 0 0-12 0v8Z" fill="#f2c94c" stroke="#a37c12" stroke-width="0.9"/><circle cx="32" cy="42.5" r="2" fill="#a37c12"/><path d="M20 26q-2 4 0 8M44 26q2 4 0 8" fill="none" stroke="#5b5e64" stroke-width="1.2" stroke-linecap="round"/>';
   else c += '<rect x="25" y="14" width="14" height="35" rx="1.6" fill="#f6f5f0" stroke="#d2cdc1" stroke-width="0.6"/>' + texto(32, 35, 'cego', { tam: 5.5, cor: '#9b968a', peso: 700 });
   return s.fim(c);
 }
@@ -631,6 +633,8 @@ const PONTOS = {
   'interruptor-tomada': (p) => iconeCombinado('interruptor-tomada', p),
   'interruptor-duplo': (p) => iconeCombinado('interruptor-duplo', p),
   'espelho-cego': (p) => iconeCombinado('cego', p),
+  'botao-campainha': (p) => iconeCombinado('pulsador', p),
+  campainha: (p) => iconeCombinado('campainha', p),
   'luz-teto': iconeLuzTeto,
   arandela: iconeArandela,
   chuveiro: iconeChuveiro,

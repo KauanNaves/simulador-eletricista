@@ -96,6 +96,15 @@ export const MODULOS = Object.freeze({
     ],
   },
   cego: { nome: 'Módulo cego (espelho cego)', bornes: [] },
+  // Rodada 16: campainha. Pulsador (fecha L-R so enquanto aperta) e a cigarra (carga entre F e N, toca com tensao).
+  pulsador: {
+    nome: 'Botão de campainha (pulsador)',
+    bornes: [{ nome: 'L', rotulo: 'L', papel: 'chave', pos: { x: 0, y: 12 } }, { nome: 'R', rotulo: '↑', papel: 'chave', pos: { x: 0, y: -12 } }],
+  },
+  campainha: {
+    nome: 'Campainha (cigarra)',
+    bornes: [{ nome: 'F', rotulo: 'F', papel: 'carga', pos: { x: -9, y: 0 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: 0 } }],
+  },
   bocal: {
     nome: 'Bocal E27',
     bornes: [
@@ -122,7 +131,7 @@ export const MODULOS = Object.freeze({
 });
 export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS));
 const CORRENTES_TOMADA = [10, 20];
-const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'chuveiro']);
+const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', 'chuveiro']);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
 
 // Componentes do trilho. largura em modulos DIN (18 mm).

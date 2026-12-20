@@ -216,7 +216,7 @@ describe('save v6: migracao do quadro automatico (v5)', () => {
 // ---------- rodada 16, parte B: arsenal ----------
 import { colocarPonto, alternarInterruptorLivre, tracarEletrodutoLivre, passarFio } from '../src/jogo/livre.js';
 import { colocarEmenda, bornesDaCaixa } from '../src/jogo/montagem.js';
-import { criarRabicho } from '../src/jogo/livre.js';
+import { criarRabicho, pressionarPulsador } from '../src/jogo/livre.js';
 
 describe('arsenal: interruptor intermediario (four-way)', () => {
   it('tres pontos: paralelo -> intermediario -> paralelo; qualquer um troca o estado da lampada', () => {
@@ -314,5 +314,37 @@ describe('arsenal: modulos combinados num 4x2', () => {
     expect(cego.erro).toBeUndefined();
     expect(cego.estado.instalacao.pontos.at(-1).tipo).toBe('caixa');
     expect(bornesDaCaixa(cego.estado, `cx-${cego.pontoId}`)).toEqual([]);
+  });
+});
+
+describe('arsenal: campainha', () => {
+  it('botao pulsador fecha so enquanto apertado; a cigarra toca com tensao', () => {
+    let { e, q } = montarLuz();
+    const b = colocarPonto(e, fase, 'botao-campainha', { x: 120, y: 120, z: 250 });
+    expect(b.erro).toBeUndefined();
+    e = b.estado;
+    const c = colocarPonto(e, fase, 'campainha', { x: 200, y: 200, z: 170 });
+    expect(c.erro).toBeUndefined();
+    e = c.estado;
+    const cxB = `cx-${b.pontoId}`, cxC = `cx-${c.pontoId}`;
+    expect(e.instalacao.pontos.map((p) => p.tipo).slice(-2)).toEqual(['interruptor', 'campainha']);
+    e = tracarEletrodutoLivre(e, fase, 'QD', [], cxB, 25);
+    e = tracarEletrodutoLivre(e, fase, cxB, [], cxC, 25);
+    e = tracarEletrodutoLivre(e, fase, 'QD', [], cxC, 25);
+    let fF, fR, fN;
+    [e, fF] = fio(e, 'quadro', cxB, 1.5, 'preto');
+    [e, fR] = fio(e, cxB, cxC, 1.5, 'branco');
+    [e, fN] = fio(e, 'quadro', cxC, 1.5, 'azul-claro');
+    e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
+    e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro-B1:3');
+    e = ligarPonta(e, `${fF}@${cxB}`, `mod:${cxB}:L`);
+    e = ligarPonta(e, `${fR}@${cxB}`, `mod:${cxB}:R`);
+    e = ligarPonta(e, `${fR}@${cxC}`, `mod:${cxC}:F`);
+    e = ligarPonta(e, `${fN}@${cxC}`, `mod:${cxC}:N`);
+    const base = ligarTodos(e);
+    expect(energiaLivre(base, fase, regras).campainhas).toEqual([]);
+    const apertado = pressionarPulsador(base, b.pontoId, true);
+    expect(energiaLivre(apertado, fase, regras).campainhas).toEqual([c.pontoId]);
+    expect(energiaLivre(pressionarPulsador(apertado, b.pontoId, false), fase, regras).campainhas).toEqual([]);
   });
 });

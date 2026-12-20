@@ -108,6 +108,13 @@ function tom(t, { f0 = 200, f1 = f0, dur = 0.08, forma = 'sine', ganho = 0.5, at
 
 // ---------- receitas ----------
 const SONS = {
+  // Rodada 16: cigarra da campainha (zumbido de 2 tons por ~1 s).
+  campainha(t) {
+    for (let i = 0; i < 6; i++) {
+      tom(t + i * 0.17, { f0: 880, f1: 860, dur: 0.08, ganho: 0.22 });
+      tom(t + i * 0.17 + 0.085, { f0: 660, f1: 650, dur: 0.08, ganho: 0.22 });
+    }
+  },
   // Clique plastico de encaixe (modulo no suporte, aparelho no trilho, espelho).
   encaixe(t) {
     rajada(t, { dur: 0.018, freq: varia(3400), q: 2.5, ganho: 0.7 });
