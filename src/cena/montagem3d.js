@@ -844,7 +844,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     estacao: (onde) => estacoes.get(onde) ?? null,
     /** e2e: posicao (cm, mundo) do alvo da mira na ponta de fio desenhada (1,2 cm depois do cobre). */
     posPonta: (id) => {
-      const onde = String(id).split('@')[1];
+      const onde = String(id).split('@')[1]?.split('#')[0];
       const est = estacoes.get(onde);
       const reg = est?.fios.get(id);
       if (!reg) return null;

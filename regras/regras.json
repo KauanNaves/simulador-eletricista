@@ -187,6 +187,7 @@
     "secoesMm2": [1.5, 2.5, 4, 6, 10],
     "cores": ["preto", "vermelho", "azul-claro", "verde-amarelo", "branco"],
     "sobraFioPorPontaM": 0.2,
+    "rabicho": { "descricao": "Rodada 13: pedaco curto de fio com as duas pontas na mesma caixa (do conector ao bocal/modulo). Preco por metro = precos.fioPorM (o mesmo do fio). A validar pelo Kauan.", "comprimentoMinCm": 10, "comprimentoMaxCm": 30, "comprimentoPadraoCm": 20, "precoPorM": "precos.fioPorM" },
     "precos": {
       "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
       "lampada": 12,

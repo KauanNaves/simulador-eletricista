@@ -138,6 +138,7 @@ export function nomeItem(estado, alvo, { fio = null } = {}) {
   if (!alvo) return '';
   if (alvo.tipo === 'fio') {
     const f = fio ?? (livre(estado) ? (estado.livre?.fios ?? []).find((k) => k.id === fioDaPonta(alvo.id)) : null);
+    if (f?.rabicho) return `Rabicho ${mm2(f.secaoMm2)} ${COR[f.cor] ?? f.cor} · ${f.comprimentoCm} cm`;
     return f ? `Fio ${mm2(f.secaoMm2)} ${COR[f.cor] ?? f.cor}` : 'Fio';
   }
   if (alvo.tipo === 'caixa' || alvo.tipo === 'modulo') {

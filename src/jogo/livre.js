@@ -481,7 +481,7 @@ export function ocupacaoEletroduto(estado, regras, eletrodutoId, extra = []) {
  */
 export function passarFio(estado, fase, regras, { secaoMm2, cor }, de, ate) {
   const a = lugar(de), b = lugar(ate);
-  if (a === b) return { estado, erro: 'Escolha outra caixa (ou o quadro) para o fim do fio.' };
+  if (a === b) return { estado, erro: 'Escolha outra caixa (ou o quadro) para o fim do fio. Para um pedaço dentro da mesma caixa, use o Rabicho no close.' };
   if ((a === QUADRO || b === QUADRO) && ehLivre(estado) && !livreDe(estado).quadro) return { estado, erro: 'Ainda não tem quadro: instale um antes (Material → Quadro e proteção).' };
   if ((a === LUGAR_PADRAO || b === LUGAR_PADRAO) && (a !== QUADRO && b !== QUADRO)) return { estado, erro: 'Do padrão, o cabo de entrada vai direto ao quadro de distribuição.' };
   if (!regras.capacidadeConducaoA[String(secaoMm2)]) return { estado, erro: 'Bitola desconhecida.' };
@@ -500,8 +500,30 @@ export function passarFio(estado, fase, regras, { secaoMm2, cor }, de, ate) {
   return { estado: comLivre(estado, (l) => ({ ...l, fios: [...l.fios, fio] })), fioId };
 }
 
-/** Comprimento (m) do fio: os eletrodutos do caminho mais a sobra das duas pontas. */
+/**
+ * Rabicho (rodada 13): pedaco curto de fio com as duas pontas soltas dentro da MESMA caixa (ou do quadro), para ir
+ * de um conector ao borne do modulo/bocal. Comprimento entre regras.livre.rabicho.comprimentoMinCm e MaxCm (padrao
+ * comprimentoPadraoCm); preco por metro = o do fio. Entra na rede como fio normal. Devolve { estado, fioId, erro }.
+ */
+export function criarRabicho(estado, fase, regras, { secaoMm2, cor }, onde, comprimentoCm = null) {
+  const R = regras.livre.rabicho;
+  const a = onde === QUADRO ? QUADRO : lugar(onde);
+  if (a === QUADRO && !livreDe(estado).quadro) return { estado, erro: 'Ainda não tem quadro: instale um antes (Material → Quadro e proteção).' };
+  if (a !== QUADRO && !(estado.instalacao.caixas || []).some((c) => c.id === a)) return { estado, erro: 'O rabicho fica dentro de uma caixa (ou do quadro).' };
+  if (!regras.capacidadeConducaoA[String(secaoMm2)]) return { estado, erro: 'Bitola desconhecida.' };
+  const cm = Math.round(Number(comprimentoCm ?? R.comprimentoPadraoCm));
+  if (!Number.isFinite(cm) || cm < R.comprimentoMinCm || cm > R.comprimentoMaxCm) return { estado, erro: `O rabicho tem de ${R.comprimentoMinCm} a ${R.comprimentoMaxCm} cm.` };
+  const fios = livreDe(estado).fios;
+  const fioId = proximoId(fios, 'F');
+  const fio = { id: fioId, secaoMm2: Number(secaoMm2), cor, de: a, ate: a, eletrodutos: [], rabicho: true, comprimentoCm: cm };
+  return { estado: comLivre(estado, (l) => ({ ...l, fios: [...l.fios, fio] })), fioId };
+}
+/** Pontas do rabicho: ['F5@cx-p3#1', 'F5@cx-p3#2']. */
+export const pontasDoRabicho = (f) => [1, 2].map((n) => `${f.id}@${f.de}#${n}`);
+
+/** Comprimento (m) do fio: os eletrodutos do caminho mais a sobra das duas pontas (rabicho: o comprimento dele). */
 export function comprimentoFio(estado, regras, fio) {
+  if (fio.rabicho) return (Number(fio.comprimentoCm) || 0) / 100;
   const porId = new Map(estado.instalacao.eletrodutos.map((e) => [e.id, e]));
   const m = fio.eletrodutos.reduce((s, id) => s + (porId.has(id) ? comprimentoM(porId.get(id)) : 0), 0);
   return m + 2 * (regras.livre?.sobraFioPorPontaM ?? 0.2);
@@ -657,7 +679,7 @@ export function redeDoLivre(estado, fase, regras) {
   const noPadrao = (f) => ({ neutro: 'PADRAO:N', terra: 'TERRA' })[funcaoDaCor(f.cor)] ?? 'PADRAO:F';
   const ponta = (f, onde) => (onde === LUGAR_PADRAO ? noPadrao(f) : pontaEm.get(`${f.id}@${onde}`));
   for (const f of livreDe(estado).fios) {
-    const a = ponta(f, f.de), b = ponta(f, f.ate);
+    const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id)) : [ponta(f, f.de), ponta(f, f.ate)];
     if (a && b) rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
   }
   const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga };
@@ -780,7 +802,7 @@ export function energiaLivre(estado, fase, regras) {
   }
   for (const id of fiosQuentes) {
     const f = fios.find((k) => k.id === id);
-    if (f) avisos.push({ tipo: 'aquecimento', onde: f.ate, texto: `Fio ${id} (${mm2(f.secaoMm2)}) com ${r.condutores[id].correnteA.toFixed(1).replace('.', ',')} A — passa do que ele aguenta (${regras.capacidadeConducaoA[String(f.secaoMm2)]} A) e esquenta.` });
+    if (f) avisos.push({ tipo: 'aquecimento', onde: f.ate, texto: `${f.rabicho ? 'Rabicho' : 'Fio'} ${id} (${mm2(f.secaoMm2)}) com ${r.condutores[id].correnteA.toFixed(1).replace('.', ',')} A — passa do que ele aguenta (${regras.capacidadeConducaoA[String(f.secaoMm2)]} A) e esquenta.` });
   }
   const eletrodutosQuentes = [...new Set(fios.filter((f) => quentes.has(f.id)).flatMap((f) => f.eletrodutos))];
   const cargaTotalW = Object.values(r.cargas).reduce((s, c) => s + c.correnteA * c.tensaoV, 0);
@@ -879,8 +901,9 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // Save v1 (quadro e geral automaticos) e descartado: carregarLivre devolve { reiniciado: true } e o jogo avisa.
 // v3 (rodada 11): estado.etiquetas (etiqueta de fio, caixa, modulo, conduite e quadro). v2 migra (etiquetas vazias).
 // v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
-export const VERSAO_LIVRE = 4;
-/** Save v2 -> v3 (etiquetas vazias) -> v4 (emendas vazias nas caixas). Outras versoes: iguais. */
+// v5 (rodada 13): rabicho (fio com rabicho: true, comprimentoCm e de === ate). v4 migra igual (nao tinha rabicho).
+export const VERSAO_LIVRE = 5;
+/** Save v2 -> v3 (etiquetas vazias) -> v4 (emendas vazias nas caixas) -> v5 (rabicho). Outras versoes: iguais. */
 export function migrarLivre(s) {
   if (s?.versao === 2 && obj(s.estado)) s = { ...s, versao: 3, estado: { ...s.estado, etiquetas: {} } };
   if (s?.versao === 3 && obj(s.estado)) {
@@ -888,6 +911,7 @@ export function migrarLivre(s) {
     const caixas = cxs && Object.fromEntries(Object.entries(cxs).map(([k, c]) => [k, obj(c) ? { ...c, emendas: [] } : c]));
     s = { ...s, versao: 4, estado: { ...s.estado, ...(caixas ? { montagem: { ...s.estado.montagem, caixas } } : {}) } };
   }
+  if (s?.versao === 4 && obj(s.estado)) s = { ...s, versao: 5 }; // v4 nao tinha rabicho: os fios seguem iguais
   return s;
 }
 /** Emendas validas vindas do save (o resto sai). */
@@ -927,6 +951,7 @@ export function carregarLivre(storage, faseId) {
     if (!obj(e) || e.modo !== MODO_LIVRE || !obj(e.instalacao) || !obj(e.montagem) || !obj(e.livre)) return null;
     if (!['pontos', 'caixas', 'eletrodutos'].every((k) => lista(e.instalacao[k]))) return null;
     if (!lista(e.livre.fios) || !e.livre.fios.every((f) => typeof f.id === 'string' && Array.isArray(f.eletrodutos))) return null;
+    if (e.livre.fios.some((f) => f.rabicho && (f.de !== f.ate || !Number.isFinite(f.comprimentoCm)))) return null;
     if (!obj(e.montagem.caixas) || !obj(e.montagem.quadro) || !lista(e.montagem.quadro.trilho)) return null;
     const q = e.livre.quadro ?? null;
     if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
