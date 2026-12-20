@@ -1351,13 +1351,15 @@ export function carregarLivre(storage, faseId) {
     if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
     if (!obj(energia.queimados)) energia.queimados = {};
-    const fornecimento = FORNECIMENTOS.includes(e.livre.fornecimento) ? e.livre.fornecimento : 'mono220';
+    // Sem fornecimento (ou invalido) = 220 V monofasico (fornecimentoDe).
+    const { fornecimento: f0, ...livreSave } = e.livre;
+    const fornecimento = FORNECIMENTOS.includes(f0) ? { fornecimento: f0 } : {};
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
     const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
     const qm = e.montagem.quadro;
     const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
       pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [] };
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...e.livre, quadro: q, energia, fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;
   }
