@@ -679,10 +679,12 @@ export function redeDoLivre(estado, fase, regras) {
   }
   // No padrao a ponta liga sozinha pela cor: azul-claro no neutro, verde-amarelo na haste de terra, o resto na fase.
   const noPadrao = (f) => ({ neutro: 'PADRAO:N', terra: 'TERRA' })[funcaoDaCor(f.cor)] ?? 'PADRAO:F';
-  const ponta = (f, onde) => (onde === LUGAR_PADRAO ? noPadrao(f) : pontaEm.get(`${f.id}@${onde}`));
+  // Rodada 15 (medicao): ponta solta (ou sem descascar) vira um no proprio 'ponta:<id>' — o fio continua sendo um
+  // condutor ate ela (a ponta solta de um fio ligado no disjuntor tem fase; o multimetro e o detector medem ali).
+  const ponta = (f, onde) => (onde === LUGAR_PADRAO ? noPadrao(f) : pontaEm.get(`${f.id}@${onde}`) ?? `ponta:${f.id}@${onde}`);
   for (const f of livreDe(estado).fios) {
-    const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id)) : [ponta(f, f.de), ponta(f, f.ate)];
-    if (a && b) rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
+    const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id) ?? `ponta:${id}`) : [ponta(f, f.de), ponta(f, f.ate)];
+    rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
   }
   const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga };
   return { rede, opcoes, ligacoes };
@@ -695,7 +697,7 @@ export function resolverLivre(estado, fase, regras) {
   if (cache.valor && cache.fase === fase && cache.chave.every((x, i) => x === chave[i])) return cache.valor;
   const { rede, opcoes, ligacoes } = redeDoLivre(estado, fase, regras);
   const r = resolverRede(rede, opcoes);
-  cache = { chave, fase, valor: { ...r, rede, ligacoes } };
+  cache = { chave, fase, valor: { ...r, rede, ligacoes, opcoes } };
   return cache.valor;
 }
 
