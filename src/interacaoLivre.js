@@ -171,7 +171,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const p = no && no !== QUADRO_ID && no !== PADRAO_ID && moduloDe(no)?.tipo === 'tomada' ? pontoDaCaixa(no) : null;
       if (!p) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
       const t = testarTomada(med, p.id, opcMed);
-      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, alerta: t.id !== 'correta', sub: 'Legenda: F–N · F–T · N–T', diagnostico: t.id };
+      return { ferramenta: 'testador', leds: t.leds, leitura: t.tensaoTexto ? `${t.tensaoTexto} · ${t.texto}` : t.texto, tensaoV: t.tensaoV, alerta: t.id !== 'correta', sub: 'Legenda: F–N · F–T · N–T', diagnostico: t.id };
     }
     if (f === 'detector') {
       let alvoDet = null;

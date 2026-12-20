@@ -9,17 +9,23 @@
 import { resolverRede } from './rede.js';
 import { ondeDoBorne, ondeDoFio } from './montagem.js';
 import { idCaixa } from './obra.js';
+import { comoCx, subtrair, abs } from './complexo.js';
 
 export const MEDICAO_PADRAO = Object.freeze({ limiteEnergizadoV: 5, bipOhm: 50, limiteDetectorV: 50, limiteLedV: 50 });
 const cfg = (o) => ({ ...MEDICAO_PADRAO, ...(o ?? {}) });
 const tensao = (med, no) => (med?.nos?.[no] ?? null);
+/** Rodada 17: |Va - Vb| pelos fasores (127/220 V: F1-F2 = 220, F-N = 127, fases iguais = 0); null = flutuante. */
+export function diferencaV(med, noA, noB) {
+  const fa = med?.fasores?.[noA], fb = med?.fasores?.[noB];
+  if (fa !== undefined || fb !== undefined) return fa == null || fb == null ? null : abs(subtrair(comoCx(fa), comoCx(fb)));
+  const va = tensao(med, noA), vb = tensao(med, noB);
+  return va == null || vb == null ? null : Math.abs(va - vb);
+}
 
 /** V~ entre dois nos: { volts: numero | null, flutuante, texto: '220 V' | 'flutuante' }. */
 export function medirTensao(med, noA, noB) {
-  const va = tensao(med, noA);
-  const vb = tensao(med, noB);
-  if (va == null || vb == null) return { volts: null, flutuante: true, texto: 'flutuante' };
-  const v = Math.abs(va - vb);
+  const v = diferencaV(med, noA, noB);
+  if (v == null) return { volts: null, flutuante: true, texto: 'flutuante' };
   return { volts: v, flutuante: false, texto: `${Math.round(v)} V` };
 }
 
@@ -71,18 +77,17 @@ export const LEGENDA_TESTADOR = Object.freeze({
   '000': { id: 'sem-energia', texto: 'sem energia' },
 });
 
-/** Testador de tomada: { leds: [bool, bool, bool], padrao: '110', id, texto }. */
+/** Testador de tomada: { leds: [bool, bool, bool], padrao: '110', id, texto, tensaoV, tensaoTexto ('127 V' | '220 V' | '') }. */
 export function testarTomada(med, pontoId, opcoes) {
   const o = cfg(opcoes);
   const cx = idCaixa(pontoId);
-  const v = (n) => tensao(med, `mod:${cx}:${n}`);
-  const leds = LEDS_TESTADOR.map(({ par: [a, b] }) => {
-    const va = v(a), vb = v(b);
-    return va != null && vb != null && Math.abs(va - vb) >= o.limiteLedV;
-  });
+  const d2 = (a, b) => diferencaV(med, `mod:${cx}:${a}`, `mod:${cx}:${b}`);
+  const leds = LEDS_TESTADOR.map(({ par: [a, b] }) => (d2(a, b) ?? 0) >= o.limiteLedV);
   const padrao = leds.map((l) => (l ? '1' : '0')).join('');
   const d = LEGENDA_TESTADOR[padrao] ?? { id: 'ligacao-errada', texto: 'ligação errada' };
-  return { leds, padrao, ...d };
+  // Rodada 17: o visor mostra a tensao F-N da tomada (127 V ou 220 V; num circuito F-F, o "N" recebe a outra fase).
+  const tensaoV = leds[0] ? d2('F', 'N') : 0;
+  return { leds, padrao, ...d, tensaoV, tensaoTexto: leds[0] ? `${Math.round(tensaoV)} V` : '' };
 }
 
 /** Nos de um alvo: no direto, fio (as duas pontas), caixa/quadro (todos os nos de la). */
