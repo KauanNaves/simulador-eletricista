@@ -163,3 +163,29 @@ borne); caixa sem módulo (octogonal, 4×4 vazia, passagem) não tinha como emen
 - **Limitações**: só no Livre (a Obra guiada não tem emendas); emenda torcida até 3 pontas; a posição da emenda na caixa
   é automática (lado a lado); "Tirar emenda" tira sempre a última.
 
+
+## Rabicho e remover fio (rodada 13)
+Pergunta do Kauan: "consigo derivar um pedaço pequeno de fio? Do conector de 5 vias na octogonal para a luz que está na
+caixa". Antes não dava: `passarFio` só liga caixas diferentes por eletroduto. Regras: `VALIDACAO.md` itens 118–119.
+
+- **Modelo** (`livre.js`): `criarRabicho(estado, fase, regras, { secaoMm2, cor }, onde, comprimentoCm)` cria o fio
+  `{ id: 'F7', de: cx, ate: cx, eletrodutos: [], rabicho: true, comprimentoCm }` (caixa ou quadro). Comprimento de
+  `regras.livre.rabicho.comprimentoMinCm` a `comprimentoMaxCm` (10–30 cm, padrão 20). As pontas são `F7@cx-p3#1` e
+  `F7@cx-p3#2` (`ondeDoFio` ignora o `#n`): descascar, ligar (via de conector, borne de módulo ou do bocal), torcer e
+  apertar valem como em qualquer ponta.
+- **Rede**: entra como condutor normal entre as duas pontas (corrente, bitola e aquecimento valem; o aviso diz
+  "Rabicho F7 ..."). **Custo**: comprimento × `precos.fioPorM` (o mesmo do fio). **Caixa cheia**: 2 pontas por rabicho.
+- **Luz na octogonal**: o bocal já tem bornes próprios (F = carga, N), que aceitam qualquer ponta da caixa. Caso típico
+  coberto por teste e E2E: fase do quadro → conector 5 vias → fio ao interruptor; retorno → conector 2 vias → rabicho →
+  bocal F; neutro → conector 3 vias → rabicho → bocal N. A lâmpada acende.
+- **Close** (Livre, módulo não parafusado / tampa aberta): botões **"Rabicho 1,5 preto"** (bitola e cor do fio
+  escolhido na barra; sem fio na barra, 1,5 mm² preto), **"20 cm"** (troca o comprimento de 5 em 5 cm) e **"Tirar
+  rabicho"** (o último). Ctrl+Z desfaz (o desfazer do close agora guarda também os fios).
+- **Mira / dica**: "Rabicho 1,5 mm² preto · 20 cm" (com etiqueta: "· FAS"). Etiqueta = a do fio (`fio:F7`).
+- **Remover fio** (pedido do Kauan: "como apago um fio que já passei?"): ferramenta **Remover** mirando uma ponta de fio
+  (quadro ou caixa) tira o fio inteiro — as duas pontas, as ligações e a etiqueta — e libera o eletroduto. Dica:
+  "Remover: Fio 2,5 mm² preto · FAS". No close, com a **Mão** e uma ponta selecionada, o botão **"Tirar fio"** faz o
+  mesmo (vale para rabicho). Ctrl+Z desfaz.
+- **Save v5** (`VERSAO_LIVRE = 5`): v4 migra igual (não tinha rabicho). Rabicho com `de ≠ ate` no save = save inválido.
+- **Limitações**: o rabicho não tem desenho próprio entre as pontas (são duas pontas soltas na caixa, como as outras);
+  "Tirar rabicho" tira sempre o último; só no Livre.

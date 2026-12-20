@@ -106,7 +106,8 @@ const comQuadro = (estado, fn) => {
   return { ...estado, montagem: { ...m, quadro: fn(m.quadro) } };
 };
 /** Lugar (QUADRO ou id da caixa) de um fio pelo id: '<circuito>:<funcao>:<i>@<onde>'. */
-export const ondeDoFio = (fio) => String(fio).split('@')[1] ?? null;
+// Rabicho (rodada 13): as duas pontas ficam no mesmo lugar e levam '#1' / '#2' no fim ('F5@cx-p3#1').
+export const ondeDoFio = (fio) => String(fio).split('@')[1]?.split('#')[0] ?? null;
 /** Lugar de um borne pelo id: 'mod:<caixa>:<nome>' -> caixa; 'dj:...' e 'barra-...' -> quadro. */
 export function ondeDoBorne(borne) {
   const b = String(borne);
@@ -152,6 +153,12 @@ export const funcaoDaCor = (cor) => (cor === 'azul-claro' ? 'neutro' : cor === '
 function pontasLivres(estado) {
   const r = [];
   for (const f of estado.livre?.fios ?? []) {
+    if (f.rabicho) {
+      // Rabicho (rodada 13): pedaco curto com as duas pontas soltas na mesma caixa (ou no quadro).
+      const onde = f.de;
+      for (const n of [1, 2]) r.push({ id: `${f.id}@${onde}#${n}`, fioId: f.id, circuitoId: f.id, funcao: funcaoDaCor(f.cor), indice: 0, cor: f.cor, secaoMm2: f.secaoMm2, onde, pontoId: onde === QUADRO ? null : String(onde).slice(3), rabicho: true, comprimentoCm: f.comprimentoCm });
+      continue;
+    }
     for (const onde of [f.de, f.ate]) {
       if (onde === 'padrao') continue; // a ponta no padrao de entrada liga sozinha pela cor (docs/LIVRE.md)
       r.push({ id: `${f.id}@${onde}`, fioId: f.id, circuitoId: f.id, funcao: funcaoDaCor(f.cor), indice: 0, cor: f.cor, secaoMm2: f.secaoMm2, onde, pontoId: onde === QUADRO ? null : String(onde).slice(3) });

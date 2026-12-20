@@ -49,7 +49,7 @@ function fiosDoLugar(estado, fase, onde, local, bornesValidos) {
       const l = porFio.get(p.id);
       // etiqueta do fio (rodada 11, src/jogo/etiquetas.js): a anilha perto da ponta mostra
       const etiqueta = estado.etiquetas?.[`fio:${String(p.id).split('@')[0]}`] || '';
-      return { id: p.id, circuitoId: p.circuitoId, funcao: p.funcao, indice: p.indice, cor: p.cor, secaoMm2: p.secaoMm2, decapeMm: Number(local.decapados?.[p.id]) || 0, borne: l?.borne ?? null, apertado: !!l?.apertado, ...(etiqueta ? { etiqueta } : {}) };
+      return { id: p.id, circuitoId: p.circuitoId, funcao: p.funcao, indice: p.indice, cor: p.cor, secaoMm2: p.secaoMm2, decapeMm: Number(local.decapados?.[p.id]) || 0, borne: l?.borne ?? null, apertado: !!l?.apertado, ...(etiqueta ? { etiqueta } : {}), ...(p.rabicho ? { rabicho: true, comprimentoCm: p.comprimentoCm } : {}) };
     })
     .sort((a, b) => a.circuitoId.localeCompare(b.circuitoId) || (ORDEM_FUNCAO[a.funcao] ?? 9) - (ORDEM_FUNCAO[b.funcao] ?? 9) || a.indice - b.indice);
 }

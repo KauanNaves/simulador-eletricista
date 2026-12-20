@@ -15,11 +15,12 @@ import {
   FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
   descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
   ocupacaoTrilho, dicaCaixa, dicaQuadro, empilhar, areaLivre, tituloDoLugar, botoesDoLugar, motivoNaoFixar, opcoesEtiqueta,
-  nomeComponente, nomeFuncao, inventarioEmendas,
+  nomeComponente, nomeFuncao, inventarioEmendas, botoesRabicho,
 } from './ui/closeLogica.js';
 import { criarCloseUi } from './ui/closeUi.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { fiosDaObra } from './jogo/montagem.js';
+import { criarRabicho, removerFio } from './jogo/livre.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const GIZMO = { mao: 'mao', desencapador: 'desencapador', chave: 'chave', etiqueta: 'mao' };
@@ -27,7 +28,7 @@ const LETRA_FUNCAO = { fase: 'F', neutro: 'N', retorno: 'R', terra: '⏚' };
 const LIMIAR_ARRASTO_PX = 8;
 
 /** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
-export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase }) {
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null }) {
   const close = cena.close;
   const m3d = cena.montagem3d;
   const ui = {
@@ -45,6 +46,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     mensagem: null,
     mensagemAte: 0,
     toque: false,
+    rabichoCm: regras.livre?.rabicho?.comprimentoPadraoCm ?? 20,
   };
   const estado = () => jogo.estado;
   const raioPx = () => (ui.toque ? RAIO_DEDO_PX : RAIO_MOUSE_PX);
@@ -58,7 +60,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   /** Aplica uma funcao pura da montagem guardando o estado anterior para desfazer. Devolve se mudou. */
   function aplicar(fn, ...args) {
     const e0 = estado();
-    const antes = { montagem: e0.montagem, etiquetas: e0.etiquetas };
+    // Rabicho (rodada 13): os fios do Livre tambem voltam no desfazer do close.
+    const antes = { montagem: e0.montagem, etiquetas: e0.etiquetas, ...(e0.livre ? { fios: e0.livre.fios } : {}) };
     jogo.aplicar(fn, ...args);
     if (estado() === e0) return false;
     ui.historico = empilhar(ui.historico, antes);
@@ -68,7 +71,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const m = ui.historico[ui.historico.length - 1];
     if (!m) return avisar('Nada para desfazer.', 1200);
     ui.historico = ui.historico.slice(0, -1);
-    jogo.aplicar((e) => ({ ...e, montagem: m.montagem, ...(m.etiquetas !== undefined || e.etiquetas !== undefined ? { etiquetas: m.etiquetas ?? {} } : {}) }));
+    jogo.aplicar((e) => ({ ...e, montagem: m.montagem, ...(m.etiquetas !== undefined || e.etiquetas !== undefined ? { etiquetas: m.etiquetas ?? {} } : {}), ...(m.fios && e.livre ? { livre: { ...e.livre, fios: m.fios } } : {}) }));
     selecionar(null);
     som.tocar('encaixe');
   }
@@ -239,6 +242,34 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
     } else if (id === 'abrir-tampa') {
       if (aplicar(abrirTampa)) som.tocar('encaixe');
+    } else if (id === 'rabicho') {
+      const f = fioDaBarra() ?? { secaoMm2: 1.5, cor: 'preto' };
+      let r = null;
+      if (aplicar((e) => (r = criarRabicho(e, fase, regras, f, ui.onde, ui.rabichoCm)).estado)) {
+        som.tocar('encaixe');
+        selecionar(null);
+        ferramenta('desencapador');
+        avisar(`Rabicho ${r.fioId} (${String(f.secaoMm2).replace('.', ',')} mm² ${f.cor}, ${ui.rabichoCm} cm): descasque as duas pontas e ligue (conector, borne do módulo ou do bocal).`, 3200);
+      } else if (r?.erro) avisar(r.erro, 2400);
+    } else if (id === 'rabicho-cm') {
+      const R = regras.livre.rabicho;
+      ui.rabichoCm = ui.rabichoCm + 5 > R.comprimentoMaxCm ? R.comprimentoMinCm : ui.rabichoCm + 5;
+    } else if (id === 'remover-fio') {
+      // Rodada 13: tira o fio inteiro da ponta na mao (as duas pontas, as ligacoes e a etiqueta). Ctrl+Z desfaz.
+      const ponta = ui.selecionado;
+      const nome = ponta && dicaComEtiqueta(estado(), { tipo: 'fio', id: ponta });
+      if (ponta && aplicar(removerFio, ponta.split('@')[0])) {
+        selecionar(null);
+        som.tocar('encaixe');
+        avisar(`${nome} tirado (as duas pontas). Ctrl+Z desfaz.`, 2000);
+      }
+    } else if (id === 'remover-rabicho') {
+      const ids = [...new Set(d.fios.filter((k) => k.rabicho).map((k) => k.circuitoId))];
+      const ultimo = ids.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).at(-1);
+      if (ultimo && aplicar(removerFio, ultimo)) {
+        som.tocar('encaixe');
+        avisar(`Rabicho ${ultimo} tirado.`, 1600);
+      }
     } else if (id === 'remover-emenda') {
       const ultima = d.emendas?.at(-1);
       if (ultima && aplicar(removerEmenda, ui.onde, ultima.id)) {
@@ -520,7 +551,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       ferramenta: ui.ferramenta,
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
       inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva },
-      botoes: botoesDoLugar(d),
+      botoes: [...botoesDoLugar(d), ...botoesRabicho(d, { livre: estado().modo === 'livre', fio: fioDaBarra(), comprimentoCm: ui.rabichoCm }),
+        ...(estado().modo === 'livre' && ui.selecionado && ui.ferramenta === 'mao' ? [{ id: 'remover-fio', texto: 'Tirar fio', ativo: true }] : [])],
       podeDesfazer: ui.historico.length > 0,
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
     };
