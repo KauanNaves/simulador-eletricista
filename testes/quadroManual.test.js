@@ -216,7 +216,7 @@ describe('save v6: migracao do quadro automatico (v5)', () => {
 // ---------- rodada 16, parte B: arsenal ----------
 import { colocarPonto, alternarInterruptorLivre, tracarEletrodutoLivre, passarFio } from '../src/jogo/livre.js';
 import { colocarEmenda, bornesDaCaixa } from '../src/jogo/montagem.js';
-import { criarRabicho, pressionarPulsador } from '../src/jogo/livre.js';
+import { criarRabicho, pressionarPulsador, circuitosLivres } from '../src/jogo/livre.js';
 
 describe('arsenal: interruptor intermediario (four-way)', () => {
   it('tres pontos: paralelo -> intermediario -> paralelo; qualquer um troca o estado da lampada', () => {
@@ -346,5 +346,22 @@ describe('arsenal: campainha', () => {
     const apertado = pressionarPulsador(base, b.pontoId, true);
     expect(energiaLivre(apertado, fase, regras).campainhas).toEqual([c.pontoId]);
     expect(energiaLivre(pressionarPulsador(apertado, b.pontoId, false), fase, regras).campainhas).toEqual([]);
+  });
+});
+
+describe('arsenal: lampadas com potencia', () => {
+  it('a carga na rede e a potencia da lampada (LED 9 W, incandescente 60 W, plafon 18 W; sem potencia = 100 W)', () => {
+    const { e, q, pI, pL, cxL } = montarLuz();
+    const com = (mod) => ({ ...e, montagem: { ...e.montagem, caixas: { ...e.montagem.caixas, [cxL]: { ...e.montagem.caixas[cxL], modulo: mod } } } });
+    const carga = (x) => circuitosLivres(ligarTudo(x, q, pI), fase, regras).find((c) => c.componenteId === q).cargaW;
+    expect(carga(e)).toBe(100);
+    expect(carga(com({ tipo: 'bocal', potenciaW: 9, lampada: 'led' }))).toBe(9);
+    expect(carga(com({ tipo: 'bocal', potenciaW: 60, lampada: 'incandescente' }))).toBe(60);
+    const led = ligarTudo(com({ tipo: 'bocal', potenciaW: 9, lampada: 'led' }), q, pI);
+    const r = resolverLivre(led, fase, regras).cargas[`carga:${pL}`];
+    expect(r.ligada).toBe(true);
+    expect(r.correnteA * r.tensaoV).toBeCloseTo(9, 0);
+    const cat = catalogoLivre(regras);
+    for (const id of ['ponto:luz-teto-led-9', 'ponto:luz-teto-led-12', 'ponto:luz-teto-led-15', 'ponto:luz-teto-inc-60', 'ponto:plafon-led-18']) expect(cat.find((i) => i.id === id)?.preco).toBeGreaterThan(0);
   });
 });

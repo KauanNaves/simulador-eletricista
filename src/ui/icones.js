@@ -232,11 +232,13 @@ function bocal(s, cx, y, alt = 11) {
     + `<path d="M${cx - 5} ${y + alt * 0.35}h10M${cx - 5} ${y + alt * 0.6}h10" stroke="#5c564f" stroke-width="0.6"/>`;
 }
 
-function iconeLuzTeto(prefixo) {
+function iconeLuzTeto(prefixo, rotulo = null, plafon = false) {
   const s = novoSvg(prefixo);
   let c = `<rect x="4" y="3" width="56" height="7" fill="${s.lin('concreto', PALETA.concreto)}"/><path d="M4 10H60" stroke="#55534d" stroke-width="0.8"/>`;
-  c += '<path d="M31 10v4M33 10v4" stroke="#1f1f22" stroke-width="1"/>';
-  c += bulbo(s, 32, 25.5) + bocal(s, 32, 13.5, 12.5);
+  if (plafon) c += `<path d="M12 10h40q-2 12-20 12T12 10Z" fill="${s.lin('plafon', [[0, '#ffffff'], [1, '#ffe9a8']])}" stroke="#d9c27a" stroke-width="0.7"/>`;
+  else c += '<path d="M31 10v4M33 10v4" stroke="#1f1f22" stroke-width="1"/>' + bulbo(s, 32, 25.5) + bocal(s, 32, 13.5, 12.5);
+  // Rodada 16: potencia escolhida (LED/incandescente) na etiqueta.
+  if (rotulo) c += `<rect x="16" y="46" width="32" height="11" rx="2" fill="${/LED/.test(rotulo) ? '#1f6fb5' : '#9c5a17'}"/>` + texto(32, 54.2, rotulo, { tam: 6.5, cor: '#fff', peso: 800 });
   return s.fim(c);
 }
 
@@ -636,6 +638,11 @@ const PONTOS = {
   'botao-campainha': (p) => iconeCombinado('pulsador', p),
   campainha: (p) => iconeCombinado('campainha', p),
   'luz-teto': iconeLuzTeto,
+  'luz-teto-led-9': (p) => iconeLuzTeto(p, 'LED 9W'),
+  'luz-teto-led-12': (p) => iconeLuzTeto(p, 'LED 12W'),
+  'luz-teto-led-15': (p) => iconeLuzTeto(p, 'LED 15W'),
+  'luz-teto-inc-60': (p) => iconeLuzTeto(p, '60 W'),
+  'plafon-led-18': (p) => iconeLuzTeto(p, 'LED 18W', true),
   arandela: iconeArandela,
   chuveiro: iconeChuveiro,
   'caixa-4x2': (p) => iconeCaixa('4x2', p),
