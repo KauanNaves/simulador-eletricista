@@ -682,7 +682,8 @@ html.toque .hud-mudo { top: var(--g-topo); right: calc(var(--g-dir) + 168px); }
 
 /* ---------- close da montagem (etapas 7 e 8): src/ui/closeUi.js ---------- */
 /* No close o HUD normal some (a camada do close fica); html.em-close e posto pelo close.js. */
-html.em-close #hud > :not(.close-ui) { display: none !important; }
+/* O editor de etiqueta (rodada 11) abre por cima do close: fica de fora. */
+html.em-close #hud > :not(.close-ui):not(.etq-editor) { display: none !important; }
 html.em-close #cena canvas { cursor: default; }
 #hud > .close-ui, .close-ui { position: fixed; inset: 0; z-index: 25; pointer-events: none; font-size: 14px; -webkit-user-select: none; user-select: none; }
 .close-ui[hidden] { display: none; }

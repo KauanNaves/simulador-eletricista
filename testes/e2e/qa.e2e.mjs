@@ -390,7 +390,10 @@ async function banheiroPc(g) {
   await g.ferramenta('etiqueta');
   for (const t of TRILHO_BANHEIRO) {
     await g.tocar(await g.alvo('componente', await idEm(t.pos)));
-    await g.botao(`.close-ui [data-etiqueta="${t.circuito ?? 'geral'}"]`);
+    // Rodada 11 C: a etiqueta virou campo de texto com sugestoes (.etq-editor); o circuito (C1...) ou GERAL vale.
+    const campo = await page.waitForSelector('.etq-editor .etq-campo', { state: 'visible', timeout: 5000 });
+    await campo.fill(t.circuito ?? 'GERAL');
+    await g.botao('.etq-editor .etq-botoes .botao:not(.secundario)');
   }
   ok(Object.keys((await g.montagem()).quadro.etiquetas).length === 4, `${tag}: 4 etiquetas`);
   await g.botao('.close-ui [data-acao="fechar-tampa"]');
