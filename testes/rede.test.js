@@ -189,7 +189,8 @@ describe('rede do Livre: o padrao de entrada e a unica fonte', () => {
     expect(r.cargas[`carga:${pL}`].ligada).toBe(false);
     expect(r.nos[`dj:${geral}:in:1`] ?? null).toBeNull();
     // O barramento de terra nao e ligado na haste pelo jogo: so pelo fio verde-amarelo do padrao.
-    expect(rede.condutores.some((c) => c.a === 'TERRA' || c.b === 'TERRA')).toBe(false);
+    // Rodada 16: so o borne PE do padrao (a haste) esta no TERRA; o resto, so pelo fio que o jogador ligar.
+    expect(rede.condutores.filter((c) => c.a === 'TERRA' || c.b === 'TERRA').every((c) => [c.a, c.b].includes('mod:padrao:PE'))).toBe(true);
   });
   it('geral instalado pelo jogador e cabo de entrada: a lampada acende com 220 V', () => {
     const { e, q, pI, pL, geral } = montarLuz();

@@ -194,13 +194,15 @@
       "lampada": 12,
       "chuveiro": 95,
       "conector": { "2": 1.6, "3": 2.2, "5": 3.4 },
-      "fitaPorEmenda": 0.4
+      "fitaPorEmenda": 0.4,
+      "barramento": { "descricao": "Rodada 16: barramento avulso (o QDC vem vazio). Preco por tipo e numero de furos. A validar pelo Kauan (VALIDACAO.md 126).", "neutro": { "8": 14, "12": 19 }, "terra": { "8": 14, "12": 19 } },
+      "pentePorPolo": { "descricao": "Rodada 16: pente/barramento de fase cortavel (2 a 12 polos), preco por polo. A validar (VALIDACAO.md 127).", "1": 2.5, "2": 3.8 }
     },
     "quadros": [
       { "modulos": 12, "nome": "Quadro QDC de embutir 12 módulos", "larguraCm": 30, "alturaCm": 40, "profundidadeCm": 9, "preco": 89 },
       { "modulos": 24, "nome": "Quadro QDC de embutir 24 módulos", "larguraCm": 54, "alturaCm": 40, "profundidadeCm": 9, "preco": 169 }
     ],
-    "quadroNota": "Rodada 7: QDC de embutir com barramentos de neutro e terra inclusos (8 furos cada) e trilho DIN numa fileira so (o de 24 e mais largo, simplificacao). Precos a validar (VALIDACAO.md 78).",
+    "quadroNota": "Rodada 16: QDC de embutir VAZIO (so trilho e tampa; barramentos e pente vendidos a parte, precos.barramento e precos.pentePorPolo). Rodada 7: QDC de embutir com barramentos de neutro e terra inclusos (8 furos cada) e trilho DIN numa fileira so (o de 24 e mais largo, simplificacao). Precos a validar (VALIDACAO.md 78).",
     "padrao": {
       "descricao": "Padrao de entrada da concessionaria (rodada 7): unica coisa eletrica que vem pronta no Livre. Caixa de medicao com medidor e disjuntor do padrao na fachada; a entrada do cabo chega na face interna da parede. Fase e neutro na tensao da fase; terra pela haste. A validar (VALIDACAO.md 79-81).",
       "disjuntorA": 63,

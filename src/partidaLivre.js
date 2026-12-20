@@ -246,6 +246,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       aviso = 'A casa foi reiniciada do zero: agora só vem o padrão de entrada. Instale o quadro, o geral e o cabo de entrada.';
     }
     if (save?.estado) {
+      if (save.aviso) aviso = save.aviso; // rodada 16: save antigo migrado para o quadro manual
       try {
         jogo.aplicar(() => save.estado);
         if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));

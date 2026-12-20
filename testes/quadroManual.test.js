@@ -1,0 +1,214 @@
+// Rodada 16: quadro 100% manual no Livre (docs/LIVRE.md, "Quadro manual"). Nada liga sozinho: padrao, geral,
+// pente, DR e barramentos so energizam pelo que o jogador ligou. Barramentos avulsos, pente cortavel, migracao do save.
+import { describe, it, expect } from 'vitest';
+import regras from '../regras/regras.json';
+import {
+  colocarComponente, energiaLivre, energizar, alternarComponente, colocarBarramento, validarBarramento, colocarPente, removerPente,
+  removerBarramento, resolverLivre, migrarLivre, carregarLivre, salvarLivre, AVISO_MIGRACAO_OK, AVISO_MIGRACAO_REFAZER, catalogoLivre, orcamentoLivre, VERSAO_LIVRE,
+} from '../src/jogo/livre.js';
+import { ligar, decapar, bornesDoQuadro, encaixarComponente } from '../src/jogo/montagem.js';
+import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
+import { fase, GERAL_2P, comQuadro, caboDeEntrada, montarLuz, ligarTudo, rabichoQuadro, pente, ligarPonta, fio } from './fixtures/livreDoZero.js';
+
+const C10 = { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 };
+const V = (e, no) => resolverLivre(e, fase, regras).nos[no] ?? 0;
+const ligarTodos = (e) => energizar(e.montagem.quadro.trilho.reduce((x, t) => (t.componente.tipo === 'dps' ? x : alternarComponente(x, t.componente.id)), e), fase, regras);
+const insp = (e) => inspecionarLivre(e, fase, regras).map((i) => i.texto);
+
+describe('quadro manual (rodada 16)', () => {
+  it('QDC vazio: sem barramentos; o catalogo vende barramento e pente a parte', () => {
+    const e = comQuadro(undefined, 12, { barramentos: false });
+    expect(e.montagem.quadro.barramentos).toEqual([]);
+    expect(bornesDoQuadro(e)).toEqual([]);
+    const cat = catalogoLivre(regras);
+    expect(cat.find((i) => i.id === 'quadro:12').grupo).toMatch(/vendidos à parte/);
+    for (const id of ['barramento:neutro:8', 'barramento:neutro:12', 'barramento:terra:8', 'barramento:terra:12', 'pente:1', 'pente:2']) expect(cat.find((i) => i.id === id)?.preco).toBeGreaterThan(0);
+  });
+
+  it('barramento avulso: posicao livre no fundo, fora do trilho e sem encostar em outro; 12 furos', () => {
+    let e = comQuadro(undefined, 12, { barramentos: false });
+    expect(validarBarramento(e, { tipo: 'neutro', furos: 8 }, { x: 64, y: 0 })).toMatch(/trilho/);
+    expect(validarBarramento(e, { tipo: 'neutro', furos: 12 }, { x: 0, y: -110 })).toMatch(/Não cabe/);
+    let r = colocarBarramento(e, { tipo: 'neutro', furos: 12 }, { x: 92, y: -201 });
+    expect(r.erro).toBeUndefined();
+    e = r.estado;
+    expect(e.montagem.quadro.barramentos[0]).toEqual({ id: 'B1', tipo: 'neutro', furos: 12, pos: { x: 90, y: -200 } }); // passo de 5 mm
+    expect(validarBarramento(e, { tipo: 'terra', furos: 8 }, { x: 90, y: -190 })).toMatch(/Encosta/);
+    expect(bornesDoQuadro(e).map((b) => b.id)).toContain('barra-neutro-B1:12');
+    // Tirar o barramento solta os fios dele.
+    r = colocarBarramento(e, { tipo: 'terra', furos: 8 }, { x: 90, y: 100 });
+    expect(r.erro).toBeUndefined();
+    expect(removerBarramento(r.estado, 'B2').montagem.quadro.barramentos.map((b) => b.id)).toEqual(['B1']);
+  });
+
+  it('quadro sem rabicho do geral -> nada liga', () => {
+    const { e, q, pI } = montarLuz({ alimentarC10: false });
+    const en = energiaLivre(ligarTudo(e, q, pI), fase, regras);
+    expect(en.luzes).toEqual([]);
+    expect(V(ligarTudo(e, q, pI), `dj:${q}:in`)).toBe(0);
+  });
+
+  it('geral -> pente -> 3 disjuntores -> tudo liga; o pente so leva fase onde encaixou', () => {
+    let { e, q, pI, pL } = montarLuz({ alimentarC10: false }); // C10 (Q2) na posicao 2
+    e = encaixarComponente(e, C10, 3);
+    e = encaixarComponente(e, C10, 4);
+    e = encaixarComponente(e, C10, 6); // fora do pente
+    e = pente(e, 3, 2);
+    [e] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${q}:in`);
+    const tudo = ligarTodos(e);
+    const comLuz = energizar({ ...tudo, livre: { ...tudo.livre, energia: { ...tudo.livre.energia, interruptores: { [pI]: true } } } }, fase, regras);
+    expect(energiaLivre(comLuz, fase, regras).luzes).toEqual([pL]);
+    for (const id of ['Q3', 'Q4']) expect(V(comLuz, `dj:${id}:out`)).toBeCloseTo(220);
+    expect(V(comLuz, 'dj:Q5:out')).toBe(0);
+    // Tirar o pente: so o C10 do rabicho continua.
+    const semPente = ligarTodos(removerPente(e, 'P1'));
+    expect(V(semPente, 'dj:Q3:out')).toBe(0);
+    // Pente cortado de 2 a 12 polos e sem sobrepor outro pente.
+    expect(colocarPente(e, { fases: 1, polos: 1 }, 7).erro).toMatch(/2 a 12/);
+    expect(colocarPente(e, { fases: 1, polos: 2 }, 3).erro).toMatch(/Já tem pente/);
+    expect(colocarPente(e, { fases: 1, polos: 3 }, 10).erro).toMatch(/não cabe/);
+  });
+
+  it('pino do pente ocupa um lugar no borne: so cabe mais 1 fio; a inspecao avisa pente sem alimentacao', () => {
+    let { e, q } = montarLuz({ alimentarC10: false });
+    e = encaixarComponente(e, C10, 3);
+    e = pente(e, 2, 2);
+    expect(insp(e).some((t) => /pente P1 sem alimentação/.test(t))).toBe(true);
+    let r1;
+    [e, r1] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${q}:in`);
+    expect(insp(e).some((t) => /pente P1 sem alimentação/.test(t))).toBe(false);
+    // Segundo fio no mesmo borne com pente: recusado.
+    let f2;
+    [e, f2] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', 'dj:Q3:out');
+    const antes = decapar(e, fase, `${f2}@quadro#2`, 11);
+    expect(ligar(antes, fase, `${f2}@quadro#2`, `dj:${q}:in`)).toBe(antes);
+    expect(r1).toBeTruthy();
+  });
+
+  it('pente bifasico: os pinos alternam a barra (2P recebe as duas)', () => {
+    let { e } = montarLuz({ alimentarC10: false });
+    e = encaixarComponente(e, { tipo: 'disjuntor', polos: 2, curva: 'C', correnteA: 20 }, 4);
+    e = pente(e, 2, 4, 2);
+    const { rede } = resolverLivre(e, fase, regras);
+    const pontes = rede.condutores.filter((c) => c.b.startsWith('PENTE:P1'));
+    expect(pontes.map((c) => [c.a, c.b])).toEqual([['dj:Q3:in:1', 'PENTE:P1:0'], ['dj:Q3:in:2', 'PENTE:P1:1']]);
+  });
+
+  it('barra de neutro sem fio do geral -> a lampada nao acende; a inspecao avisa geral sem neutro e barramento sem alimentacao', () => {
+    const luz = montarLuz({ neutroNaBarra: false });
+    const en = energiaLivre(ligarTudo(luz.e, luz.q, luz.pI), fase, regras);
+    expect(en.luzes).toEqual([]);
+    const t = insp(luz.e);
+    expect(t.some((x) => /nada sai do polo 2 \(neutro\) do geral Q1/.test(x))).toBe(true);
+    expect(t.some((x) => /barramento B1 \(neutro, azul\) sem alimentação/.test(x))).toBe(true);
+    // Com o rabicho azul do geral a barra: acende.
+    const [com] = rabichoQuadro(luz.e, 'azul-claro', 'dj:Q1:out:2', 'barra-neutro-B1:8');
+    expect(energiaLivre(ligarTudo(com, luz.q, luz.pI), fase, regras).luzes).toEqual([luz.pL]);
+    expect(insp(com).some((x) => /sem alimentação/.test(x))).toBe(false);
+  });
+
+  it('DR: neutro de saida para uma barra de neutro do DR -> certo; neutro fora do DR -> desarma e a inspecao avisa', () => {
+    let { e, q, pI, fN } = montarLuz({ alimentarC10: false });
+    let dr;
+    ({ estado: e, componenteId: dr } = colocarComponente(e, { tipo: 'dr', correnteA: 40, sensibilidadeMa: 30 }));
+    [e] = rabichoQuadro(e, 'preto', 'dj:Q1:out:1', `dj:${dr}:in:1`);
+    [e] = rabichoQuadro(e, 'azul-claro', 'dj:Q1:out:2', `dj:${dr}:in:2`);
+    [e] = rabichoQuadro(e, 'preto', `dj:${dr}:out:1`, `dj:${q}:in`);
+    const ligar3 = (x) => {
+      const l = ligarTodos(x);
+      return energizar({ ...l, livre: { ...l.livre, energia: { ...l.livre.energia, interruptores: { [pI]: true } } } }, fase, regras);
+    };
+    // Neutro do circuito na barra geral (B1): fora do DR.
+    const fora = ligar3(e);
+    expect(fora.livre.energia.componentes[dr]).toBe('desarmado');
+    expect(insp(e).some((t) => /não volta pelo DR/.test(t))).toBe(true);
+    // Barra de neutro so do DR (B3, azul) alimentada pela saida N do DR; o neutro do circuito vai nela.
+    let b = colocarBarramento(e, { tipo: 'neutro', furos: 8 }, { x: 64, y: -200 });
+    expect(b.erro).toBeUndefined();
+    let certo = b.estado;
+    [certo] = rabichoQuadro(certo, 'azul-claro', `dj:${dr}:out:2`, 'barra-neutro-B3:1');
+    certo = ligarPonta(certo, `${fN}@quadro`, 'barra-neutro-B3:2');
+    const ok = ligar3(certo);
+    expect(ok.livre.energia.componentes[dr]).toBe('ligado');
+    expect(energiaLivre(ok, fase, regras).luzes).toHaveLength(1);
+    expect(insp(certo).some((t) => /não volta pelo DR/.test(t))).toBe(false);
+    expect(q).toBeTruthy();
+  });
+
+  it('padrao manual: sem ligar as pontas no close do padrao nada energiza; fase no F, neutro no N, terra no PE', () => {
+    let e = comQuadro();
+    e = colocarComponente(e, GERAL_2P).estado;
+    const { e: comCabo } = caboDeEntrada(e, 'Q1');
+    // Mesmo cabo, mas sem nada ligado no padrao:
+    const soltas = { ...comCabo, montagem: { ...comCabo.montagem, caixas: { ...comCabo.montagem.caixas, padrao: { ...comCabo.montagem.caixas.padrao, ligacoes: [] } } } };
+    expect(V(ligarTodos(soltas), 'dj:Q1:out:1')).toBe(0);
+    expect(insp(soltas).filter((t) => /^Padrão: a ponta do fio F\d está solta/.test(t))).toHaveLength(3);
+    const ok = ligarTodos(comCabo);
+    expect(V(ok, 'dj:Q1:out:1')).toBeCloseTo(220);
+    expect(V(ok, 'barra-terra-B2:1')).toBe(0);
+    expect(insp(comCabo).some((t) => /^Padrão:/.test(t))).toBe(false);
+    // Borne sem aperto no padrao e cor errada na barra (neutro na verde) aparecem na inspecao.
+    const frouxo = { ...comCabo, montagem: { ...comCabo.montagem, caixas: { ...comCabo.montagem.caixas, padrao: { ...comCabo.montagem.caixas.padrao, ligacoes: comCabo.montagem.caixas.padrao.ligacoes.map((l) => ({ ...l, apertado: false })) } } } };
+    expect(insp(frouxo).some((t) => /^Padrão: o fio F1 está no borne sem aperto/.test(t))).toBe(true);
+    let nv;
+    [nv] = rabichoQuadro(comCabo, 'azul-claro', 'dj:Q1:out:2', 'barra-terra-B2:3');
+    expect(insp(nv).some((t) => /neutro .* na barra verde/.test(t))).toBe(true);
+  });
+
+  it('mais de 2 condutores num borne aparecem na inspecao (save antigo ou migrado)', () => {
+    let { e } = montarLuz();
+    const q = e.montagem.quadro;
+    const extra = { ...e, montagem: { ...e.montagem, quadro: { ...q, ligacoes: [...q.ligacoes, { fio: 'F1@quadro', borne: 'dj:Q1:out:2', apertado: true }, { fio: 'F2@quadro', borne: 'dj:Q1:out:2', apertado: true }] } } };
+    expect(insp(extra).some((t) => /3 condutores no mesmo borne/.test(t))).toBe(true);
+  });
+
+  it('orcamento: barramentos e pente entram no quadro', () => {
+    const { e } = montarLuz();
+    const com = pente(encaixarComponente(e, C10, 3), 2, 2);
+    expect(orcamentoLivre(com, fase, regras).quadro - orcamentoLivre(e, fase, regras).quadro).toBeCloseTo(16 + 2 * regras.livre.precos.pentePorPolo[1], 2);
+  });
+});
+
+describe('save v6: migracao do quadro automatico (v5)', () => {
+  /** Save v5 como a rodada 15 gravava: barras inclusas, pente automatico, padrao pela cor (ponta solta no padrao). */
+  function saveV5({ comDR = false } = {}) {
+    const { e, q, pI } = montarLuz();
+    // Desfaz o que a rodada 16 pede a mao: rabichos, barramentos avulsos e ligacoes do padrao.
+    const rab = new Set(e.livre.fios.filter((f) => f.rabicho).map((f) => f.id));
+    const quadro = { ...e.montagem.quadro, barramentos: undefined, pentes: undefined, ligacoes: e.montagem.quadro.ligacoes.filter((l) => !rab.has(l.fio.split('@')[0])).map((l) => ({ ...l, borne: l.borne.replace('barra-neutro-B1:', 'barra-neutro:').replace('barra-terra-B2:', 'barra-terra:') })) };
+    const caixas = { ...e.montagem.caixas };
+    delete caixas.padrao;
+    let v5 = { ...e, montagem: { ...e.montagem, caixas, quadro }, livre: { ...e.livre, fios: e.livre.fios.filter((f) => !rab.has(f.id)) } };
+    if (comDR) v5 = { ...v5, montagem: { ...v5.montagem, quadro: { ...v5.montagem.quadro, trilho: [...v5.montagem.quadro.trilho, { posicao: 3, componente: { tipo: 'dr', polos: 2, correnteA: 40, sensibilidadeMa: 30, id: 'Q3' } }] } } };
+    return { save: { versao: 5, faseId: fase.id, estado: v5 }, q, pI };
+  }
+
+  it('pente de 1P vira pente + rabichos, barras viram B1/B2, padrao liga pela cor: a lampada acende', () => {
+    const { save, q, pI } = saveV5();
+    const s = migrarLivre(JSON.parse(JSON.stringify(save)));
+    expect(s.versao).toBe(VERSAO_LIVRE);
+    expect(s.avisoMigracao).toBe(AVISO_MIGRACAO_OK);
+    const e = s.estado;
+    expect(e.montagem.quadro.barramentos.map((b) => `${b.id}:${b.tipo}`)).toEqual(['B1:neutro', 'B2:terra']);
+    expect(e.montagem.quadro.ligacoes.some((l) => l.borne === 'barra-neutro-B1:1')).toBe(true);
+    expect(e.montagem.caixas.padrao.ligacoes.map((l) => l.borne)).toEqual(['mod:padrao:F', 'mod:padrao:N', 'mod:padrao:PE']);
+    expect(e.livre.fios.filter((f) => f.rabicho).map((f) => f.cor)).toEqual(['azul-claro', 'preto']);
+    expect(energiaLivre(ligarTudo(e, q, pI), fase, regras).luzes).toHaveLength(1);
+    // carregarLivre passa o aviso para o jogo.
+    const mem = new Map([[`simulador-eletricista:livre:${fase.id}`, JSON.stringify(save)]]);
+    const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    const c = carregarLivre(st, fase.id);
+    expect(c.aviso).toBe(AVISO_MIGRACAO_OK);
+    salvarLivre(st, fase.id, c.estado);
+    expect(carregarLivre(st, fase.id).aviso).toBeNull();
+  });
+
+  it('com DR no pente automatico nao da para converter: abre com o quadro desligado e avisa', () => {
+    const { save } = saveV5({ comDR: true });
+    save.estado.livre.energia = { ...save.estado.livre.energia, componentes: { Q1: 'ligado', Q2: 'ligado', Q3: 'ligado' } };
+    const s = migrarLivre(save);
+    expect(s.avisoMigracao).toBe(AVISO_MIGRACAO_REFAZER);
+    expect(Object.values(s.estado.livre.energia.componentes).every((v) => v === 'desligado')).toBe(true);
+    expect(AVISO_MIGRACAO_REFAZER).toMatch(/refaça as ligações/);
+  });
+});

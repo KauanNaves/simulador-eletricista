@@ -131,11 +131,11 @@ describe('etiquetas: save e migracao', () => {
     expect(carregarLivre(st, fase.id).estado.etiquetas).toEqual({ [`fio:${fF}`]: 'FAS', [`cx:${cxL}`]: 'LUZ' });
     // v2 (rodada 7 a 10): continua a casa, com etiquetas vazias
     const v2 = { versao: 2, faseId: fase.id, estado: { ...e0, etiquetas: undefined } };
-    expect(migrarLivre(v2)).toMatchObject({ versao: 5, estado: { etiquetas: {} } });
+    expect(migrarLivre(v2)).toMatchObject({ versao: VERSAO_LIVRE, estado: { etiquetas: {} } });
     st.dados.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify(v2));
     const c = carregarLivre(st, fase.id);
     expect(c.estado.etiquetas).toEqual({});
-    expect(c.estado.livre.fios).toEqual(e0.livre.fios);
+    expect(c.estado.livre.fios.slice(0, e0.livre.fios.length)).toEqual(e0.livre.fios); // rodada 16: a migracao v5->v6 acrescenta rabichos
     // lixo nas etiquetas e descartado
     expect(etiquetasDoSave({ 'fio:F1': 'fas', ruim: 'X', 'cx:a': 3, 'el:E1': '' })).toEqual({ 'fio:F1': 'FAS' });
   });
