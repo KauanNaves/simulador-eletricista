@@ -550,7 +550,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         if (ui.onde === QUADRO && !quer && !c.id.includes(':out') && !c.id.endsWith(':pe')) continue;
         // Furos da barra lado a lado: so o primeiro livre de cada barra leva o rotulo (sem rotulos encavalados).
         const barra = c.id.startsWith('barra-') ? c.id.split(':')[0] : null;
-        const rotular = (quer || ui.onde !== QUADRO) && !(barra && barrasRotuladas.has(barra));
+        const rotular = (quer || (ui.onde !== QUADRO && !c.emenda)) && !(barra && barrasRotuladas.has(barra)); // vias da emenda: numero so com a ponta na mao
         if (barra && rotular) barrasRotuladas.add(barra);
         lista.push({ x: c.x, y: c.y, classe: `borne${barra ? ' barra' : ''}${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: rotular ? c.rotulo : '' });
       } else if (c.tipo === 'alavanca' && (f === 'mao' || f === 'chave') && !sel) {

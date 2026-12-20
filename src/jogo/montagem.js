@@ -598,6 +598,7 @@ export function pendenciasModulos(estado, fase) {
     const nome = rotuloPonto(p);
     const c = caixaDe(estado, cx);
     if (!c.modulo) {
+      if (estado.modo === 'livre' && p.tipo === 'caixa') continue; // Livre: caixa de passagem nao pede modulo (emendas, rodada 12)
       r.push({ id: p.id, texto: `Colocar o módulo: ${nome}` });
       continue;
     }
