@@ -39,7 +39,14 @@ export function inspecionarLivre(estado, fase, regras) {
 
   // ---------- cores pela funcao real do borne ----------
   const cores = regras.cores;
+  // Rodada 17: no bifasico o polo 2 do disjuntor e o "N/F" do chuveiro podem levar a F2 (vale o que chega no borne).
+  const biCor = fornecimentoDe(estado) === 'bi127';
+  const cxCor = biCor ? conexoesLivre(estado, fase, regras, { chavesFechadas: true }) : null;
   const papelDoBorne = (borne) => {
+    const p0 = papelDoBorne0(borne);
+    return p0 === 'neutro' && cxCor && !borne.startsWith('barra-') && cxCor.fixo(borne) === 'REDE:F2' ? 'fase' : p0;
+  };
+  const papelDoBorne0 = (borne) => {
     if (borne.startsWith('barra-neutro')) return 'neutro';
     if (borne.startsWith('barra-terra') || borne.endsWith(':pe')) return 'terra';
     if (borne.startsWith('dj:')) return /:(in|out):2$/.test(borne) ? 'neutro' : 'fase';
@@ -100,7 +107,7 @@ export function inspecionarLivre(estado, fase, regras) {
         const ff = c.pontosFF.includes(id);
         const t220 = dadosChuveiro(mod, regras).tensaoV === 220;
         // Chuveiro 220 V em F1 + F2: o neutro nao precisa ir ate ele.
-        const neutro = (estado.livre?.fios ?? []).find((f) => c.fios.includes(f.id) && funcaoDaCor(f.cor) === 'neutro' && (f.de === idCaixa(id) || f.ate === idCaixa(id)));
+        const neutro = (estado.livre?.fios ?? []).find((f) => !f.rabicho && funcaoDaCor(f.cor) === 'neutro' && (f.de === idCaixa(id) || f.ate === idCaixa(id)));
         if (t220 && ff && neutro) add('aviso', `Chuveiro ${id} 220 V: ele liga em F1 + F2 — o neutro (fio ${neutro.id}) não precisa ir até ele.`, { pontoId: id });
         if (t220 && !ff && c.fases.length) add('aviso', `Chuveiro ${id} 220 V ligado em fase + neutro (127 V): fica morno — ligue em F1 + F2 com disjuntor 2P.`, { pontoId: id });
         if (!t220 && ff) add('desarme', `Chuveiro ${id} 127 V ligado entre duas fases (220 V): queima — ligue em fase + neutro.`, { pontoId: id });
