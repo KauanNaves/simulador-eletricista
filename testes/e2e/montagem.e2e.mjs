@@ -1,4 +1,5 @@
 // Ponta a ponta das etapas 7 e 8 em close, SEM exemplo nelas (fora do `npm test`: precisa de Chrome e de um servidor).
+// OBSOLETO desde a rodada 6 (tela inicial com o Livre primeiro): a Obra guiada do banheiro e coberta por testes/e2e/qa.e2e.mjs pc <url> - banheiro.
 // Uso: npx vite build && npx vite preview --port 4173 &
 //      node testes/e2e/montagem.e2e.mjs [url] [pasta-capturas] [pc|toque|ambos]
 // Chega na etapa 7 com sim.exemplo('fios') e dai em diante joga de verdade: anda ate cada caixa e o quadro, Usar
@@ -240,7 +241,10 @@ async function jogar(modo) {
   await ferramenta('etiqueta');
   for (const t of TRILHO) {
     await tocar(await alvo('componente', await idEm(t.pos)));
-    await botao(`.close-ui [data-etiqueta="${t.circuito ?? 'geral'}"]`);
+    // Rodada 11 C: a etiqueta virou campo de texto com sugestoes (.etq-editor); o circuito (C1...) ou GERAL vale.
+    const campo = await page.waitForSelector('.etq-editor .etq-campo', { state: 'visible', timeout: 5000 });
+    await campo.fill(t.circuito ?? 'GERAL');
+    await botao('.etq-editor .etq-botoes .botao:not(.secundario)');
   }
   const et = (await montagem()).quadro.etiquetas;
   ok(Object.keys(et).length === 4 && Object.values(et).includes('geral'), `${tag}: 4 etiquetas (${JSON.stringify(et)})`);
