@@ -37,6 +37,8 @@ const CAPTURAS12 = process.env.CAPTURAS12 || null; // rodada 12: no maximo 1 (o 
 if (CAPTURAS12) mkdirSync(CAPTURAS12, { recursive: true });
 const CAPTURAS13 = process.env.CAPTURAS13 || null; // rodada 13: no maximo 1 (o rabicho no close)
 if (CAPTURAS13) mkdirSync(CAPTURAS13, { recursive: true });
+const CAPTURAS15 = process.env.CAPTURAS15 || null; // rodada 15: no maximo 1 (o multimetro medindo no close)
+if (CAPTURAS15) mkdirSync(CAPTURAS15, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -502,6 +504,8 @@ async function cenarioPc(g) {
   await emendaNaOctogonal(g, tag, q);
   // Rodada 13: rabicho do conector ate o bocal na octogonal; Remover tira um fio sozinho.
   await rabichoNoBocal(g, tag);
+  // Rodada 15: testador de tomada, multimetro no quadro e diagnostico do neutro tirado (detector no bocal).
+  await medicaoNoLivre(g, tag, q);
   // Save: recarregar volta igual (com o quadro do jogador).
   await sim(() => window.sim.salvarAgora());
   const antes = await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]));
@@ -680,6 +684,96 @@ async function rabichoNoBocal(g, tag) {
   ok(await tem(), `${tag} remover fio: Ctrl+Z devolve o fio`);
   await sim((id) => window.sim.removerFio(id), extra);
   ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} rabicho: a lâmpada continua acesa`);
+}
+
+/** Rodada 15: testador (correta / sem neutro), multimetro V~ e continuidade no close do quadro, detector no bocal. */
+async function medicaoNoLivre(g, tag, q) {
+  const { page, sim, espera } = g;
+  const NZ = { x: 0, y: 0, z: -1 };
+  const NL = { x: 0, y: -1, z: 0 };
+  const ids = await sim(() => {
+    const s = window.sim;
+    const n0 = s.estado().instalacao.pontos.length;
+    const tentar = (chave, lista) => {
+      for (const [x, y, z] of lista) {
+        const n = s.estado().instalacao.pontos.length;
+        s.colocar(chave, x, y, z);
+        if (s.estado().instalacao.pontos.length > n) return { id: s.estado().instalacao.pontos.at(-1).id, pos: { x, y, z } };
+      }
+      return null;
+    };
+    const T = tentar('tomada-10', [[215, 30, 250], [140, 30, 250], [120, 30, 250], [60, 30, 250]]);
+    const L = tentar('luz-teto', [[60, 270, 60], [200, 270, 60], [60, 270, 200], [100, 270, 60]]);
+    if (!T || !L) return { erro: `sem lugar (${n0}) T=${!!T} L=${!!L}` };
+    const cxT = 'cx-' + T.id, cxL = 'cx-' + L.id;
+    s.componente({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 16 });
+    const qn = s.estado().montagem.quadro.trilho.at(-1).componente.id;
+    s.conduite('QD', [], cxT);
+    s.conduite('QD', [], cxL);
+    const f = { TF: s.fio(2.5, 'preto', 'quadro', cxT), TN: s.fio(2.5, 'azul-claro', 'quadro', cxT), TT: s.fio(2.5, 'verde-amarelo', 'quadro', cxT),
+      LF: s.fio(1.5, 'preto', 'quadro', cxL), LN: s.fio(1.5, 'azul-claro', 'quadro', cxL) };
+    s.ligarPonta(`${f.TF}@quadro`, `dj:${qn}:out`); s.ligarPonta(`${f.LF}@quadro`, `dj:${qn}:out`);
+    s.ligarPonta(`${f.TN}@quadro`, 'barra-neutro:6'); s.ligarPonta(`${f.LN}@quadro`, 'barra-neutro:7'); s.ligarPonta(`${f.TT}@quadro`, 'barra-terra:6');
+    s.ligarPonta(`${f.TF}@${cxT}`, `mod:${cxT}:F`); s.ligarPonta(`${f.TN}@${cxT}`, `mod:${cxT}:N`); s.ligarPonta(`${f.TT}@${cxT}`, `mod:${cxT}:PE`);
+    s.ligarPonta(`${f.LF}@${cxL}`, `mod:${cxL}:F`); s.ligarPonta(`${f.LN}@${cxL}`, `mod:${cxL}:N`);
+    s.acionar(qn);
+    return { T, L, cxT, cxL, qn, f };
+  });
+  if (!ok(!ids.erro, `${tag} medição: tomada e lâmpada novas no circuito ${ids.qn ?? '?'} (${ids.erro ?? `${ids.cxT}, ${ids.cxL}`})`)) return;
+  const { T, L, cxL, qn, f } = ids;
+  ok((await sim(() => window.sim.energia().luzes)).includes(L.id), `${tag} medição: a lâmpada nova acende`);
+  // Testador de tomada (posicao 9) mirando a tomada: "correta".
+  await sim(() => window.sim.item('ferr:testador', 8));
+  await page.keyboard.press('Digit9');
+  await g.olharPara(T.pos, NZ, 60);
+  await espera(300);
+  const t1 = await sim(() => ({ m: window.sim.medicao.mundo(), painel: window.sim.medicao.texto(), visivel: window.sim.medicao.visivel() }));
+  ok(t1.visivel && t1.m?.leitura === 'correta' && /correta/.test(t1.painel), `${tag} medição: testador na tomada mostra "correta" (${t1.m?.leitura}; LEDs ${JSON.stringify(t1.m?.leds)})`);
+  // Multimetro V~ no quadro: ponta vermelha na saida do disjuntor, preta no barramento de neutro = 220 V.
+  await sim(() => { window.sim.item('ferr:multimetro', 8); window.sim.medicao.modo('V'); });
+  await page.keyboard.press('Digit9');
+  await g.olharPara(q.pos, q.normal, 70);
+  await g.clicar();
+  const abriu = await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 }).then(() => true, () => false);
+  await espera(400);
+  ok(abriu && (await sim(() => window.sim.montagemClose.estado().onde)) === 'quadro', `${tag} medição: clique com o multímetro no quadro abre o close`);
+  const tocarBorne = async (id) => {
+    const a = (await g.estadoClose()).alvos.find((k) => k.tipo === 'borne' && k.id === id);
+    if (a && a.x > 0 && a.y > 0) await g.tocar(a); else await sim((x) => window.sim.montagemClose.medirEm(x), id);
+    await espera(150);
+  };
+  await tocarBorne(`dj:${qn}:out`);
+  await tocarBorne('barra-neutro:6');
+  const v = await sim(() => ({ l: window.sim.montagemClose.leitura(), painel: window.sim.medicao.texto() }));
+  ok(v.l?.leitura === '220 V' && /220 V/.test(v.painel), `${tag} medição: multímetro V~ entre F (saída do ${qn}) e N (barra) = ${v.l?.leitura}`);
+  if (CAPTURAS15) {
+    await espera(300);
+    await page.screenshot({ path: `${CAPTURAS15}/multimetro-no-quadro.png` });
+    nota(`captura ${CAPTURAS15}/multimetro-no-quadro.png`);
+  }
+  // Continuidade com o disjuntor ligado: aviso para desligar.
+  await sim(() => window.sim.medicao.modo('ohm'));
+  await tocarBorne(`dj:${qn}:out`);
+  await tocarBorne('barra-neutro:6');
+  const c = await sim(() => window.sim.montagemClose.leitura());
+  ok(c?.alerta && /Desligue o disjuntor/.test(c.sub), `${tag} medição: continuidade com o disjuntor ligado avisa "${c?.sub}"`);
+  await sim(() => window.sim.medicao.modo('V'));
+  await g.sairDoClose();
+  // Neutro tirado: a lampada apaga, o testador acusa "sem neutro" e o detector acusa fase no bocal.
+  await sim(({ f }) => { window.sim.removerFio(f.TN); window.sim.removerFio(f.LN); }, { f });
+  ok(!(await sim(() => window.sim.energia().luzes)).includes(L.id), `${tag} medição: sem o neutro a lâmpada não acende`);
+  await sim(() => window.sim.item('ferr:testador', 8));
+  await g.olharPara(T.pos, NZ, 60);
+  await espera(300);
+  const t2 = await sim(() => window.sim.medicao.mundo());
+  ok(t2?.leitura === 'sem neutro', `${tag} medição: testador mostra "${t2?.leitura}" (LEDs ${JSON.stringify(t2?.leds)})`);
+  await sim(() => window.sim.item('ferr:detector', 8));
+  await g.olharPara(L.pos, NL, 70);
+  await espera(300);
+  const d = await sim(() => ({ m: window.sim.medicao.mundo(), painel: window.sim.medicao.texto() }));
+  ok(d.m?.aceso && d.m.alvo === cxL && /TENSÃO/.test(d.painel), `${tag} medição: detector no bocal acusa fase com a lâmpada apagada (${d.m?.sub}: ${d.m?.leitura})`);
+  // Volta como estava (as outras checagens do cenario nao contam com este circuito).
+  await sim(({ T, L, qn }) => { const s = window.sim; s.acionar(qn); s.removerPonto(T.id); s.removerPonto(L.id); s.item('ferr:remover', 8); }, { T, L, qn });
 }
 
 // ---------------------------------------------------------------- toque (844x390, resumido)

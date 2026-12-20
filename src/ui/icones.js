@@ -524,6 +524,48 @@ function iconeFita(prefixo) {
   return s.fim(c);
 }
 
+// Rodada 15 (medicao): multimetro com visor e seletor, caneta detectora com LED, testador de tomada com 3 LEDs.
+function iconeMultimetro(prefixo) {
+  const s = novoSvg(prefixo);
+  const capa = s.lin('capa', [[0, '#ffd23f'], [1, '#d99a00']], [0, 0, 1, 1]);
+  let c = sombra(s, 32, 60, 17, 2.2);
+  // pontas de prova (vermelha e preta) saindo por baixo
+  c += '<path d="M24 52Q16 58 8 50" stroke="#c62828" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M40 52Q48 58 56 50" stroke="#1d1d1f" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+  c += `<rect x="16" y="5" width="32" height="50" rx="6" fill="${capa}" stroke="#8a6200" stroke-width="0.8"/>`
+    + `<rect x="19.5" y="8.5" width="25" height="43" rx="3.6" fill="${s.lin('corpo', [[0, '#3b3e44'], [1, '#1c1d20']])}"/>`
+    + `<rect x="22" y="11" width="20" height="10" rx="1.4" fill="${s.lin('lcd', [[0, '#c9e2b3'], [1, '#93b97a']])}" stroke="#0f1a0a" stroke-width="0.5"/>`
+    + '<path d="M25 18.5h2.4v-5h-2.4M29 13.5v5M31 13.5h2.4v2.5h-2.4v2.5h2.4M36 13.5h2.4v5h-2.4v-5" stroke="#1d2b14" stroke-width="0.9" fill="none"/>';
+  // seletor rotativo
+  c += `<circle cx="32" cy="34" r="8" fill="${s.rad('dial', [[0, '#6e727a'], [1, '#26282c']], [0.4, 0.35, 0.7])}" stroke="#0f1012" stroke-width="0.6"/>`
+    + '<path d="M32 34L37.5 28.5" stroke="#f2f2ee" stroke-width="2" stroke-linecap="round"/>'
+    + '<g fill="#f2f2ee"><circle cx="24" cy="27" r="0.9"/><circle cx="40" cy="27" r="0.9"/><circle cx="22.5" cy="36" r="0.9"/><circle cx="41.5" cy="36" r="0.9"/></g>';
+  c += '<circle cx="25" cy="47" r="2.2" fill="#c62828" stroke="#3a0d0d" stroke-width="0.5"/><circle cx="39" cy="47" r="2.2" fill="#141416" stroke="#000" stroke-width="0.5"/>';
+  return s.fim(c);
+}
+
+function iconeDetector(prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 60, 14, 2) + '<g transform="rotate(35 32 32)">';
+  c += `<rect x="27" y="14" width="10" height="44" rx="5" fill="${s.lin('corpo', [[0, '#fff36b'], [0.5, '#f2d000'], [1, '#a88f00']], [0, 0, 1, 0])}" stroke="#7a6800" stroke-width="0.6"/>`
+    + `<path d="M28 15Q32 2 36 15Z" fill="${s.lin('ponta', [[0, '#ff7d70'], [1, '#b0241b']], [0, 0, 1, 0])}"/>`
+    + `<rect x="28.6" y="20" width="6.8" height="6" rx="1.6" fill="${s.rad('led', [[0, '#fff2f0'], [0.4, '#ff3b30'], [1, '#8f0d06']])}"/>`
+    + '<rect x="27" y="44" width="10" height="3" fill="#2b2d32"/><rect x="30.2" y="54" width="3.6" height="5" rx="1" fill="#2b2d32"/>';
+  c += '</g><g fill="none" stroke="#ff3b30" stroke-width="1.4" stroke-linecap="round"><path d="M10 14q-3 4 0 8"/><path d="M6 11q-5 7 0 14"/></g>';
+  return s.fim(c);
+}
+
+function iconeTestador(prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 60, 16, 2.2);
+  // plugue (2 pinos + terra) em cima, corpo com 3 LEDs
+  c += '<rect x="24.5" y="3" width="3" height="10" rx="1.2" fill="#b9bdc4"/><rect x="36.5" y="3" width="3" height="10" rx="1.2" fill="#b9bdc4"/><rect x="30.5" y="6" width="3" height="8" rx="1.2" fill="#b9bdc4"/>';
+  c += `<rect x="14" y="12" width="36" height="44" rx="9" fill="${s.lin('corpo', [[0, '#fbfaf6'], [1, '#c9c4b8']], [0, 0, 1, 1])}" stroke="#8d887c" stroke-width="0.8"/>`;
+  const led = (cx, cor, nome) => `<circle cx="${cx}" cy="30" r="4" fill="${s.rad(nome, [[0, '#fffbe8'], [0.45, cor], [1, tom(cor, -0.5)]])}" stroke="#55585f" stroke-width="0.5"/>`;
+  c += led(22, '#ffb300', 'l1') + led(32, '#ffb300', 'l2') + led(42, '#e53935', 'l3');
+  c += '<g fill="#77746d"><rect x="18" y="40" width="28" height="1.6" rx="0.8"/><rect x="18" y="44.5" width="22" height="1.6" rx="0.8"/><rect x="18" y="49" width="25" height="1.6" rx="0.8"/></g>';
+  return s.fim(c);
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
@@ -551,6 +593,9 @@ const FERRAMENTAS = {
   marreta: iconeMarreta,
   remover: iconeRemover,
   lanterna: iconeLanterna,
+  multimetro: iconeMultimetro,
+  detector: iconeDetector,
+  testador: iconeTestador,
 };
 const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };

@@ -10,8 +10,9 @@ import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
-  removerFio,
+  removerFio, resolverLivre,
 } from './jogo/livre.js';
+import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
@@ -21,11 +22,11 @@ import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
 const LIMITE_DESFAZER = 60;
-const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta' };
+const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta', multimetro: 'multimetro', detector: 'detector' };
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -158,6 +159,42 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     });
     return true;
   }
+
+  // ---------- medicao (rodada 15) ----------
+  const opcMed = opcoesMedicao(regras);
+  const NOME_MODO = { V: 'V~ (tensão)', ohm: 'Ω (continuidade)', A: 'A (alicate)' };
+  /** Leitura no mundo: testador na tomada mirada, detector no que esta na mira, alicate no fio mirado. */
+  function medirNoMundo(f) {
+    const med = resolverLivre(estado(), fase, regras);
+    const no = noMirado();
+    if (f === 'testador') {
+      const p = no && no !== QUADRO_ID && no !== PADRAO_ID && moduloDe(no)?.tipo === 'tomada' ? pontoDaCaixa(no) : null;
+      if (!p) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
+      const t = testarTomada(med, p.id, opcMed);
+      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, alerta: t.id !== 'correta', sub: 'Legenda: F–N · F–T · N–T', diagnostico: t.id };
+    }
+    if (f === 'detector') {
+      let alvoDet = null;
+      let nome = '';
+      if (alvo?.fioPonta) [alvoDet, nome] = [fioDaPontaId(alvo.fioPonta), `fio ${fioDaPontaId(alvo.fioPonta)}`];
+      else if (alvo?.tipo === 'eletroduto' && !(no && no !== QUADRO_ID && no !== PADRAO_ID)) [alvoDet, nome] = [estado().livre.fios.filter((k) => k.eletrodutos.includes(alvo.id)).map((k) => k.id), `conduíte ${alvo.id}`];
+      else if (no === PADRAO_ID) [alvoDet, nome] = ['PADRAO:F', 'padrão'];
+      else if (no === QUADRO_ID && estado().livre?.quadro) [alvoDet, nome] = [QUADRO, 'quadro'];
+      else if (no && no !== QUADRO_ID) [alvoDet, nome] = [no, nomeLugar(no)];
+      if (!alvoDet) return { ferramenta: 'detector', aceso: false, leitura: '', sub: 'Aponte para um fio, caixa ou quadro' };
+      const aceso = [].concat(alvoDet).some((k) => detectar(med, k, opcMed).energizado);
+      return { ferramenta: 'detector', aceso, leitura: aceso ? 'TENSÃO' : 'sem tensão', alerta: aceso, sub: nome, alvo: [].concat(alvoDet).join(',') };
+    }
+    const modo = medicao?.modo ?? 'V';
+    if (modo === 'A') {
+      if (!alvo?.fioPonta) return { ferramenta: 'multimetro', modo, leitura: '', sub: 'Alicate: mire num fio' };
+      const fio = fioDaPontaId(alvo.fioPonta);
+      return { ferramenta: 'multimetro', modo, leitura: medirCorrente(med, fio).texto, sub: `Fio ${fio}` };
+    }
+    return { ferramenta: 'multimetro', modo, leitura: '', sub: tx('Clique numa caixa ou no quadro para medir de perto · R troca o modo', 'Usar numa caixa ou no quadro: mede de perto') };
+  }
+  let ultimoBipDetector = 0;
+  let vmMedicaoMundo = null;
 
   // ---------- acoes ----------
   function entrarClose(onde, ferramenta = null) {
@@ -329,6 +366,16 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         return;
       }
       if (f === 'etiqueta') return void abrirEtiqueta();
+      if (f === 'testador') {
+        const r = medirNoMundo('testador');
+        if (!r.diagnostico) return avisar('Testador: mire numa tomada e clique (ele vai na tomada).', 1800);
+        som?.tocar('encaixe');
+        return avisar(`Testador de tomada: ${r.leitura} (${['F–N', 'F–T', 'N–T'].filter((_, i) => r.leds[i]).join(', ') || 'nenhum LED'}).`, 3000);
+      }
+      if (f === 'multimetro' && (medicao?.modo ?? 'V') === 'A') {
+        const r = medirNoMundo('multimetro');
+        return avisar(r.leitura ? `Alicate no ${r.sub.toLowerCase()}: ${r.leitura}.` : 'Alicate: mire num fio (ponta no quadro ou na caixa).', 2200);
+      }
       const no = noMirado();
       if (!no || no === PADRAO_ID) return avisar('Mire numa caixa ou no quadro.', 1500);
       entrarClose(no === QUADRO_ID ? QUADRO : no, FERR_CLOSE[f]);
@@ -464,6 +511,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
     if (m) escolher(Number(m[1]));
     else if (e.code === 'KeyE') abrir();
+    else if (e.code === 'KeyR' && item()?.dados?.ferramenta === 'multimetro' && medicao) avisar(`Multímetro: ${NOME_MODO[medicao.proximoModo()]}.`, 1300);
     else if (e.code === 'Delete') remover();
     else if (e.code === 'Escape') cancelar();
   };
@@ -558,6 +606,14 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return { texto: 'Remover: mire no que quer tirar' };
     }
     if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
+    if (f === 'multimetro' || f === 'detector' || f === 'testador') {
+      const v = vmMedicaoMundo ?? {};
+      if (f === 'testador') return { texto: v.diagnostico ? `Testador: ${v.leitura} — ${clique.toLowerCase()} para ver a legenda` : 'Testador de tomada: mire numa tomada' };
+      if (f === 'detector') return { texto: v.alvo ? `Detector ${v.aceso ? '● TENSÃO' : '○ sem tensão'} · ${v.sub}${noMirado() && noMirado() !== PADRAO_ID ? ` — ${clique.toLowerCase()}: medir de perto` : ''}` : 'Detector: aponte para um fio, caixa ou quadro' };
+      if ((medicao?.modo ?? 'V') === 'A') return { texto: v.leitura ? `Alicate ${v.sub}: ${v.leitura}` : 'Alicate: mire num fio' };
+      const no = noMirado();
+      return { texto: no && no !== PADRAO_ID ? `${clique}: medir de perto (${nomeLugar(no)}) · ${NOME_MODO[medicao?.modo ?? 'V']}` : `Multímetro ${NOME_MODO[medicao?.modo ?? 'V']}: mire numa caixa ou no quadro` };
+    }
     if (f === 'etiqueta') {
       const item = itemMirado();
       return item ? { texto: `${dicaComEtiqueta(estado(), item)} — ${clique.toLowerCase()}: etiquetar` } : { texto: 'Etiqueta: mire num fio, caixa, disjuntor, conduíte ou no quadro' };
@@ -581,6 +637,14 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     alvo = ativo() ? cena.mirar() : null;
     const it = item();
     const en = energia();
+    // Medicao (rodada 15): o visor so aparece com a ferramenta de medicao na mao; no close quem desenha e o close.
+    const fMed = it?.tipo === 'ferramenta' && ['multimetro', 'detector', 'testador'].includes(it.dados.ferramenta) ? it.dados.ferramenta : null;
+    vmMedicaoMundo = fMed && pronto() && estado().vista === 'primeira-pessoa' ? medirNoMundo(fMed) : null;
+    if (vmMedicaoMundo?.ferramenta === 'detector' && vmMedicaoMundo.aceso && ativo() && performance.now() - ultimoBipDetector > 650) {
+      ultimoBipDetector = performance.now();
+      som?.tocar('bipDetector');
+    }
+    if (!cena.close.ativo && !cena.close.emTransicao) medicao?.render(vmMedicaoMundo);
     // Previa fantasma do ponto e do conduite.
     if (it?.tipo === 'ponto' && alvo?.pos && alvo.tipo !== 'quadro' && !(noMirado() && it.dados.modulo && !moduloDe(noMirado()))) {
       const sup = superficieEm(fase, alvo.pos);
@@ -638,6 +702,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     aoVm: (fn) => ouvintesVm.push(fn),
     vm: () => ultimoVm,
     abrirEtiqueta: (item) => abrirEtiqueta(item ?? itemMirado()),
+    /** Rodada 15: leitura da ferramenta de medicao da barra no mundo (null sem ferramenta de medicao). */
+    medicaoMundo: () => vmMedicaoMundo,
     itemMirado: () => itemMirado(),
     itemDaBarra: () => item(),
     painelAberto,

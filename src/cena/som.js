@@ -7,7 +7,8 @@
 //       const h = som.loop('rasgar'); h.parar() // som continuo (rasgar parede enquanto segura)
 //       som.mudo = true / som.alternarMudo() / som.aoMudar(fn)
 // Nomes: encaixe, catraca, disjuntorLiga, disjuntorDesarma, lampada, faisca, rasgar (tiro ou loop), passo,
-//        interruptor, chumbar (rasgo terminou + caixa assentada), cliqueCatraca, tranco, decapar, estalo.
+//        interruptor, chumbar (rasgo terminou + caixa assentada), cliqueCatraca, tranco, decapar, estalo,
+//        bip (continuidade do multimetro), bipDetector (detector de tensao).
 
 const CHAVE_MUDO = 'simulador-eletricista:mudo';
 const VOLUME = 0.55;
@@ -205,6 +206,14 @@ const SONS = {
     rajada(t, { dur: 0.02, freq: varia(2800), q: 1.6, ganho: 0.9 });
     tom(t, { f0: varia(1200), f1: 500, dur: 0.05, ganho: 0.3 });
     rajada(t + 0.03, { dur: 0.015, freq: varia(4200), q: 2.5, ganho: 0.4 });
+  },
+  // Rodada 15 (medicao): bip continuo do multimetro (continuidade) e bip curto e agudo do detector de tensao.
+  bip(t, { dur = 0.32 } = {}) {
+    tom(t, { f0: 2700, dur, forma: 'square', ganho: 0.12, ataque: 0.004 });
+  },
+  bipDetector(t) {
+    tom(t, { f0: 3600, dur: 0.07, forma: 'square', ganho: 0.1, ataque: 0.002 });
+    tom(t + 0.1, { f0: 3600, dur: 0.07, forma: 'square', ganho: 0.1, ataque: 0.002 });
   },
   // Interruptor: clique duplo (tecla + contato).
   interruptor(t) {

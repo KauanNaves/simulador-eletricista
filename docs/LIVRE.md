@@ -189,3 +189,32 @@ caixa". Antes não dava: `passarFio` só liga caixas diferentes por eletroduto. 
 - **Save v5** (`VERSAO_LIVRE = 5`): v4 migra igual (não tinha rabicho). Rabicho com `de ≠ ate` no save = save inválido.
 - **Limitações**: o rabicho não tem desenho próprio entre as pontas (são duas pontas soltas na caixa, como as outras);
   "Tirar rabicho" tira sempre o último; só no Livre.
+
+## Medição (rodada 15)
+Pedido do Kauan: "multímetro pode colocar" — o jogador descobre por que algo não acende **medindo**, não por tentativa
+e erro. Regras: `VALIDACAO.md` itens 120–125; números em `regras.livre.medicao`.
+
+- **Modelo puro** (`src/jogo/medicao.js`), sobre o que `resolverLivre` devolve (`{ rede, opcoes, nos, condutores, chaves }`):
+  `medirTensao(med, a, b)` → `{ volts | null, flutuante, texto }`; `medirContinuidade(med, a, b)` → `{ energizado, aviso }`
+  ou `{ ohms, continuidade, texto: '0,0 Ω' | '484 Ω' | 'OL' }` (resolve de novo **sem as fontes**: `fixos = { a: 1, b: 0 }`,
+  sem proteções, chaves como estão, cargas V²/P); `medirCorrente(med, fioId)`; `testarTomada(med, pontoId)` →
+  `{ leds: [F–N, F–T, N–T], padrao, id, texto }` (`LEGENDA_TESTADOR`); `detectar(med, alvo)` (alvo = nó, fio, caixa ou
+  'quadro'); `noDaPonta(estado, pontaId)` (borne onde a ponta está ligada e descascada, senão `ponta:<id>`).
+- **Rede** (`redeDoLivre`): todo fio entra como condutor; ponta solta (ou sem descascar) vira o nó `ponta:<pontaId>` (antes
+  o fio com uma ponta solta ficava fora da rede). Não muda nenhuma carga nem desarme: só deixa medir a ponta solta.
+  `resolverLivre` devolve também as `opcoes`.
+- **UI** (`src/ui/medicaoUi.js`): visor LCD pequeno no canto direito (mundo e close), com o seletor **V~ · Ω · A**
+  (botões ou tecla **R**); some ao trocar de ferramenta. Detector: um LED; testador: os 3 LEDs e a legenda.
+- **Mundo** (`interacaoLivre`): testador mirando uma tomada (ao vivo; clique repete em texto); detector ao vivo no que está
+  na mira, com bip a cada ~0,65 s enquanto acusa; alicate (modo A) no fio mirado. Multímetro V~/Ω e detector: clique numa
+  caixa ou no quadro abre o close já com a ferramenta.
+- **Close** (`montagemClose`): com multímetro/detector o toque curto **encosta a ponta de prova** (não pega fio; arrastar
+  orbita). 1º toque = ponta **vermelha (+)**, 2º = **preta (COM)**, 3º recomeça. Marcadores vermelho/preto no ponto (2D,
+  sobre a peça); bornes do quadro (furos das barras) ficam marcados enquanto mede. A leitura recalcula a cada quadro
+  (ligar o disjuntor muda o visor). Bip de continuidade e do detector: `som.tocar('bip' | 'bipDetector')` (WebAudio).
+  Trocar o modo tira as pontas. Escolher Mão/Desencapador/Chave/Etiqueta guarda o multímetro.
+- **Dev**: `sim.medicao.texto()`, `.visivel()`, `.modo(m)`, `.mundo()`; `sim.montagemClose.medirEm(alvoId)`, `.leitura()`.
+- **Limitações**: só no Livre (a Obra guiada não tem as ferramentas); pontas de prova sem modelo 3D (marcadores 2D no
+  close); sem 127 V (a casa é 220 V F–N); neutro e terra não se ligam no padrão, então N–T desligado lê OL; o testador
+  não carrega a rede (é ideal); sem modo realista separado (o susto da continuidade energizada é sempre leve).
+
