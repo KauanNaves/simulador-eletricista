@@ -297,4 +297,33 @@ poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` iten
 - Eletroduto rígido e condulete aparente (instalação de sobrepor).
 - Passa-fio (guia) e escada (para a laje).
 - DPS ligado entre fase e terra com o seu próprio barramento; disjuntor 3P / sistema trifásico.
-- Tomada de 127 V / sistema 127/220 V; interfone; tomada de TV/rede (só fiação de força hoje).
+- Interfone; tomada de TV/rede (só fiação de força hoje). (127/220 V: feito na rodada 17.)
+
+## Instalação 127/220 V (rodada 17)
+Pedido do Kauan: "podia colocar instalação 127V, pq é o padrão geralmente" (MG/Cemig: F–N 127 V, F–F 220 V).
+
+- **Fornecimento** (`estado.livre.fornecimento`): `'bi127'` = 127/220 V bifásico (F1 + F2 + N + terra) ou `'mono220'` =
+  220 V monofásico (o de antes; sem o campo = mono, para saves e testes antigos). A casa nova abre a tela **Tipo de
+  fornecimento** (127/220 V recomendado, `regras.livre.fornecimento.padrao`); o menu ☰ troca (`definirFornecimento`:
+  reinicia a energia e tira as pontas de bornes do padrão que deixaram de existir). Trifásico: ainda não.
+- **Padrão bifásico**: bornes `F` (rótulo F1), `F2`, `N`, `PE`; o disjuntor do padrão é 2P (`PADRAO:1` + `PADRAO:2`).
+  `fasesDoPadrao(estado)` (montagem.js) e `bornesPadrao({ fases })` (3D).
+- **Rede com fasores** (`rede.js` + `complexo.js`): fixos podem ser `{ re, im }` (`REDE:F2 = polar(127, −120)`). A matriz
+  nodal continua real (cargas resistivas) e só as tensões/correntes são complexas. Curto, desarme, DR (soma fasorial) e
+  aquecimento usam o módulo; `res.nos` = módulo, `res.fasores` = `{ re, im }` (o multímetro e o testador usam a diferença
+  fasorial: `diferencaV`). Curto F1–F2: `entre: 'fases'`.
+- **Cargas com tensão** (`tensaoNominalV`: 127 | 220 | `'bivolt'`): bivolt pega a nominal mais perto da tensão que chega.
+  Saída por carga: `nominalV`, `potenciaW` (G·V²), `brilho` ((V/Vn)², até 1), `sobretensao` (> 1,25 × Vn: queima) e
+  `fraca` (< 85 %). `energizar` grava `energia.queimados[pontoId]` (sai da rede; `ultimo.motivo = 'queima'`); trocar o
+  aparelho (`alternarAparelho`) tira o queimado. `energiaLivre`: `luzesFracas`, `brilhos`, `tomadas[id].marcacaoV`
+  (127/220 pelo que os bornes alcançam com tudo fechado), `fraco`, `queimado`, `chuveiros[id].morno/queimado/tensaoV`.
+- **Catálogo**: Chuveiro 220 V (5500 W, o de antes) e Chuveiro 127 V (5400 W); lâmpada incandescente 100 W 127 V e 220 V
+  (as outras são bivolt); aparelhos com a tensão no nome ("Micro-ondas 127 V", "TV bivolt", "Ar-condicionado 220 V"; na
+  casa 220 V mono os de 127 V viram 220 V). O orçamento não muda.
+- **Circuitos** (`circuitosLivres`): `fases` (de onde vem cada entrada), `pontosFF` (carga entre duas fases) e `tensaoV`.
+  **Inspeção**: 220 V F–F protegido só numa fase (pede 2P), neutro levado ao chuveiro 220 V (não precisa), chuveiro 220 V
+  em F + N (morno), chuveiro 127 V entre fases (queima), desequilíbrio F1 × F2 > 30 % (boa prática); no bifásico o geral
+  2P pede a F2 no polo 2 (o neutro vai direto para a barra).
+- **Save v7**: v6 migra com `fornecimento: 'mono220'` (nada mais muda).
+- **Limitações**: sem trifásico (3P, DR tetrapolar, pente trifásico); a tomada mostra a marcação na mira (não tem
+  etiqueta 3D); o chuveiro morno não muda o desenho da água; o "N/F" do conector do chuveiro recebe a F2 no 220 V.
