@@ -127,6 +127,12 @@
   "montagem": {
     "descricao": "Etapas 7 (ligar modulos) e 8 (montar quadro). Valores de obra e catalogo com precos aproximados de varejo em R$ (2026). Tudo a validar pelo Kauan (VALIDACAO.md, secao Montagem).",
     "decape": { "idealMinMm": 10, "idealMaxMm": 12, "folgaMm": 2 },
+    "emendas": {
+      "descricao": "Rodada 12: conector de alavanca e emenda torcida com fita (so dentro de caixa). Decape do conector = montagem.decape. Caixa cheia: pontas de fio + conectores (5 vias = 2, modulo = 2) acima do limite do tipo da caixa.",
+      "maxEmendasPorCaixa": 6,
+      "torcida": { "maxPontas": 3, "torcaoMinS": 1.0, "fitaMinS": 1.2 },
+      "caixaCheia": { "limite": { "4x2": 8, "4x4": 12, "octogonal": 12 }, "volumeConector": { "2": 1, "3": 1, "5": 2 }, "volumeModulo": 2 }
+    },
     "moduloPorPonto": {
       "tomada": ["tomada"],
       "interruptor": ["interruptor-simples", "interruptor-paralelo"],
@@ -184,7 +190,9 @@
     "precos": {
       "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
       "lampada": 12,
-      "chuveiro": 95
+      "chuveiro": 95,
+      "conector": { "2": 1.6, "3": 2.2, "5": 3.4 },
+      "fitaPorEmenda": 0.4
     },
     "quadros": [
       { "modulos": 12, "nome": "Quadro QDC de embutir 12 módulos", "larguraCm": 30, "alturaCm": 40, "profundidadeCm": 9, "preco": 89 },

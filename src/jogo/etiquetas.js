@@ -12,7 +12,7 @@ import { textoEtiqueta, opcoesEtiqueta } from './montagemVista.js';
 import { NOME_PONTO } from './obra.js';
 
 export const ETIQUETA_MAX = 12;
-export const TIPOS_ETIQUETA = Object.freeze(['fio', 'caixa', 'modulo', 'componente', 'eletroduto', 'quadro']);
+export const TIPOS_ETIQUETA = Object.freeze(['fio', 'caixa', 'modulo', 'componente', 'eletroduto', 'quadro', 'emenda']);
 const SIGLA_FUNCAO = { fase: 'F', neutro: 'N', terra: 'T', retorno: 'R' };
 
 /** Maiusculas, sem simbolos estranhos, espacos simples, ate ETIQUETA_MAX caracteres. */
@@ -38,6 +38,7 @@ export function chaveEtiqueta(alvo) {
   if (alvo.tipo === 'caixa') return `cx:${alvo.id}`;
   if (alvo.tipo === 'modulo') return `mod:${alvo.id}`;
   if (alvo.tipo === 'eletroduto') return `el:${alvo.id}`;
+  if (alvo.tipo === 'emenda') return `em:${alvo.id}`; // id: '<caixa>/<emenda>' (rodada 12)
   return `comp:${alvo.id}`;
 }
 
@@ -52,6 +53,7 @@ function existeChave(estado, chave) {
   if (tipo === 'cx') return (inst.caixas || []).some((c) => c.id === id);
   if (tipo === 'mod') return !!estado.montagem?.caixas?.[id]?.modulo;
   if (tipo === 'el') return (inst.eletrodutos || []).some((e) => e.id === id);
+  if (tipo === 'em') return !!emendaPorAlvo(estado, id);
   if (tipo === 'fio') {
     if (livre(estado)) return (estado.livre?.fios ?? []).some((f) => f.id === id);
     const [cid, funcao, i] = id.split(':');
@@ -113,7 +115,7 @@ export function etiquetasDoSave(v) {
   const r = {};
   for (const [k, t] of Object.entries(v)) {
     const n = typeof t === 'string' ? normalizarEtiqueta(t) : '';
-    if (n && /^(quadro|(fio|cx|mod|el):.+)$/.test(k)) r[k] = n;
+    if (n && /^(quadro|(fio|cx|mod|el|em):.+)$/.test(k)) r[k] = n;
   }
   return r;
 }
@@ -149,7 +151,44 @@ export function nomeItem(estado, alvo, { fio = null } = {}) {
     return `Eletroduto ${alvo.id}${e ? ` (Ø ${e.diametroMm} mm)` : ''}`;
   }
   if (alvo.tipo === 'componente') return `Disjuntor ${alvo.id}`;
+  if (alvo.tipo === 'emenda') {
+    const em = emendaPorAlvo(estado, alvo.id);
+    return !em ? 'Emenda' : em.tipo === 'conector' ? `Conector ${em.vias} vias` : 'Emenda torcida';
+  }
   return 'Quadro';
+}
+
+// ---------- emendas (rodada 12): alvo { tipo: 'emenda', id: '<caixa>/<emenda>' } ----------
+const separarEmenda = (id) => {
+  const [cx, em] = String(id ?? '').split('/');
+  return { cx, em };
+};
+function emendaPorAlvo(estado, id) {
+  const { cx, em } = separarEmenda(id);
+  return (estado?.montagem?.caixas?.[cx]?.emendas ?? []).find((e) => e.id === em) ?? null;
+}
+/** Pontas de fio ligadas na emenda. */
+export function fiosNaEmenda(estado, id) {
+  const { cx, em } = separarEmenda(id);
+  return (estado?.montagem?.caixas?.[cx]?.ligacoes ?? []).filter((l) => String(l.borne).startsWith(`em:${cx}:${em}:`)).map((l) => l.fio);
+}
+/**
+ * Dica da emenda (mira e close): 'Conector 3 vias · FAS + 2 fios', 'Conector 2 vias · vazio', 'Emenda torcida · 3 fios ·
+ * sem fita'. A etiqueta, se houver, vem depois do nome.
+ */
+export function dicaEmenda(estado, id, regras = null) {
+  const em = emendaPorAlvo(estado, id);
+  if (!em) return 'Emenda';
+  const t = etiquetaDe(estado, { tipo: 'emenda', id });
+  const n = fiosNaEmenda(estado, id).length;
+  const fios = n ? `${n} fio${n > 1 ? 's' : ''}` : 'vazio';
+  let r = `${nomeItem(estado, { tipo: 'emenda', id })}${t ? ` · ${t} + ${fios}` : ` · ${fios}`}`;
+  if (em.tipo === 'conector' && n >= em.vias) r += ' (cheio)';
+  if (em.tipo === 'torcida' && n) {
+    const minFita = regras?.montagem?.emendas?.torcida?.fitaMinS ?? 1.2;
+    r += !(em.torcaoS > 0) ? ' · falta torcer' : (em.fitaS || 0) >= minFita ? ' · com fita ✓' : (em.fitaS || 0) > 0 ? ' · pouca fita' : ' · sem fita';
+  }
+  return r;
 }
 
 /** 'Fio 2,5 mm² preto · FAS' (sem etiqueta: so o nome). */
@@ -212,6 +251,7 @@ export function contextoEtiqueta(estado, fase, alvo) {
     return { comodo: nomeComodo(p), funcao };
   }
   if (alvo.tipo === 'caixa' || alvo.tipo === 'modulo') return { comodo: nomeComodo(comodoDaCaixa(alvo.id)), funcao: null };
+  if (alvo.tipo === 'emenda') return { comodo: nomeComodo(comodoDaCaixa(separarEmenda(alvo.id).cx)), funcao: null };
   if (alvo.tipo === 'eletroduto') {
     const e = (inst.eletrodutos || []).find((k) => k.id === alvo.id);
     const cx = e && [e.ate, e.de].find((o) => String(o).startsWith('cx-'));

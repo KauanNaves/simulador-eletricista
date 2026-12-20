@@ -131,7 +131,7 @@ describe('etiquetas: save e migracao', () => {
     expect(carregarLivre(st, fase.id).estado.etiquetas).toEqual({ [`fio:${fF}`]: 'FAS', [`cx:${cxL}`]: 'LUZ' });
     // v2 (rodada 7 a 10): continua a casa, com etiquetas vazias
     const v2 = { versao: 2, faseId: fase.id, estado: { ...e0, etiquetas: undefined } };
-    expect(migrarLivre(v2)).toMatchObject({ versao: 3, estado: { etiquetas: {} } });
+    expect(migrarLivre(v2)).toMatchObject({ versao: 4, estado: { etiquetas: {} } });
     st.dados.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify(v2));
     const c = carregarLivre(st, fase.id);
     expect(c.estado.etiquetas).toEqual({});

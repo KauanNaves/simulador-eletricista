@@ -110,7 +110,7 @@ export const ondeDoFio = (fio) => String(fio).split('@')[1] ?? null;
 /** Lugar de um borne pelo id: 'mod:<caixa>:<nome>' -> caixa; 'dj:...' e 'barra-...' -> quadro. */
 export function ondeDoBorne(borne) {
   const b = String(borne);
-  if (b.startsWith('mod:')) return b.split(':')[1] ?? null;
+  if (b.startsWith('mod:') || b.startsWith('em:')) return b.split(':')[1] ?? null;
   if (b.startsWith('dj:') || b.startsWith('barra-')) return QUADRO;
   return null;
 }
@@ -235,17 +235,91 @@ export function bornesDoQuadro(estado) {
   return r;
 }
 
+const soEmendas = (ligs) => ligs.filter((l) => String(l.borne).startsWith('em:')); // trocar o modulo nao mexe nas emendas
+// ---------- emendas (rodada 12): conector de alavanca e emenda torcida com fita, so dentro de caixa ----------
+// estado.montagem.caixas[cx].emendas = [{ id: 'EM1', tipo: 'conector', vias: 2|3|5 } | { id, tipo: 'torcida', torcaoS, fitaS }].
+// Cada via e um borne 'em:<caixa>:<emenda>:<n>' (1 fio por via). Conector: apertar(via) = fechar a alavanca.
+// Torcida: ate 3 pontas; torcerEmenda (segurar) junta as pontas, passarFita (segurar) isola. A rede (livre.js) poe
+// todas as vias da emenda no mesmo no.
+export const VIAS_CONECTOR = Object.freeze([2, 3, 5]);
+export const MAX_PONTAS_TORCIDA = 3;
+export const MAX_EMENDAS_CAIXA = 6;
+export const emendasDe = (estado, cx) => caixaDe(estado, cx).emendas ?? [];
+export const viasDaEmenda = (em) => (em.tipo === 'conector' ? em.vias : MAX_PONTAS_TORCIDA);
+export const emendaDoBorne = (borne) => (String(borne).startsWith('em:') ? String(borne).split(':')[2] ?? null : null);
+const proximoIdEmenda = (lista) => `EM${lista.reduce((m, e) => Math.max(m, Number(String(e.id).slice(2)) || 0), 0) + 1}`;
+
+/** Vias das emendas da caixa: [{ id: 'em:<cx>:<emenda>:<n>', nome: '<emenda>:<n>', via, emenda, tipoEmenda, rotulo, papel: 'emenda' }]. */
+export function bornesDasEmendas(estado, cx) {
+  const r = [];
+  for (const em of emendasDe(estado, cx)) {
+    for (let n = 1; n <= viasDaEmenda(em); n++) r.push({ id: `em:${cx}:${em.id}:${n}`, nome: `${em.id}:${n}`, via: n, emenda: em.id, tipoEmenda: em.tipo, rotulo: em.tipo === 'conector' ? String(n) : '', papel: 'emenda', pos: { x: 0, y: 0 } });
+  }
+  return r;
+}
+/** Todos os bornes do lugar: quadro, ou modulo + vias das emendas da caixa. */
+export const bornesDoLugar = (estado, onde) => (onde === QUADRO ? bornesDoQuadro(estado) : [...bornesDaCaixa(estado, onde), ...bornesDasEmendas(estado, onde)]);
+
+/** Solta uma emenda dentro da caixa (qualquer caixa, com ou sem modulo). tipo: 'conector' (vias 2, 3, 5) | 'torcida'. */
+export function colocarEmenda(estado, cx, tipo, vias = 3) {
+  if (!(estado.instalacao.caixas || []).some((c) => c.id === cx)) return estado;
+  const lista = emendasDe(estado, cx);
+  if (lista.length >= MAX_EMENDAS_CAIXA) return estado;
+  let em;
+  if (tipo === 'conector' && VIAS_CONECTOR.includes(Number(vias))) em = { id: proximoIdEmenda(lista), tipo, vias: Number(vias) };
+  else if (tipo === 'torcida') em = { id: proximoIdEmenda(lista), tipo, torcaoS: 0, fitaS: 0 };
+  else return estado;
+  return comCaixa(estado, cx, (c) => ({ ...c, emendas: [...(c.emendas ?? []), em] }));
+}
+/** Tira a emenda (os fios dela ficam soltos). */
+export function removerEmenda(estado, cx, id) {
+  if (!emendasDe(estado, cx).some((e) => e.id === id)) return estado;
+  return comCaixa(estado, cx, (c) => ({ ...c, emendas: c.emendas.filter((e) => e.id !== id), ligacoes: c.ligacoes.filter((l) => emendaDoBorne(l.borne) !== id) }));
+}
+const comEmenda = (estado, cx, id, fn) => comCaixa(estado, cx, (c) => ({ ...c, emendas: (c.emendas ?? []).map((e) => (e.id === id ? fn(e) : e)) }));
+const pontasNaEmenda = (estado, cx, id) => caixaDe(estado, cx).ligacoes.filter((l) => emendaDoBorne(l.borne) === id);
+
+/** Torce as pontas da emenda (segurou `segundos`): precisa de 2 ou 3 pontas. As ligacoes ficam "apertadas". */
+export function torcerEmenda(estado, cx, id, segundos) {
+  const em = emendasDe(estado, cx).find((e) => e.id === id);
+  const s = Math.round(Math.max(0, Number(segundos) || 0) * 10) / 10;
+  if (!em || em.tipo !== 'torcida' || em.torcaoS > 0 || s <= 0 || pontasNaEmenda(estado, cx, id).length < 2) return estado;
+  const e1 = comEmenda(estado, cx, id, (e) => ({ ...e, torcaoS: s }));
+  return comCaixa(e1, cx, (c) => ({ ...c, ligacoes: c.ligacoes.map((l) => (emendaDoBorne(l.borne) === id ? { ...l, apertado: true } : l)) }));
+}
+/** Passa a fita isolante na emenda torcida (segurou `segundos`; soma com a fita que ja tinha). */
+export function passarFita(estado, cx, id, segundos) {
+  const em = emendasDe(estado, cx).find((e) => e.id === id);
+  const s = Math.max(0, Number(segundos) || 0);
+  if (!em || em.tipo !== 'torcida' || !(em.torcaoS > 0) || s <= 0) return estado;
+  return comEmenda(estado, cx, id, (e) => ({ ...e, fitaS: Math.round(Math.min(5, (e.fitaS || 0) + s) * 10) / 10 }));
+}
+
+/**
+ * Volume ocupado na caixa (regra simples, regras.montagem.emendas.caixaCheia): 1 por ponta de fio, conector conforme
+ * as vias, modulo = volumeModulo. { usado, limite, cheia }.
+ */
+export function ocupacaoCaixa(estado, fase, cx, regras) {
+  const cfg = regras.montagem.emendas.caixaCheia;
+  const tipo = (estado.instalacao.caixas || []).find((c) => c.id === cx)?.tipo ?? '4x2';
+  const c = caixaDe(estado, cx);
+  const pontas = fiosEm(estado, fase, cx).length;
+  const conectores = (c.emendas ?? []).reduce((s, e) => s + (e.tipo === 'conector' ? cfg.volumeConector[String(e.vias)] ?? 1 : 0), 0);
+  const usado = pontas + conectores + (c.modulo ? cfg.volumeModulo : 0);
+  const limite = cfg.limite[tipo] ?? cfg.limite['4x2'];
+  return { usado, limite, cheia: usado > limite, pontas, conectores };
+}
+
 function borneExiste(estado, borne) {
   const onde = ondeDoBorne(borne);
   if (!onde) return false;
-  const lista = onde === QUADRO ? bornesDoQuadro(estado) : bornesDaCaixa(estado, onde);
-  return lista.some((b) => b.id === borne);
+  return bornesDoLugar(estado, onde).some((b) => b.id === borne);
 }
 
 /** Posicao sugerida (mm) do borne no referencial do modulo ou do quadro (ver MODULOS e GEOMETRIA_QUADRO), ou null. */
 export function posicaoBorne(estado, borne) {
   const onde = ondeDoBorne(borne);
-  const lista = onde === QUADRO ? bornesDoQuadro(estado) : onde ? bornesDaCaixa(estado, onde) : [];
+  const lista = onde ? bornesDoLugar(estado, onde) : [];
   return lista.find((b) => b.id === borne)?.pos ?? null;
 }
 
@@ -265,12 +339,12 @@ export function colocarModulo(estado, cx, modulo) {
   if (!novo) return estado;
   const atual = caixaDe(estado, cx).modulo;
   if (atual && atual.tipo === novo.tipo && atual.correnteA === novo.correnteA) return estado;
-  return comCaixa(estado, cx, (c) => ({ ...c, modulo: novo, ligacoes: [], fixado: false, espelho: false }));
+  return comCaixa(estado, cx, (c) => ({ ...c, modulo: novo, ligacoes: soEmendas(c.ligacoes), fixado: false, espelho: false }));
 }
 
 export function removerModulo(estado, cx) {
   if (!caixaDe(estado, cx).modulo) return estado;
-  return comCaixa(estado, cx, (c) => ({ ...c, modulo: null, ligacoes: [], fixado: false, espelho: false }));
+  return comCaixa(estado, cx, (c) => ({ ...c, modulo: null, ligacoes: soEmendas(c.ligacoes), fixado: false, espelho: false }));
 }
 
 /** Parafusa o modulo na caixa (pendencia da etapa 7). */
@@ -305,25 +379,49 @@ export function decapar(estado, fase, fio, mm) {
   return comLocal(estado, p.onde, (l) => ({ ...l, decapados: { ...l.decapados, [fio]: v } }));
 }
 
-/** Liga a ponta no borne (do mesmo lugar). Ja ligada em outro borne: muda de borne. Borne cheio: estado igual. */
+/**
+ * Liga a ponta no borne (do mesmo lugar). Ja ligada em outro borne: muda de borne. Borne cheio: estado igual.
+ * Via de emenda: 1 fio por via (via ocupada: vai para a proxima livre da mesma emenda; todas ocupadas = conector
+ * cheio, recusa). Emenda ja torcida nao aceita mais ponta.
+ */
 export function ligar(estado, fase, fio, borne) {
   const p = pontaDe(estado, fase, fio);
   if (!p || ondeDoBorne(borne) !== p.onde || !borneExiste(estado, borne)) return estado;
   const l = localDe(estado, p.onde);
   if (l.ligacoes.some((k) => k.fio === fio && k.borne === borne)) return estado;
+  const emId = emendaDoBorne(borne);
+  if (emId) {
+    const em = emendasDe(estado, p.onde).find((e) => e.id === emId);
+    if (em.tipo === 'torcida' && em.torcaoS > 0) return estado;
+    const ocupadas = new Set(l.ligacoes.filter((k) => k.fio !== fio).map((k) => k.borne));
+    if (ocupadas.has(borne)) {
+      const livre = bornesDasEmendas(estado, p.onde).find((b) => b.emenda === emId && !ocupadas.has(b.id));
+      if (!livre) return estado;
+      borne = livre.id;
+    }
+  }
   if (l.ligacoes.filter((k) => k.borne === borne && k.fio !== fio).length >= MAX_FIOS_POR_BORNE) return estado;
   return comLocal(estado, p.onde, (k) => ({ ...k, ligacoes: [...k.ligacoes.filter((x) => x.fio !== fio), { fio, borne, apertado: false }] }));
 }
 
 export function desligar(estado, fio) {
   const onde = ondeDoFio(fio);
-  if (!onde || !localDe(estado, onde).ligacoes.some((k) => k.fio === fio)) return estado;
-  return comLocal(estado, onde, (k) => ({ ...k, ligacoes: k.ligacoes.filter((x) => x.fio !== fio) }));
+  const lig = onde && localDe(estado, onde).ligacoes.find((k) => k.fio === fio);
+  if (!lig) return estado;
+  const e1 = comLocal(estado, onde, (k) => ({ ...k, ligacoes: k.ligacoes.filter((x) => x.fio !== fio) }));
+  // Tirar uma ponta da emenda torcida desfaz a torcao (e a fita).
+  const emId = emendaDoBorne(lig.borne);
+  const em = emId && emendasDe(e1, onde).find((e) => e.id === emId);
+  if (!em || em.tipo !== 'torcida' || !(em.torcaoS > 0)) return e1;
+  const e2 = comEmenda(e1, onde, emId, (e) => ({ ...e, torcaoS: 0, fitaS: 0 }));
+  return comCaixa(e2, onde, (c) => ({ ...c, ligacoes: c.ligacoes.map((x) => (emendaDoBorne(x.borne) === emId ? { ...x, apertado: false } : x)) }));
 }
 
 /** Aperta o parafuso do borne (todos os fios dele). */
 export function apertar(estado, borne) {
   const onde = ondeDoBorne(borne);
+  const emId = emendaDoBorne(borne);
+  if (emId && emendasDe(estado, onde).find((e) => e.id === emId)?.tipo !== 'conector') return estado; // torcida: torcerEmenda
   if (!onde || !localDe(estado, onde).ligacoes.some((k) => k.borne === borne && !k.apertado)) return estado;
   return comLocal(estado, onde, (l) => ({ ...l, ligacoes: l.ligacoes.map((k) => (k.borne === borne ? { ...k, apertado: true } : k)) }));
 }

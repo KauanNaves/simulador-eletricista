@@ -343,3 +343,137 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
     expect(energiaLivre(sem, fase, regras).entrada.quadro).toBe(false);
   });
 });
+
+// ---------- rodada 12: emendas (conector de alavanca e emenda torcida com fita) ----------
+import { colocarEmenda, torcerEmenda, passarFita, ocupacaoCaixa, desligar } from '../src/jogo/montagem.js';
+import { dicaEmenda, etiquetarItem } from '../src/jogo/etiquetas.js';
+
+/** Fase do quadro ate a octogonal de passagem, conectores de 3 vias (fase e neutro) derivando para duas lampadas. */
+function derivacao({ decapeL1 = 11, fechar = true } = {}) {
+  let e = comQuadro();
+  let geral, q, cxO, cxA, cxB, pA, pB;
+  ({ estado: e, componenteId: geral } = colocarComponente(e, GERAL_2P));
+  e = caboDeEntrada(e, geral).e;
+  ({ estado: e, componenteId: q } = colocarComponente(e, { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 }));
+  [e, cxO] = colocar(e, 'caixa-octogonal', { x: 100, y: 270, z: 60 });
+  [e, cxA, pA] = colocar(e, 'luz-teto', { x: 60, y: 270, z: 180 });
+  [e, cxB, pB] = colocar(e, 'luz-teto', { x: 150, y: 270, z: 180 });
+  e = tracarEletrodutoLivre(e, fase, 'QD', [], cxO, 25);
+  e = tracarEletrodutoLivre(e, fase, cxO, [], cxA, 25);
+  e = tracarEletrodutoLivre(e, fase, cxO, [], cxB, 25);
+  let fF, fN, fFA, fNA, fFB, fNB;
+  [e, fF] = fio(e, 'quadro', cxO, 1.5, 'preto');
+  [e, fN] = fio(e, 'quadro', cxO, 1.5, 'azul-claro');
+  [e, fFA] = fio(e, cxO, cxA, 1.5, 'preto');
+  [e, fNA] = fio(e, cxO, cxA, 1.5, 'azul-claro');
+  [e, fFB] = fio(e, cxO, cxB, 1.5, 'preto');
+  [e, fNB] = fio(e, cxO, cxB, 1.5, 'azul-claro');
+  e = ligarPonta(e, `${fF}@quadro`, `dj:${q}:out`);
+  e = ligarPonta(e, `${fN}@quadro`, 'barra-neutro:1');
+  e = ligarPonta(e, `${fFA}@${cxA}`, `mod:${cxA}:F`);
+  e = ligarPonta(e, `${fNA}@${cxA}`, `mod:${cxA}:N`);
+  e = ligarPonta(e, `${fFB}@${cxB}`, `mod:${cxB}:F`);
+  e = ligarPonta(e, `${fNB}@${cxB}`, `mod:${cxB}:N`);
+  e = colocarEmenda(e, cxO, 'conector', 3); // EM1: fase
+  e = colocarEmenda(e, cxO, 'conector', 3); // EM2: neutro
+  const via = (em, n) => `em:${cxO}:${em}:${n}`;
+  const liga = (e0, ponta, borne, mm = 11) => (fechar ? apertar : (x) => x)(ligar(decapar(e0, fase, ponta, mm), fase, ponta, borne), borne);
+  e = liga(e, `${fF}@${cxO}`, via('EM1', 1));
+  e = liga(e, `${fFA}@${cxO}`, via('EM1', 2), decapeL1);
+  e = liga(e, `${fFB}@${cxO}`, via('EM1', 3));
+  e = liga(e, `${fN}@${cxO}`, via('EM2', 1));
+  e = liga(e, `${fNA}@${cxO}`, via('EM2', 2));
+  e = liga(e, `${fNB}@${cxO}`, via('EM2', 3));
+  const ligado = energizar(alternarComponente(alternarComponente(e, 'Q1'), q), fase, regras);
+  return { e, ligado, q, cxO, cxA, cxB, pA, pB, fF, fN, via };
+}
+
+describe('modo Livre: emendas (rodada 12)', () => {
+  it('derivacao na octogonal: fase e neutro em conectores de 3 vias acendem as duas lampadas', () => {
+    const { ligado, pA, pB, cxO } = derivacao();
+    const en = energiaLivre(ligado, fase, regras);
+    expect(en.luzes.sort()).toEqual([pA, pB].sort());
+    expect(en.desarmes).toEqual([]);
+    expect(en.avisos.filter((a) => a.onde === cxO)).toEqual([]);
+    expect(inspecionarLivre(ligado, fase, regras).filter((i) => i.pontoId === cxO.slice(3))).toEqual([]);
+    // As duas lampadas no mesmo circuito (o C10).
+    expect(circuitosLivres(ligado, fase, regras)[0].pontos.sort()).toEqual([cxO.slice(3), pA, pB].sort());
+  });
+
+  it('conector cheio recusa mais fio; alavanca aberta e decape curto dao mau contato', () => {
+    let { e, cxO, via } = derivacao();
+    let f;
+    e = tracarEletrodutoLivre(e, fase, cxO, [], colocar(e, 'tomada-10', POS.tomada)[1], 25);
+    [e, f] = fio(e, cxO, e.instalacao.caixas.at(-1).id, 2.5, 'preto');
+    const antes = decapar(e, fase, `${f}@${cxO}`, 11);
+    expect(ligar(antes, fase, `${f}@${cxO}`, via('EM1', 2))).toBe(antes);
+    expect(dicaEmenda(e, `${cxO}/EM1`)).toBe('Conector 3 vias · 3 fios (cheio)');
+    const aberto = derivacao({ fechar: false }).ligado;
+    expect(energiaLivre(aberto, fase, regras).luzes).toHaveLength(2);
+    expect(energiaLivre(aberto, fase, regras).avisos.some((a) => a.tipo === 'aquecimento' && /alavanca/.test(a.texto))).toBe(true);
+    const curto = derivacao({ decapeL1: 4 }).ligado;
+    expect(energiaLivre(curto, fase, regras).avisos.some((a) => a.tipo === 'aquecimento' && /pouco cobre no conector/.test(a.texto))).toBe(true);
+    expect(inspecionarLivre(curto, fase, regras).some((i) => i.tipo === 'aquecimento' && /pouco cobre no conector/.test(i.texto))).toBe(true);
+  });
+
+  it('emenda torcida: sem fita da choque, torcao curta esquenta, com fita fica ok', () => {
+    const base = derivacao();
+    let e = removerFio(base.e, base.fF); // tira a fase do conector EM1
+    const { cxO, fF: _ } = base;
+    let f;
+    [e, f] = fio(e, 'quadro', cxO, 1.5, 'preto');
+    e = ligarPonta(e, `${f}@quadro`, `dj:${base.q}:out`);
+    // Fase nova emendada torcida com um fio que segue para a lampada A (tira o fio da A do conector).
+    const fA = e.montagem.caixas[cxO].ligacoes.find((l) => l.borne === base.via('EM1', 2)).fio;
+    e = desligar(e, fA);
+    e = colocarEmenda(e, cxO, 'torcida');
+    const t = `em:${cxO}:EM3`;
+    e = ligar(decapar(e, fase, `${f}@${cxO}`, 15), fase, `${f}@${cxO}`, `${t}:1`);
+    e = ligar(e, fase, fA, `${t}:1`); // via ocupada: vai para a proxima
+    expect(e.montagem.caixas[cxO].ligacoes.filter((l) => l.borne.startsWith(t)).map((l) => l.borne)).toEqual([`${t}:1`, `${t}:2`]);
+    const ligar2 = (x) => energizar(alternarComponente(alternarComponente(x, 'Q1'), base.q), fase, regras);
+    expect(energiaLivre(ligar2(e), fase, regras).luzes).toEqual([]); // sem torcer nao junta
+    const semFita = torcerEmenda(e, cxO, 'EM3', 1.5);
+    expect(ligar(semFita, fase, `${f}@${cxO}`, `${t}:3`)).toBe(semFita); // torcida nao aceita mais ponta
+    const en = energiaLivre(ligar2(semFita), fase, regras);
+    expect(en.luzes).toContain(base.pA);
+    expect(en.avisos.some((a) => a.tipo === 'choque' && /sem fita/.test(a.texto))).toBe(true);
+    expect(inspecionarLivre(semFita, fase, regras).some((i) => i.tipo === 'choque' && /sem fita isolante/.test(i.texto))).toBe(true);
+    const curta = passarFita(torcerEmenda(e, cxO, 'EM3', 0.4), cxO, 'EM3', 2);
+    const enC = energiaLivre(ligar2(curta), fase, regras);
+    expect(enC.avisos.some((a) => a.tipo === 'aquecimento' && /torção curta/.test(a.texto))).toBe(true);
+    expect(enC.avisos.some((a) => a.tipo === 'choque' && a.onde === cxO)).toBe(false);
+    const ok = passarFita(semFita, cxO, 'EM3', 1.5);
+    expect(energiaLivre(ligar2(ok), fase, regras).avisos.filter((a) => a.onde === cxO)).toEqual([]);
+    expect(dicaEmenda(ok, `${cxO}/EM3`, regras)).toBe('Emenda torcida · 2 fios · com fita ✓');
+    // Tirar uma ponta destorce.
+    expect(desligar(ok, fA).montagem.caixas[cxO].emendas.find((x) => x.id === 'EM3')).toMatchObject({ torcaoS: 0, fitaS: 0 });
+  });
+
+  it('etiqueta no conector, caixa cheia e save v4 (v3 migra)', () => {
+    const { e, cxO } = derivacao();
+    const et = etiquetarItem(e, { tipo: 'emenda', id: `${cxO}/EM1` }, 'fas');
+    expect(dicaEmenda(et, `${cxO}/EM1`)).toBe('Conector 3 vias · FAS + 3 fios (cheio)');
+    // 6 pontas + 2 conectores = 8 de 12: cabe. Com mais 3 conectores de 5 vias (+6): cheia.
+    expect(ocupacaoCaixa(et, fase, cxO, regras)).toMatchObject({ usado: 8, limite: 12, cheia: false });
+    let cheia = et;
+    for (let i = 0; i < 3; i++) cheia = colocarEmenda(cheia, cxO, 'conector', 5);
+    expect(ocupacaoCaixa(cheia, fase, cxO, regras).cheia).toBe(true);
+    expect(inspecionarLivre(cheia, fase, regras).some((i) => i.tipo === 'aviso' && /caixa cheia/.test(i.texto))).toBe(true);
+    expect(orcamentoLivre(cheia, fase, regras).total).toBeGreaterThan(orcamentoLivre(et, fase, regras).total);
+    // Save
+    const mem = new Map();
+    const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    salvarLivre(st, fase.id, et);
+    const lido = carregarLivre(st, fase.id).estado;
+    expect(lido.montagem.caixas[cxO].emendas).toEqual(et.montagem.caixas[cxO].emendas);
+    expect(lido.etiquetas[`em:${cxO}/EM1`]).toBe('FAS');
+    // v3 (sem emendas) abre com as caixas sem emenda.
+    const v3 = JSON.parse(mem.get(`simulador-eletricista:livre:${fase.id}`));
+    v3.versao = 3;
+    for (const c of Object.values(v3.estado.montagem.caixas)) delete c.emendas;
+    mem.set(`simulador-eletricista:livre:${fase.id}`, JSON.stringify(v3));
+    const mig = carregarLivre(st, fase.id).estado;
+    expect(Object.values(mig.montagem.caixas).every((c) => Array.isArray(c.emendas) && !c.emendas.length)).toBe(true);
+  });
+});

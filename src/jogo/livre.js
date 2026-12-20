@@ -5,8 +5,8 @@
 import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO, FOLGA_TOPO_BALCAO_CM } from './obra.js';
 import { QUADRO_ID, PADRAO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, adicionarPassagem, concluirTracado } from './tracado.js';
 import {
-  QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDaCaixa, bornesDoQuadro, encaixarComponente,
-  removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho,
+  QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDoQuadro, encaixarComponente,
+  removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho, bornesDoLugar, emendaDoBorne, VIAS_CONECTOR,
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
@@ -179,6 +179,11 @@ export function catalogoLivre(regras) {
       add({ id: `fio:${s}:${cor}`, categoria: 'fios', grupo: `Fio ${mm2(s)}`, tipo: 'fio', nome: `${mm2(s)} ${NOME_COR[cor] ?? cor}`, preco: regras.precos.fioPorM[s] ?? 0, unidade: '/m', dados: { secaoMm2: s, cor } });
     }
   }
+  // Emendas (rodada 12): so dentro de caixa (o jogador solta na caixa mirada e monta no close).
+  for (const vias of VIAS_CONECTOR) {
+    add({ id: `emenda:conector:${vias}`, categoria: 'emendas', grupo: 'Conector de alavanca', tipo: 'emenda', nome: `Conector ${vias} vias`, preco: L.precos.conector[vias], dados: { tipo: 'conector', vias } });
+  }
+  add({ id: 'emenda:fita', categoria: 'emendas', grupo: 'Emenda torcida', tipo: 'emenda', nome: 'Fita isolante (emenda torcida)', preco: L.precos.fitaPorEmenda, unidade: '/emenda', dados: { tipo: 'torcida' } });
   for (const [k, nome] of Object.entries(FERRAMENTAS_LIVRES)) add({ id: `ferr:${k}`, categoria: 'ferramentas', grupo: 'Ferramentas', tipo: 'ferramenta', nome, preco: null, dados: { ferramenta: k } });
   return itens;
 }
@@ -187,6 +192,7 @@ export const CATEGORIAS_LIVRES = Object.freeze([
   { id: 'pontos', nome: 'Pontos' },
   { id: 'infra', nome: 'Infra' },
   { id: 'fios', nome: 'Fios' },
+  { id: 'emendas', nome: 'Emendas' },
   { id: 'ferramentas', nome: 'Ferramentas' },
 ]);
 /** Barra inicial (teclas 1 a 9). */
@@ -281,7 +287,8 @@ export function colocarPonto(estado, fase, chave, pos, { caixaId = null } = {}) 
 function comModulo(estado, cx, modulo) {
   const m = montagemDe(estado);
   const antes = m.caixas[cx] ?? { ligacoes: [], decapados: {} };
-  const caixa = { modulo: { ...modulo }, ligacoes: [], decapados: antes.decapados ?? {}, fixado: true, espelho: temEspelho(modulo.tipo) };
+  // As emendas da caixa (rodada 12) ficam, com os fios delas.
+  const caixa = { modulo: { ...modulo }, ligacoes: (antes.ligacoes ?? []).filter((l) => String(l.borne).startsWith('em:')), decapados: antes.decapados ?? {}, fixado: true, espelho: temEspelho(modulo.tipo), ...(antes.emendas?.length ? { emendas: antes.emendas } : {}) };
   return sincronizarTipos({ ...estado, montagem: { ...m, caixas: { ...m.caixas, [cx]: caixa } } });
 }
 
@@ -620,11 +627,19 @@ export function redeDoLivre(estado, fase, regras) {
     else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.tugVA });
     else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.chuveiroW });
   }
+  // Emendas (rodada 12): as vias do conector viram um no so; a torcida so junta depois de torcida.
+  for (const [cx, c] of Object.entries(m.caixas)) {
+    for (const em of c.emendas ?? []) {
+      if (em.tipo === 'torcida' && !(em.torcaoS > 0)) continue;
+      const vias = em.tipo === 'conector' ? em.vias : 3;
+      for (let n = 1; n <= vias; n++) ponte(`em:${cx}:${em.id}:${n}`, `EM:${cx}:${em.id}`);
+    }
+  }
   // Fios: as duas pontas ligadas (e descascadas: sem descascar a isolacao nao faz contato).
   const ligacoes = [];
   const validos = new Map();
   const bornesOk = (onde) => {
-    if (!validos.has(onde)) validos.set(onde, new Set((onde === QUADRO ? bornesDoQuadro(estado) : bornesDaCaixa(estado, onde)).map((k) => k.id)));
+    if (!validos.has(onde)) validos.set(onde, new Set(bornesDoLugar(estado, onde).map((k) => k.id)));
     return validos.get(onde);
   };
   const pontaEm = new Map();
@@ -734,14 +749,34 @@ export function energiaLivre(estado, fase, regras) {
   const { idealMinMm, idealMaxMm, folgaMm } = regras.montagem.decape;
   const corrente = (fio) => r.condutores[String(fio).split('@')[0]]?.correnteA ?? 0;
   const nomeLugar = (onde) => (onde === QUADRO ? 'Quadro' : onde === LUGAR_PADRAO ? 'Padrão' : NOME_PONTO[estado.instalacao.pontos.find((p) => idCaixa(p.id) === onde)?.tipo] ?? 'Caixa');
+  const emendaDe = (l) => {
+    const id = emendaDoBorne(l.borne);
+    return id ? (m.caixas[l.onde]?.emendas ?? []).find((e) => e.id === id) ?? null : null;
+  };
   for (const l of r.ligacoes) {
     const v = V(l.borne);
     const fioId = String(l.fio).split('@')[0];
+    const em = emendaDe(l);
+    if (em?.tipo === 'torcida') continue; // a emenda torcida tem as regras dela (abaixo)
+    const ondeFica = em ? 'no conector' : 'no borne';
     if (l.decapeMm > idealMaxMm + folgaMm && v != null && v >= L.limiteChoqueV) avisos.push({ tipo: 'choque', onde: l.onde, texto: `${nomeLugar(l.onde)}: o fio ${fioId} está descascado ${l.decapeMm} mm — cobre exposto energizado, dá choque.` });
     if (corrente(l.fio) > 0.01 && (!l.apertado || (l.decapeMm > 0 && l.decapeMm < idealMinMm - folgaMm))) {
-      avisos.push({ tipo: 'aquecimento', onde: l.onde, texto: `${nomeLugar(l.onde)}: o fio ${fioId} ${!l.apertado ? 'está com o parafuso frouxo' : 'tem pouco cobre no borne'} — mau contato, esquenta.` });
+      avisos.push({ tipo: 'aquecimento', onde: l.onde, texto: `${nomeLugar(l.onde)}: o fio ${fioId} ${!l.apertado ? (em ? 'está com a alavanca do conector aberta' : 'está com o parafuso frouxo') : `tem pouco cobre ${ondeFica}`} — mau contato, esquenta.` });
     }
     if (l.decapeMm <= 0) avisos.push({ tipo: 'aquecimento', onde: l.onde, texto: `${nomeLugar(l.onde)}: o fio ${fioId} entrou no borne sem descascar — não faz contato.` });
+  }
+  // Emenda torcida: sem fita (ou pouca) = cobre exposto (choque se tiver tensao); torcao curta = mau contato.
+  const T = regras.montagem.emendas.torcida;
+  for (const [cx, c] of Object.entries(m.caixas)) {
+    for (const em of c.emendas ?? []) {
+      if (em.tipo !== 'torcida' || !(em.torcaoS > 0)) continue;
+      const ligs = r.ligacoes.filter((l) => l.onde === cx && emendaDoBorne(l.borne) === em.id);
+      if (!ligs.length) continue;
+      const v = V(`EM:${cx}:${em.id}`);
+      if ((em.fitaS || 0) < T.fitaMinS && v != null && v >= L.limiteChoqueV) avisos.push({ tipo: 'choque', onde: cx, texto: `${nomeLugar(cx)}: emenda torcida ${(em.fitaS || 0) > 0 ? 'com pouca fita' : 'sem fita'} — cobre exposto com ${Math.round(v)} V, dá choque.` });
+      const comCorrente = ligs.some((l) => corrente(l.fio) > 0.01);
+      if (comCorrente && (em.torcaoS < T.torcaoMinS || ligs.some((l) => l.decapeMm > 0 && l.decapeMm < idealMinMm - folgaMm))) avisos.push({ tipo: 'aquecimento', onde: cx, texto: `${nomeLugar(cx)}: emenda torcida ${em.torcaoS < T.torcaoMinS ? 'com torção curta' : 'com pouco cobre'} — mau contato, esquenta.` });
+    }
   }
   for (const id of fiosQuentes) {
     const f = fios.find((k) => k.id === id);
@@ -829,6 +864,7 @@ export function orcamentoLivre(estado, fase, regras) {
   for (const c of estado.instalacao.caixas || []) {
     const mod = m.caixas[c.id]?.modulo ?? null;
     itens.pontos += precoPonto({ caixa: c.tipo, modulo: mod }, regras);
+    for (const em of m.caixas[c.id]?.emendas ?? []) itens.pontos += em.tipo === 'conector' ? regras.livre.precos.conector[em.vias] ?? 0 : regras.livre.precos.fitaPorEmenda ?? 0;
   }
   for (const t of m.quadro.trilho) itens.quadro += precoComponente(t.componente, regras);
   for (const e of estado.instalacao.eletrodutos) itens.eletrodutos += comprimentoM(e) * (regras.precos.eletrodutoPorM[e.diametroMm] ?? 0);
@@ -842,11 +878,23 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v2 (rodada 7): casa do zero (quadro do jogador em livre.quadro, padrao de entrada como fonte, sem geral automatico).
 // Save v1 (quadro e geral automaticos) e descartado: carregarLivre devolve { reiniciado: true } e o jogo avisa.
 // v3 (rodada 11): estado.etiquetas (etiqueta de fio, caixa, modulo, conduite e quadro). v2 migra (etiquetas vazias).
-export const VERSAO_LIVRE = 3;
-/** Save v2 -> v3: mesmo estado, com etiquetas vazias. Outras versoes: iguais. */
+// v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
+export const VERSAO_LIVRE = 4;
+/** Save v2 -> v3 (etiquetas vazias) -> v4 (emendas vazias nas caixas). Outras versoes: iguais. */
 export function migrarLivre(s) {
-  if (s?.versao === 2 && obj(s.estado)) return { ...s, versao: 3, estado: { ...s.estado, etiquetas: {} } };
+  if (s?.versao === 2 && obj(s.estado)) s = { ...s, versao: 3, estado: { ...s.estado, etiquetas: {} } };
+  if (s?.versao === 3 && obj(s.estado)) {
+    const cxs = obj(s.estado.montagem?.caixas) ? s.estado.montagem.caixas : null;
+    const caixas = cxs && Object.fromEntries(Object.entries(cxs).map(([k, c]) => [k, obj(c) ? { ...c, emendas: [] } : c]));
+    s = { ...s, versao: 4, estado: { ...s.estado, ...(caixas ? { montagem: { ...s.estado.montagem, caixas } } : {}) } };
+  }
   return s;
+}
+/** Emendas validas vindas do save (o resto sai). */
+function emendasDoSave(lista) {
+  if (!Array.isArray(lista)) return [];
+  return lista.filter((e) => obj(e) && /^EM\d+$/.test(e.id) && ((e.tipo === 'conector' && VIAS_CONECTOR.includes(e.vias)) || e.tipo === 'torcida'))
+    .map((e) => (e.tipo === 'conector' ? { id: e.id, tipo: e.tipo, vias: e.vias } : { id: e.id, tipo: e.tipo, torcaoS: Number(e.torcaoS) || 0, fitaS: Number(e.fitaS) || 0 }));
 }
 export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
@@ -884,7 +932,8 @@ export function carregarLivre(storage, faseId) {
     if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm };
+    const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm };
   } catch {
     return null;
   }

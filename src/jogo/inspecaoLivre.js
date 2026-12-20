@@ -2,7 +2,7 @@
 // Puro (sem three.js, sem DOM). Reaproveita verificarMontagem (bornes, decape, aperto, polaridade, terra, neutro no
 // interruptor), normaComodos (minimos por comodo) e as regras do motor (secao minima, capacidade, DR em area
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
-import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor } from './montagem.js';
+import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro } from './livre.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
@@ -108,6 +108,35 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const el of estado.instalacao.eletrodutos) {
     const c = curvasDoEletroduto(el);
     if (c.excede) add('fora_da_norma', `Conduíte ${el.id}: ${c.curvas} curvas (${c.graus}°) entre caixas — a NBR 5410 pede no máximo ${TRACADO.curvasMaxEntreCaixas} de 90°. Ponha uma caixa de passagem no meio.`);
+  }
+
+  // ---------- emendas (rodada 12): so dentro de caixa (por construcao), caixa cheia, torcida sem fita ----------
+  const T = regras.montagem.emendas.torcida;
+  const { idealMinMm, folgaMm } = regras.montagem.decape;
+  for (const [cx, c] of Object.entries(m.caixas)) {
+    const p = porId.get(cx.slice(3));
+    if (!p) continue;
+    const lugar = `${NOME_PONTO[p.tipo] ?? 'Caixa'} ${p.id}`;
+    const oc = ocupacaoCaixa(estado, fase, cx, regras);
+    if (oc.cheia) add('aviso', `${lugar}: caixa cheia (${oc.pontas} pontas de fio${oc.conectores ? ` + ${oc.conectores} de conector` : ''}${c.modulo ? ' + módulo' : ''} = ${oc.usado}; a caixa ${(estado.instalacao.caixas || []).find((k) => k.id === cx)?.tipo ?? ''} comporta ${oc.limite}). Fios apertados esquentam: use uma caixa maior ou de passagem.`, { pontoId: p.id });
+    for (const em of c.emendas ?? []) {
+      const ligs = c.ligacoes.filter((l) => emendaDoBorne(l.borne) === em.id);
+      if (!ligs.length) continue;
+      const curto = ligs.some((l) => (Number(c.decapados?.[l.fio]) || 0) > 0 && (Number(c.decapados?.[l.fio]) || 0) < idealMinMm - folgaMm);
+      const semDecape = ligs.some((l) => !(Number(c.decapados?.[l.fio]) > 0));
+      if (em.tipo === 'conector') {
+        if (ligs.some((l) => !l.apertado)) add('aquecimento', `${lugar}: conector ${em.vias} vias com alavanca aberta — mau contato, esquenta. Feche a alavanca de cada via.`, { pontoId: p.id });
+        if (semDecape) add('aquecimento', `${lugar}: fio no conector sem descascar — não faz contato.`, { pontoId: p.id });
+        else if (curto) add('aquecimento', `${lugar}: fio com pouco cobre no conector (o ideal é ${idealMinMm} a ${regras.montagem.decape.idealMaxMm} mm) — mau contato.`, { pontoId: p.id });
+        continue;
+      }
+      if (!(em.torcaoS > 0)) {
+        if (ligs.length >= 2) add('incompleto', `${lugar}: emenda com ${ligs.length} pontas ainda sem torcer — segure "Torcer" no close.`, { pontoId: p.id });
+        continue;
+      }
+      if ((em.fitaS || 0) < T.fitaMinS) add('choque', `${lugar}: emenda torcida ${(em.fitaS || 0) > 0 ? 'com pouca fita' : 'sem fita isolante'} — cobre exposto, dá choque. Segure "Fita" até cobrir.`, { pontoId: p.id });
+      if (em.torcaoS < T.torcaoMinS || curto || semDecape) add('aquecimento', `${lugar}: emenda torcida ${em.torcaoS < T.torcaoMinS ? 'com torção curta' : 'com pouco cobre'} — mau contato e aquecimento.`, { pontoId: p.id });
+    }
   }
 
   // ---------- energia ao vivo (o que esta acontecendo agora) ----------
