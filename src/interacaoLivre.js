@@ -177,7 +177,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       let alvoDet = null;
       let nome = '';
       if (alvo?.fioPonta) [alvoDet, nome] = [fioDaPontaId(alvo.fioPonta), `fio ${fioDaPontaId(alvo.fioPonta)}`];
-      else if (alvo?.tipo === 'eletroduto') [alvoDet, nome] = [estado().livre.fios.filter((k) => k.eletrodutos.includes(alvo.id)).map((k) => k.id), `conduíte ${alvo.id}`];
+      else if (alvo?.tipo === 'eletroduto' && !(no && no !== QUADRO_ID && no !== PADRAO_ID)) [alvoDet, nome] = [estado().livre.fios.filter((k) => k.eletrodutos.includes(alvo.id)).map((k) => k.id), `conduíte ${alvo.id}`];
       else if (no === PADRAO_ID) [alvoDet, nome] = ['PADRAO:F', 'padrão'];
       else if (no === QUADRO_ID && estado().livre?.quadro) [alvoDet, nome] = [QUADRO, 'quadro'];
       else if (no && no !== QUADRO_ID) [alvoDet, nome] = [no, nomeLugar(no)];
