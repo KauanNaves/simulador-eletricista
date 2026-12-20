@@ -630,6 +630,8 @@ async function rabichoNoBocal(g, tag) {
   await g.clicar();
   await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 });
   await espera(400);
+  // O bocal vem parafusado: solta o modulo para mexer nos fios (como nas emendas da rodada 12).
+  await g.botao('.close-ui [data-acao="soltar-modulo"]');
   await g.botao('.close-ui [data-item="emenda:conector:3"]');
   ok((await g.montagem()).caixas[cxL]?.emendas?.map((e) => e.vias).join() === '5,3', `${tag} rabicho: conectores 5 e 3 vias na octogonal da luz`);
   await sim(({ cxL, f }) => { window.sim.ligarPonta(`${f.F}@${cxL}`, `em:${cxL}:EM1:1`); window.sim.ligarPonta(`${f.N}@${cxL}`, `em:${cxL}:EM2:1`); }, { cxL, f });
@@ -647,8 +649,12 @@ async function rabichoNoBocal(g, tag) {
     s.ligarPonta(`${rF}@${cxL}#1`, `em:${cxL}:EM1:2`); s.ligarPonta(`${rF}@${cxL}#2`, `mod:${cxL}:F`);
     s.ligarPonta(`${rN}@${cxL}#1`, `em:${cxL}:EM2:2`); s.ligarPonta(`${rN}@${cxL}#2`, `mod:${cxL}:N`);
   }, { cxL, rF, rN });
+  // Disjuntor desligado so para a captura (a lampada acesa ofusca o close); a Mao mostra a dica no mouse.
+  await sim((q) => window.sim.acionar(q), ids.qn);
+  await g.ferramenta('mao');
   await espera(400);
-  const a = (await g.estadoClose()).alvos.find((k) => k.tipo === 'ponta' && k.id === `${rF}@${cxL}#2`);
+  const alvos = (await g.estadoClose()).alvos.filter((k) => (k.tipo === 'fio' || k.tipo === 'ponta') && k.id.startsWith(`${rF}@`));
+  const a = alvos.find((k) => k.id.endsWith('#2')) ?? alvos[0];
   if (a) { await page.mouse.move(a.x - 3, a.y - 3); await page.mouse.move(a.x, a.y); await espera(250); }
   const dicaClose = (await g.estadoClose()).dica ?? '';
   ok(/Rabicho 1,5 mm² preto · 20 cm/.test(dicaClose), `${tag} rabicho: no close, o mouse na ponta mostra "${dicaClose}"`);
@@ -658,6 +664,7 @@ async function rabichoNoBocal(g, tag) {
     nota(`captura ${CAPTURAS13}/rabicho-no-close.png`);
   }
   await g.sairDoClose();
+  await sim((q) => window.sim.acionar(q), ids.qn);
   ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} rabicho: conector 5 vias → rabicho → bocal, a lâmpada acende`);
   // Remover: mirando a ponta de um fio, tira o fio inteiro (Ctrl+Z volta).
   const extra = await sim(({ cxL }) => { const id = window.sim.fio(2.5, 'preto', 'quadro', cxL); window.sim.etiquetar({ tipo: 'fio', id }, 'TESTE'); return id; }, { cxL });
