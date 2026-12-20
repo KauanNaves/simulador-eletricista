@@ -627,6 +627,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     vm: () => ultimoVm,
     abrirEtiqueta: (item) => abrirEtiqueta(item ?? itemMirado()),
     itemMirado: () => itemMirado(),
+    itemDaBarra: () => item(),
     painelAberto,
     destruir() {
       document.removeEventListener('mousedown', aoMouse);

@@ -125,7 +125,10 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     interacao.avisar(v ? 'Lanterna ligada.' : 'Lanterna desligada.', 1000);
     return livre3d.lanterna;
   }
-  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora });
+  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora, fioDaBarra: () => {
+    const it = interacao.itemDaBarra?.();
+    return it?.tipo === 'fio' ? it.dados : null;
+  } });
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {

@@ -336,6 +336,22 @@ export function botoesDoLugar(desc) {
   return [...soltar, ...(desc.pedeEspelho ? [{ id: 'espelho', texto: desc.espelho ? 'Espelho ✓' : 'Encaixar espelho', ativo: !desc.espelho }] : [])];
 }
 
+/**
+ * Botoes do rabicho (Livre, rodada 13): "Rabicho" cria um pedaco curto com as duas pontas soltas neste lugar (bitola e
+ * cor do fio escolhido na barra; sem fio na barra, 1,5 mm² preto), o comprimento troca de 5 em 5 cm e "Tirar rabicho"
+ * tira o ultimo. Nao aparece com o modulo parafusado nem com a tampa do quadro fechada.
+ */
+export function botoesRabicho(desc, { livre = false, fio = null, comprimentoCm = 20 } = {}) {
+  if (!livre || desc.fixado || (desc.onde === QUADRO && desc.tampa)) return [];
+  const f = fio ?? { secaoMm2: 1.5, cor: 'preto' };
+  const tem = (desc.fios ?? []).some((k) => k.rabicho);
+  return [
+    { id: 'rabicho', texto: `Rabicho ${String(f.secaoMm2).replace('.', ',')} ${f.cor}`, ativo: true },
+    { id: 'rabicho-cm', texto: `${comprimentoCm} cm`, ativo: true },
+    ...(tem ? [{ id: 'remover-rabicho', texto: 'Tirar rabicho', ativo: true }] : []),
+  ];
+}
+
 /** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */
 export function motivoNaoFixar(desc) {
   if (!desc.modulo) return 'Encaixe um módulo primeiro.';
