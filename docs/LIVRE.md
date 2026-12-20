@@ -139,3 +139,27 @@ circuito (seção mínima, disjuntor maior que o fio, DR em área molhada, cores
 - **Remover**: clique tira a peça mirada. **Ctrl+Z** desfaz.
 - Tela limpa: mira, barra compacta, dica curta perto da mira (some sozinha), ☰ no canto (som, ajuda/teclas, inspeção,
   sair). Orçamento discreto. Painéis grandes só por tecla/botão, Esc fecha. FPS só com `?dev=1`.
+
+## Emendas (rodada 12)
+Pedido do Kauan: "e quando eu quiser derivar um fio?". Antes só dava para derivar pelo borne de módulo (até 2 fios por
+borne); caixa sem módulo (octogonal, 4×4 vazia, passagem) não tinha como emendar. Regras: `VALIDACAO.md` itens 110–117.
+
+- **Modelo** (`montagem.js`): `montagem.caixas[cx].emendas = [{ id: 'EM1', tipo: 'conector', vias } | { id, tipo: 'torcida',
+  torcaoS, fitaS }]`. Cada via é um borne `em:<cx>:<emenda>:<n>` (1 fio por via; `ligar` numa via ocupada vai para a
+  próxima livre; todas ocupadas recusa). `colocarEmenda`, `removerEmenda`, `torcerEmenda`, `passarFita`,
+  `bornesDasEmendas`, `bornesDoLugar`, `ocupacaoCaixa`. `apertar(via)` = fechar a alavanca. Trocar o módulo não mexe nas
+  emendas. `bornesDaCaixa` continua só com os bornes do módulo (a `verificarMontagem` da Obra guiada não muda).
+- **Rede** (`livre.js`): as vias da emenda ligam num nó `EM:<cx>:<emenda>` (torcida: só depois de torcer). Avisos ao vivo:
+  alavanca aberta / pouco cobre (mau contato), torcida sem fita com tensão (choque), torção curta (mau contato).
+- **Inspeção**: caixa cheia, alavanca aberta, decape no conector, torcida sem torcer / sem fita / torção curta.
+- **Close** (qualquer caixa, com ou sem módulo, enquanto aberta): a barra de baixo tem Conector 2/3/5 vias e "Emenda
+  torcida + fita". Descasca (~11 mm), arrasta (ou toca) a ponta até uma via, **toca na alavanca laranja** (clique).
+  Torcida: leva 2–3 pontas, **segura a Mão na emenda** (torcer) e segura de novo (fita). "Tirar emenda" tira a última;
+  Ctrl+Z desfaz como o resto do close.
+- **Material**: item da categoria Emendas + clique numa caixa = solta a emenda nela e abre o close.
+- **3D**: conector com corpo translúcido e alavancas laranja (fechada deitada, aberta levantada); torcida com cobre e
+  fita preta que cresce com o tempo segurado. Só caixas (geometria simples, igual em todos os perfis).
+- **Save v4** (`VERSAO_LIVRE = 4`): v3 migra (caixas sem emenda). Etiqueta da emenda: `estado.etiquetas['em:<cx>/<id>']`.
+- **Limitações**: só no Livre (a Obra guiada não tem emendas); emenda torcida até 3 pontas; a posição da emenda na caixa
+  é automática (lado a lado); "Tirar emenda" tira sempre a última.
+
