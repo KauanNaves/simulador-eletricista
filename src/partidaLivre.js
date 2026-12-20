@@ -112,6 +112,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   // Rodada 17: tipo de fornecimento (casa nova: escolhe antes de construir; menu ☰: troca e reinicia a energia).
   const padraoForn = regras.livre.fornecimento?.padrao ?? 'bi127';
   const tiposForn = [padraoForn, ...FORNECIMENTOS.filter((t) => t !== padraoForn)].map((id) => dadosFornecimento(regras, id));
+  let avisoInicial = null;
   const escolhaForn = criarEscolhaFornecimento(raizHud, {
     tipos: tiposForn,
     aoAbrir: (v) => aoPainel(v),
@@ -124,7 +125,9 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         interacao.avisar(`Fornecimento: ${nome}. A energia foi reiniciada (o quadro ficou desligado).`, 4200);
       } else {
         jogo.aplicar(() => criarEstadoLivre(fase, { fornecimento: tipo }));
-        interacao.avisar(`Casa ${nome}. A energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).`, 4800);
+        // Aviso pendente do iniciar (save antigo reiniciado) tem prioridade.
+        interacao.avisar(avisoInicial ?? `Casa ${nome}. A energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).`, avisoInicial ? 6000 : 4800);
+        avisoInicial = null;
       }
       interacao.redesenhar();
     },
@@ -288,6 +291,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     interacao.redesenhar();
     // Rodada 17: casa nova = escolher o fornecimento antes de construir.
     if (!save?.estado) {
+      avisoInicial = aviso;
       escolhaForn.abrir();
       if (aviso) interacao.avisar(aviso, 6000);
     } else interacao.avisar(aviso ?? (jogo.estado.livre?.quadro ? (toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.')

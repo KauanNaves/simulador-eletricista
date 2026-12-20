@@ -171,7 +171,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const p = no && no !== QUADRO_ID && no !== PADRAO_ID && moduloDe(no)?.tipo === 'tomada' ? pontoDaCaixa(no) : null;
       if (!p) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
       const t = testarTomada(med, p.id, opcMed);
-      return { ferramenta: 'testador', leds: t.leds, leitura: t.tensaoTexto ? `${t.tensaoTexto} · ${t.texto}` : t.texto, tensaoV: t.tensaoV, alerta: t.id !== 'correta', sub: 'Legenda: F–N · F–T · N–T', diagnostico: t.id };
+      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: t.id !== 'correta', sub: `${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
     }
     if (f === 'detector') {
       let alvoDet = null;
@@ -650,7 +650,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
     if (f === 'multimetro' || f === 'detector' || f === 'testador') {
       const v = vmMedicaoMundo ?? {};
-      if (f === 'testador') return { texto: v.diagnostico ? `Testador: ${v.leitura} — ${clique.toLowerCase()} para ver a legenda` : 'Testador de tomada: mire numa tomada' };
+      if (f === 'testador') return { texto: v.diagnostico ? `Testador: ${v.tensaoTexto ? `${v.tensaoTexto} · ` : ''}${v.leitura} — ${clique.toLowerCase()} para ver a legenda` : 'Testador de tomada: mire numa tomada' };
       if (f === 'detector') return { texto: v.alvo ? `Detector ${v.aceso ? '● TENSÃO' : '○ sem tensão'} · ${v.sub}${noMirado() && noMirado() !== PADRAO_ID ? ` — ${clique.toLowerCase()}: medir de perto` : ''}` : 'Detector: aponte para um fio, caixa ou quadro' };
       if ((medicao?.modo ?? 'V') === 'A') return { texto: v.leitura ? `Alicate ${v.sub}: ${v.leitura}` : 'Alicate: mire num fio' };
       const no = noMirado();
