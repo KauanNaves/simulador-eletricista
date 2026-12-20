@@ -8,9 +8,11 @@ import {
   QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDoQuadro, encaixarComponente,
   removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho, bornesDoLugar, emendaDoBorne, VIAS_CONECTOR,
   PADRAO_LUGAR, FUROS_BARRAMENTO, POLOS_PENTE, PASSO_FURO_MM, pinosDoPente, bornesDoBarramento, GEOMETRIA_QUADRO,
+  fasesDoPadrao,
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
+import { polar, comoCx, subtrair, abs } from './complexo.js';
 import { etiquetasDoSave } from './etiquetas.js';
 
 export const MODO_LIVRE = 'livre';
@@ -113,8 +115,13 @@ export const PONTOS_LIVRES = Object.freeze({
   'luz-teto-led-15': { nome: 'Lâmpada LED 15 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 15, lampada: 'led' }, onde: 'laje' },
   'luz-teto-inc-60': { nome: 'Lâmpada incandescente 60 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 60, lampada: 'incandescente' }, onde: 'laje' },
   'plafon-led-18': { nome: 'Plafon LED 18 W', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'plafon', potenciaW: 18, lampada: 'led' }, onde: 'laje' },
+  // Rodada 17 (127/220 V): incandescente de uma tensao so (as outras lampadas sao bivolt).
+  'luz-teto-inc-127': { nome: 'Lâmpada incandescente 100 W 127 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 100, lampada: 'incandescente', tensaoV: 127 }, onde: 'laje' },
+  'luz-teto-inc-220': { nome: 'Lâmpada incandescente 100 W 220 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 100, lampada: 'incandescente', tensaoV: 220 }, onde: 'laje' },
   arandela: { nome: 'Arandela (lâmpada na parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal' }, onde: 'parede' },
-  chuveiro: { nome: 'Chuveiro', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
+  // Rodada 17: chuveiro 220 V (o de antes: 5500 W; no bifasico liga em F1 + F2, sem neutro) ou 127 V (5400 W, F + N).
+  chuveiro: { nome: 'Chuveiro 220 V (5500 W)', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
+  'chuveiro-127': { nome: 'Chuveiro 127 V (5400 W)', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro', tensaoV: 127 }, onde: 'parede' },
   'caixa-4x2': { nome: 'Caixa 4×2', tipo: 'caixa', caixa: '4x2', modulo: null, onde: 'parede' },
   'caixa-4x4': { nome: 'Caixa 4×4', tipo: 'caixa', caixa: '4x4', modulo: null, onde: 'parede' },
   'caixa-octogonal': { nome: 'Octogonal de laje', tipo: 'caixa', caixa: 'octogonal', modulo: null, onde: 'qualquer' },
@@ -237,9 +244,44 @@ export const BARRA_PADRAO = Object.freeze(['ferr:mao', 'quadro:12', 'dj:2:C:40',
 // ---------- estado ----------
 export function criarEnergia() {
   // padrao: disjuntor do padrao de entrada (a concessionaria entrega ligado). O geral do quadro e um componente.
-  return { padrao: 'ligado', componentes: {}, interruptores: {}, aparelhos: {}, eventos: 0, ultimo: null };
+  // queimados (rodada 17): aparelho/chuveiro/lampada que levou tensao demais (fica parado ate trocar).
+  return { padrao: 'ligado', componentes: {}, interruptores: {}, aparelhos: {}, queimados: {}, eventos: 0, ultimo: null };
 }
-export function criarEstadoLivre(fase) {
+
+// ---------- fornecimento (rodada 17: 127/220 V) ----------
+/** Tipos de fornecimento: 'bi127' (127/220 V bifasico, padrao Cemig/MG) e 'mono220' (220 V monofasico, o de antes). */
+export const FORNECIMENTOS = Object.freeze(['bi127', 'mono220']);
+/** Fornecimento do estado (sem nada = 'mono220': saves e testes antigos). */
+export const fornecimentoDe = (estado) => (FORNECIMENTOS.includes(estado?.livre?.fornecimento) ? estado.livre.fornecimento : 'mono220');
+/** Dados do fornecimento: { id, nome, detalhe, fases, faseNeutroV, faseFaseV }. */
+export function dadosFornecimento(regras, id) {
+  const t = regras.livre.fornecimento?.tipos?.[id] ?? (id === 'bi127' ? { nome: '127/220 V bifásico', fases: 2, faseNeutroV: 127, faseFaseV: 220 } : { nome: '220 V monofásico', fases: 1, faseNeutroV: 220 });
+  return { id, ...t };
+}
+/**
+ * Troca o fornecimento (menu ☰): reinicia a energia (padrao ligado, tudo do quadro desligado, sem queimados) e tira
+ * as pontas ligadas em bornes do padrao que deixaram de existir (F2 ao voltar para monofasico).
+ */
+export function definirFornecimento(estado, tipo) {
+  if (!FORNECIMENTOS.includes(tipo)) return estado;
+  const novo = comLivre(estado, (l) => ({ ...l, fornecimento: tipo, energia: criarEnergia() }));
+  const m = montagemDe(novo);
+  const pd = m.caixas?.[PADRAO_LUGAR];
+  if (!pd) return novo;
+  const ok = new Set(bornesDoLugar(novo, PADRAO_LUGAR).map((b) => b.id));
+  const ligacoes = (pd.ligacoes ?? []).filter((l) => ok.has(l.borne));
+  if (ligacoes.length === (pd.ligacoes ?? []).length) return novo;
+  return { ...novo, montagem: { ...m, caixas: { ...m.caixas, [PADRAO_LUGAR]: { ...pd, ligacoes } } } };
+}
+const rotuloTensao = (t) => (t === 'bivolt' ? 'bivolt' : `${t} V`);
+/** Tensao nominal de um aparelho da lista nesta casa (na 220 V monofasica os de 127 V viram 220 V). */
+function tensaoDoAparelho(ap, fornecimento) {
+  const t = ap?.tensaoV ?? 'bivolt';
+  if (t === 'bivolt') return 'bivolt';
+  return fornecimento === 'mono220' ? 220 : Number(t);
+}
+
+export function criarEstadoLivre(fase, { fornecimento = null } = {}) {
   return {
     faseId: fase.id,
     modo: MODO_LIVRE,
@@ -248,7 +290,7 @@ export function criarEstadoLivre(fase) {
     instalacao: { pontos: [], caixas: [], circuitos: [], eletrodutos: [] },
     montagem: criarMontagem(),
     teste: null,
-    livre: { fios: [], energia: criarEnergia(), quadro: null },
+    livre: { fios: [], energia: criarEnergia(), quadro: null, ...(FORNECIMENTOS.includes(fornecimento) ? { fornecimento } : {}) },
     etiquetas: {},
   };
 }
@@ -672,6 +714,13 @@ export function alternarAparelho(estado, pontoId, regras = null) {
   const mod = montagemDe(estado).caixas[idCaixa(pontoId)]?.modulo;
   if (!mod || (mod.tipo !== 'tomada' && mod.tipo !== 'tomada-dupla' && mod.tipo !== 'chuveiro')) return estado;
   const atual = aparelhoLigado(estado, pontoId, mod);
+  // Rodada 17: trocar/desligar o aparelho tira o queimado (aparelho novo / resistencia trocada).
+  if (livreDe(estado).energia.queimados?.[pontoId]) {
+    estado = comEnergia(estado, (en) => {
+      const { [pontoId]: _q, ...queimados } = en.queimados ?? {};
+      return { ...en, queimados };
+    });
+  }
   // Rodada 16: na tomada a Mao passa pelos aparelhos (regras.livre.aparelhos.lista) e volta para "nenhum".
   const lista = mod.tipo !== 'chuveiro' ? regras?.livre?.aparelhos?.lista ?? [] : [];
   if (lista.length) {
@@ -682,12 +731,24 @@ export function alternarAparelho(estado, pontoId, regras = null) {
   }
   return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: !atual } }));
 }
-/** Aparelho na tomada: { id, nome, potenciaW } (true dos saves antigos = generico de tugVA) ou null. */
+/**
+ * Aparelho na tomada: { id, nome ('Micro-ondas 127 V'), potenciaW, tensaoV: 127|220|'bivolt' } (true dos saves antigos =
+ * generico de tugVA, bivolt) ou null.
+ */
 export function aparelhoDaTomada(estado, pontoId, regras) {
   const v = livreDe(estado).energia.aparelhos[pontoId];
   if (!v) return null;
-  if (v === true) return { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
-  return (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === v) ?? { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA };
+  const generico = { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA, tensaoV: 'bivolt' };
+  if (v === true) return generico;
+  const a = (regras.livre.aparelhos?.lista ?? []).find((k) => k.id === v);
+  if (!a) return generico;
+  const tensaoV = tensaoDoAparelho(a, fornecimentoDe(estado));
+  return { ...a, nomeBase: a.nome, nome: `${a.nome} ${rotuloTensao(tensaoV)}`, tensaoV };
+}
+/** Chuveiro: { tensaoV: 127|220, potenciaW } (sem tensao no modulo = 220 V / 5500 W, o de antes). */
+export function dadosChuveiro(mod, regras) {
+  const t = Number(mod?.tensaoV) === 127 ? 127 : 220;
+  return { tensaoV: t, potenciaW: t === 127 ? regras.livre.cargas.chuveiro127W ?? 5400 : regras.livre.cargas.chuveiroW };
 }
 function aparelhoLigado(estado, pontoId, mod) {
   const v = livreDe(estado).energia.aparelhos[pontoId];
@@ -710,16 +771,25 @@ export function redeDoLivre(estado, fase, regras) {
   const L = regras.livre;
   const en = livreDe(estado).energia;
   const m = montagemDe(estado);
-  const V = Number(fase.tensaoV) || 220;
-  const rede = { fixos: { 'REDE:F': V, 'REDE:N': 0, TERRA: 0 }, condutores: [], chaves: [], cargas: [], protecoes: [] };
+  const forn = fornecimentoDe(estado);
+  const bi = forn === 'bi127';
+  // Rodada 17: bifasico 127/220 V = F1 127∠0° e F2 127∠-120° (F1-F2 = 220 V); monofasico = 220 V da fase (o de antes).
+  const V = bi ? dadosFornecimento(regras, forn).faseNeutroV : Number(fase.tensaoV) || 220;
+  const ang = L.fornecimento?.angulosGraus ?? [0, -120, 120];
+  const fixos = { 'REDE:F': V, 'REDE:N': 0, TERRA: 0 };
+  if (bi) fixos['REDE:F2'] = polar(V, ang[1]);
+  const rede = { fixos, condutores: [], chaves: [], cargas: [], protecoes: [] };
   const ponte = (a, b) => rede.condutores.push({ id: `ponte:${a}|${b}`, a, b });
-  // Padrao de entrada (concessionaria): disjuntor do padrao na fase; neutro e terra (haste) direto. E a UNICA fonte:
-  // sem fio do padrao ate o quadro, nada energiza.
-  rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: (en.padrao ?? 'ligado') === 'ligado' });
-  rede.protecoes.push({ id: PADRAO_LIVRE, correnteA: L.padrao.disjuntorA, chaves: ['PADRAO:1'] });
+  // Padrao de entrada (concessionaria): disjuntor do padrao na fase (bifasico: 2P em F1 e F2); neutro e terra (haste)
+  // direto. E a UNICA fonte: sem fio do padrao ate o quadro, nada energiza.
+  const padraoLigado = (en.padrao ?? 'ligado') === 'ligado';
+  rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: padraoLigado });
+  if (bi) rede.chaves.push({ id: 'PADRAO:2', a: 'REDE:F2', b: 'PADRAO:F2', fechada: padraoLigado });
+  rede.protecoes.push({ id: PADRAO_LIVRE, correnteA: L.padrao.disjuntorA, chaves: bi ? ['PADRAO:1', 'PADRAO:2'] : ['PADRAO:1'] });
   ponte('REDE:N', 'PADRAO:N');
   // Rodada 16: o padrao e um lugar com 3 bornes (saida do disjuntor do padrao, neutro e haste). Nada liga sozinho.
   ponte(`mod:${PADRAO_LUGAR}:F`, 'PADRAO:F');
+  if (bi) ponte(`mod:${PADRAO_LUGAR}:F2`, 'PADRAO:F2');
   ponte(`mod:${PADRAO_LUGAR}:N`, 'PADRAO:N');
   ponte(`mod:${PADRAO_LUGAR}:PE`, 'TERRA');
   const temQuadro = !!livreDe(estado).quadro;
@@ -748,6 +818,11 @@ export function redeDoLivre(estado, fase, regras) {
     rede.protecoes.push(p);
   }
   // Modulos das caixas.
+  const queimado = (id) => !!en.queimados?.[id];
+  const cargaAparelho = (id) => {
+    const ap = aparelhoDaTomada(estado, id, regras);
+    return { potenciaW: ap.potenciaW, tensaoNominalV: ap.tensaoV ?? 'bivolt' };
+  };
   for (const p of estado.instalacao.pontos) {
     const cx = idCaixa(p.id);
     const mod = m.caixas[cx]?.modulo;
@@ -758,20 +833,26 @@ export function redeDoLivre(estado, fase, regras) {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('C'), b: b('R1'), fechada: pos === 1 }, { id: `int:${p.id}:2`, a: b('C'), b: b('R2'), fechada: pos === 2 });
     } else if (mod.tipo === 'pulsador') rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: livreDe(estado).energia.interruptores[p.id] === true });
-    else if (mod.tipo === 'campainha') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.campainhaW ?? 8 });
+    else if (mod.tipo === 'campainha') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.campainhaW ?? 8, tensaoNominalV: 'bivolt' });
     else if (mod.tipo === 'interruptor-duplo') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('L1'), b: b('R1'), fechada: !!(pos & 1) }, { id: `int:${p.id}:2`, a: b('L2'), b: b('R2'), fechada: !!(pos & 2) });
     } else if (mod.tipo === 'interruptor-tomada') {
       rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: posicaoInterruptor(estado, p.id) === true });
     } else if (mod.tipo === 'tomada-dupla') {
-      if (aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
+      if (aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), ...cargaAparelho(p.id) });
     } else if (mod.tipo === 'interruptor-intermediario') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
-    } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW });
-    else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: aparelhoDaTomada(estado, p.id, regras).potenciaW });
-    else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: L.cargas.chuveiroW });
+    } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
+      // Rodada 17: lampada bivolt (sem tensao no modulo) ou incandescente de 127 / 220 V.
+      if (!queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW, tensaoNominalV: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt' });
+    } else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), ...cargaAparelho(p.id) });
+    else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) {
+      // Chuveiro 220 V no bifasico: os dois fios dele vao em F1 e F2 (o borne "N" do conector recebe a F2).
+      const ch = dadosChuveiro(mod, regras);
+      rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: ch.potenciaW, tensaoNominalV: ch.tensaoV });
+    }
   }
   // Emendas (rodada 12): as vias do conector viram um no so; a torcida so junta depois de torcida.
   for (const [cx, c] of Object.entries(m.caixas)) {
@@ -806,7 +887,7 @@ export function redeDoLivre(estado, fase, regras) {
     const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id) ?? `ponta:${id}`) : [ponta(f, f.de), ponta(f, f.ate)];
     rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
   }
-  const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga };
+  const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga, tensoesBivolt: L.fornecimento?.tensoesBivolt, tensaoQueimaFrac: L.fornecimento?.tensaoQueimaFrac };
   return { rede, opcoes, ligacoes };
 }
 
@@ -837,7 +918,9 @@ function lugaresDoDesarme(d) {
 export function energizar(estado, fase, regras) {
   if (!ehLivre(estado)) return estado;
   const r = resolverLivre(estado, fase, regras);
-  if (!r.desarmes.length) return estado;
+  // Rodada 17: carga com tensao demais (127 V ligado em 220 V) queima: para, faisca e aviso (ate trocar o aparelho).
+  const queimas = Object.entries(r.cargas).filter(([, c]) => c.sobretensao).map(([id, c]) => ({ pontoId: id.replace(/^carga:/, ''), c }));
+  if (!r.desarmes.length && !queimas.length) return estado;
   return comEnergia(estado, (en) => {
     const componentes = { ...en.componentes };
     let padrao = en.padrao ?? 'ligado';
@@ -845,8 +928,17 @@ export function energizar(estado, fase, regras) {
       if (d.protecaoId === PADRAO_LIVRE) padrao = 'desarmado';
       else componentes[d.protecaoId] = 'desarmado';
     }
-    const d = r.desarmes[r.desarmes.length - 1];
-    return { ...en, padrao, componentes, eventos: (en.eventos ?? 0) + r.desarmes.length, ultimo: { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) } };
+    const queimados = { ...(en.queimados ?? {}) };
+    for (const q of queimas) queimados[q.pontoId] = { tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV };
+    let ultimo;
+    if (queimas.length) {
+      const q = queimas[queimas.length - 1];
+      ultimo = { protecaoId: null, motivo: 'queima', entre: null, pontoId: q.pontoId, tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV, lugares: [idCaixa(q.pontoId)] };
+    } else {
+      const d = r.desarmes[r.desarmes.length - 1];
+      ultimo = { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) };
+    }
+    return { ...en, padrao, componentes, queimados, eventos: (en.eventos ?? 0) + r.desarmes.length + queimas.length, ultimo };
   });
 }
 
@@ -864,6 +956,30 @@ export function energiaLivre(estado, fase, regras) {
   const m = montagemDe(estado);
   const L = regras.livre;
   const V = (n) => r.nos[n] ?? null;
+  // Rodada 17: diferenca de tensao pelos fasores (F1-F2 = 220 V no bifasico).
+  const dV = (a, b) => {
+    const fa = r.fasores?.[a], fb = r.fasores?.[b];
+    return abs(subtrair(comoCx(fa ?? 0), comoCx(fb ?? 0)));
+  };
+  const forn = dadosFornecimento(regras, fornecimentoDe(estado));
+  let conexFechadas = null;
+  /** Marcacao da tomada: a tensao do circuito entre dois bornes (pelo que eles alcancam com tudo fechado) ou null. */
+  const marcacao = (a, b) => {
+    conexFechadas ??= conexoesLivre(estado, fase, regras, { chavesFechadas: true });
+    const fa = conexFechadas.fixo(a), fb = conexFechadas.fixo(b);
+    if (!fa || !fb || fa === fb) return null;
+    const ehFase = (n) => n.startsWith('REDE:F');
+    if (ehFase(fa) && ehFase(fb)) return forn.faseFaseV ?? null;
+    return ehFase(fa) || ehFase(fb) ? forn.faseNeutroV : null;
+  };
+  const queimados = en.queimados ?? {};
+  const nomeDoPonto = (p, mod) => {
+    if (mod.tipo === 'chuveiro') return `Chuveiro ${dadosChuveiro(mod, regras).tensaoV} V`;
+    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return `Lâmpada ${mod.potenciaW ?? L.cargas.luzW} W ${Number(mod.tensaoV) > 0 ? `${mod.tensaoV} V` : 'bivolt'}`;
+    return aparelhoDaTomada(estado, p.id, regras)?.nome ?? 'Aparelho';
+  };
+  const luzesFracas = [];
+  const brilhos = {};
   const componentes = { [PADRAO_LIVRE]: en.padrao ?? 'ligado' };
   for (const t of m.quadro.trilho) if (t.componente.tipo !== 'dps') componentes[t.componente.id] = en.componentes[t.componente.id] ?? 'desligado';
   const luzes = [];
@@ -881,22 +997,33 @@ export function energiaLivre(estado, fase, regras) {
     if (!mod) continue;
     const carga = r.cargas[`carga:${p.id}`];
     const s1 = mod.tipo === 'tomada-dupla' ? '1' : '';
-    const vfn = (V(`mod:${cx}:F${s1}`) ?? 0) - (V(`mod:${cx}:N${s1}`) ?? 0);
+    const vfn = dV(`mod:${cx}:F${s1}`, `mod:${cx}:N${s1}`);
+    const q = queimados[p.id];
+    if (q) avisos.push({ tipo: 'queima', onde: cx, pontoId: p.id, texto: `${nomeDoPonto(p, mod)} ligado em ${q.tensaoV} V — queimou (tensão errada). ${mod.tipo === 'chuveiro' ? 'Troque o chuveiro (desligue e ligue de novo) depois de arrumar.' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? 'Troque a lâmpada (tire e coloque de novo) depois de arrumar.' : 'Troque o aparelho na tomada.'}` });
+    else if (carga?.fraca && carga.tensaoV > 20) avisos.push({ tipo: 'aviso', onde: cx, pontoId: p.id, texto: `${nomeDoPonto(p, mod)} com ${Math.round(carga.tensaoV)} V — ${mod.tipo === 'chuveiro' ? 'fica morno' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? `acende fraca (~${Math.round(carga.brilho * 100)} % do brilho)` : 'funciona fraco'}: tensão abaixo da dele.` });
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       if (carga?.ligada) luzes.push(p.id);
+      else if (carga?.fraca && carga.brilho > 0.05) luzesFracas.push(p.id);
+      if (carga && (carga.ligada || carga.fraca)) brilhos[p.id] = Math.round(carga.brilho * 100) / 100;
     } else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') {
       const ap = aparelhoDaTomada(estado, p.id, regras);
-      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada, ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: ap.potenciaW } : {}) };
-      if (mod.tipo === 'tomada-dupla') tomadas[p.id].tensao2V = Math.abs((V(`mod:${cx}:F2`) ?? 0) - (V(`mod:${cx}:N2`) ?? 0));
+      tomadas[p.id] = {
+        tensaoV: vfn, marcacaoV: marcacao(`mod:${cx}:F${s1}`, `mod:${cx}:N${s1}`), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada, fraco: !!carga?.fraca && carga.tensaoV > 20, queimado: !!q,
+        ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: ap.potenciaW, aparelhoTensaoV: ap.tensaoV } : {}),
+      };
+      if (mod.tipo === 'tomada-dupla') {
+        tomadas[p.id].tensao2V = dV(`mod:${cx}:F2`, `mod:${cx}:N2`);
+        tomadas[p.id].marcacao2V = marcacao(`mod:${cx}:F2`, `mod:${cx}:N2`);
+      }
     } else if (mod.tipo === 'interruptor-tomada') {
       interruptores[p.id] = posicaoInterruptor(estado, p.id);
-      tomadas[p.id] = { tensaoV: Math.abs(vfn), aparelho: false, ligada: false };
+      tomadas[p.id] = { tensaoV: vfn, marcacaoV: marcacao(`mod:${cx}:F`, `mod:${cx}:N`), aparelho: false, ligada: false };
     } else if (mod.tipo === 'campainha') {
       if (carga?.ligada) campainhas.push(p.id);
     } else if (mod.tipo === 'cego') continue;
     else if (mod.tipo === 'chuveiro') {
       const aquecendo = fios.some((f) => quentes.has(f.id) && (f.de === cx || f.ate === cx));
-      chuveiros[p.id] = { ligado: !!carga?.ligada, aquecendo, aparelho: aparelhoLigado(estado, p.id, mod) };
+      chuveiros[p.id] = { ligado: !!carga?.ligada, aquecendo, aparelho: aparelhoLigado(estado, p.id, mod), tensaoV: dadosChuveiro(mod, regras).tensaoV, morno: !!carga?.fraca && carga.tensaoV > 20, queimado: !!q };
     } else interruptores[p.id] = posicaoInterruptor(estado, p.id);
     // Carcaca (borne de terra) energizada: fase ligada no PE.
     const vpe = Math.max(...['PE', 'PE1', 'PE2'].map((n) => V(`mod:${cx}:${n}`) ?? -1));
@@ -944,14 +1071,14 @@ export function energiaLivre(estado, fase, regras) {
   const temQuadro = !!livreDe(estado).quadro;
   const vq = temQuadro ? Math.max(0, ...bornesDoQuadro(estado).map((b) => Math.abs(V(b.id) ?? 0))) : 0;
   const entrada = { quadro: temQuadro, fios: fios.filter((f) => (f.de === LUGAR_PADRAO && f.ate === QUADRO) || (f.ate === LUGAR_PADRAO && f.de === QUADRO)).map((f) => f.id), tensaoQuadroV: Math.round(vq) };
-  return { componentes, geral: geralDoQuadro(estado), entrada, campainhas, luzes, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
+  return { componentes, geral: geralDoQuadro(estado), entrada, campainhas, luzes, luzesFracas, brilhos, fornecimento: forn.id, tomadas, chuveiros, interruptores, fiosQuentes, eletrodutosQuentes, avisos, cargaTotalW, desarmes: r.desarmes, ultimo: en.ultimo, eventos: en.eventos ?? 0 };
 }
 
 // ---------- ligacoes de resistencia zero (rodada 16: o quadro e todo manual) ----------
 /**
  * Grupos de nos ligados por resistencia zero (fios, rabichos, pontes de barramento/pente/emenda). chavesFechadas:
  * conta tambem disjuntores e interruptores como fechados (para "de onde vem a alimentacao", sem olhar a posicao).
- * Devolve { grupo(no) -> raiz, mesmo(a, b), fixo(no) -> 'REDE:F'|'REDE:N'|'TERRA'|null }.
+ * Devolve { grupo(no) -> raiz, mesmo(a, b), fixo(no) -> 'REDE:F'|'REDE:F2'|'REDE:N'|'TERRA'|null }.
  */
 export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } = {}) {
   const { rede } = redeDoLivre(estado, fase, regras);
@@ -969,7 +1096,7 @@ export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } =
   for (const c of rede.condutores) unir(c.a, c.b);
   if (chavesFechadas) for (const c of rede.chaves) unir(c.a, c.b);
   const fixos = new Map();
-  for (const n of ['TERRA', 'REDE:N', 'REDE:F']) fixos.set(achar(n), n);
+  for (const n of ['TERRA', 'REDE:N', ...(rede.fixos['REDE:F2'] !== undefined ? ['REDE:F2'] : []), 'REDE:F']) fixos.set(achar(n), n);
   return { grupo: achar, mesmo: (a, b) => achar(a) === achar(b), fixo: (n) => fixos.get(achar(n)) ?? null };
 }
 /** Map componenteId -> DR/DDR que o protege (DR cuja saida chega na entrada dele; DDR: ele mesmo) ou null. */
@@ -993,7 +1120,8 @@ export function drsDosComponentes(estado, fase, regras) {
 // ---------- circuitos (o que esta ligado em cada disjuntor) ----------
 /**
  * Circuitos que saem do quadro: um por componente de protecao com fio na saida.
- * [{ componenteId, componente, fios: [ids], pontos: [ids], secaoMinMm2, cargaW, dr: bool }].
+ * [{ componenteId, componente, fios: [ids], pontos: [ids], secaoMinMm2, cargaW, dr: bool, fases: ['REDE:F'|'REDE:F2'] (de
+ * onde vem cada entrada, tudo fechado), pontosFF: [ids com a carga entre duas fases], tensaoV: 127 | 220 }].
  * Segue os fios pelas caixas (todo borne de um modulo conta como passagem para achar os pontos do circuito).
  */
 export function circuitosLivres(estado, fase, regras) {
@@ -1009,8 +1137,19 @@ export function circuitosLivres(estado, fase, regras) {
     if (!mod) return 0;
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.luzW;
     if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') return regras.livre.cargas.tugVA;
-    if (mod.tipo === 'chuveiro') return regras.livre.cargas.chuveiroW;
+    if (mod.tipo === 'chuveiro') return dadosChuveiro(mod, regras).potenciaW;
     return 0;
+  };
+  // Rodada 17 (127/220 V): de que fase vem cada entrada (tudo fechado) e se a carga do ponto fica entre duas fases.
+  const forn = dadosFornecimento(regras, fornecimentoDe(estado));
+  const cxF = conexoesLivre(estado, fase, regras, { chavesFechadas: true });
+  const ehFase = (n) => !!n && n.startsWith('REDE:F');
+  const entreFases = (p) => {
+    const mod = m.caixas[idCaixa(p.id)]?.modulo;
+    if (!mod || !['bocal', 'plafon', 'tomada', 'tomada-dupla', 'chuveiro', 'campainha', 'interruptor-tomada'].includes(mod.tipo)) return false;
+    const s1 = mod.tipo === 'tomada-dupla' ? '1' : '';
+    const a = cxF.fixo(`mod:${idCaixa(p.id)}:F${s1}`), b = cxF.fixo(`mod:${idCaixa(p.id)}:N${s1}`);
+    return ehFase(a) && ehFase(b) && a !== b;
   };
   const r = [];
   for (const t of comps) {
@@ -1042,7 +1181,11 @@ export function circuitosLivres(estado, fase, regras) {
     const lista = fios.filter((f) => vistosF.has(f.id));
     const pontos = estado.instalacao.pontos.filter((p) => vistosL.has(idCaixa(p.id)));
     const vivos = lista.filter((f) => funcaoDaCor(f.cor) !== 'terra');
+    const entradas = c.tipo === 'disjuntor' && c.polos === 1 ? [`dj:${c.id}:in`] : [`dj:${c.id}:in:1`, `dj:${c.id}:in:2`];
+    const fasesC = [...new Set(entradas.map((e) => cxF.fixo(e)).filter(ehFase))].sort();
+    const pontosFF = pontos.filter(entreFases).map((p) => p.id);
     r.push({
+      fases: fasesC, pontosFF, tensaoV: pontosFF.length && forn.faseFaseV ? forn.faseFaseV : forn.faseNeutroV,
       componenteId: c.id, componente: c, fios: lista.map((f) => f.id), pontos: pontos.map((p) => p.id),
       secaoMinMm2: lista.length ? Math.min(...(vivos.length ? vivos : lista).map((f) => f.secaoMm2)) : null,
       cargaW: pontos.reduce((s, p) => s + cargaDe(p), 0),
@@ -1081,7 +1224,7 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
 // v5 (rodada 13): rabicho (fio com rabicho: true, comprimentoCm e de === ate). v4 migra igual (nao tinha rabicho).
 // v6 (rodada 16): quadro todo manual (barramentos avulsos, pente, padrao ligado a mao). v5 migra com migrarQuadroManual.
-export const VERSAO_LIVRE = 6;
+export const VERSAO_LIVRE = 7; // rodada 17: livre.fornecimento ('bi127' | 'mono220')
 export const AVISO_MIGRACAO_OK = 'O quadro agora é todo manual: as ligações automáticas viraram rabichos, pente e barramentos (confira no close).';
 export const AVISO_MIGRACAO_REFAZER = 'O quadro agora é todo manual: refaça as ligações. O quadro abriu desligado.';
 /**
@@ -1161,6 +1304,8 @@ export function migrarLivre(s) {
     const r = migrarQuadroManual(s.estado);
     s = { ...s, versao: 6, estado: r.estado, avisoMigracao: r.ok ? AVISO_MIGRACAO_OK : AVISO_MIGRACAO_REFAZER };
   }
+  // Rodada 17: a casa antiga era 220 V monofasica (e continua: nada muda nas ligacoes).
+  if (s?.versao === 6 && obj(s.estado) && obj(s.estado.livre)) s = { ...s, versao: 7, estado: { ...s.estado, livre: { ...s.estado.livre, fornecimento: FORNECIMENTOS.includes(s.estado.livre.fornecimento) ? s.estado.livre.fornecimento : 'mono220' } } };
   return s;
 }
 /** Emendas validas vindas do save (o resto sai). */
@@ -1205,12 +1350,14 @@ export function carregarLivre(storage, faseId) {
     const q = e.livre.quadro ?? null;
     if (q !== null && (!obj(q) || !obj(q.posicao) || !obj(q.normal) || !Number.isFinite(q.modulos))) return null;
     const energia = { ...criarEnergia(), ...(obj(e.livre.energia) ? e.livre.energia : {}) };
+    if (!obj(energia.queimados)) energia.queimados = {};
+    const fornecimento = FORNECIMENTOS.includes(e.livre.fornecimento) ? e.livre.fornecimento : 'mono220';
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
     const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
     const qm = e.montagem.quadro;
     const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
       pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [] };
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...e.livre, quadro: q, energia }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...e.livre, quadro: q, energia, fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;
   }

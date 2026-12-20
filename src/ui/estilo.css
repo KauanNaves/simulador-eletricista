@@ -924,8 +924,8 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
 .livre-insp-lista strong { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
 .livre-insp-lista .insp-choque { border-left-color: #e5484d; }
 .livre-insp-lista .insp-choque strong { color: #ff8a80; }
-.livre-insp-lista .insp-desarme, .livre-insp-lista .insp-aquecimento { border-left-color: #f07d1a; }
-.livre-insp-lista :is(.insp-desarme, .insp-aquecimento) strong { color: #ffb26b; }
+.livre-insp-lista .insp-desarme, .livre-insp-lista .insp-queima, .livre-insp-lista .insp-aquecimento { border-left-color: #f07d1a; }
+.livre-insp-lista :is(.insp-desarme, .insp-queima, .insp-aquecimento) strong { color: #ffb26b; }
 .livre-insp-lista .insp-fora_da_norma, .livre-insp-lista .insp-incompleto { border-left-color: var(--amarelo); }
 .livre-insp-lista :is(.insp-fora_da_norma, .insp-incompleto) strong { color: var(--amarelo); }
 .livre-insp-lista .insp-mais { border: 0; background: transparent; color: var(--texto-2); }

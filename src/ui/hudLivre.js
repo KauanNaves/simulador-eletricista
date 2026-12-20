@@ -101,7 +101,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   const fecharInsp = h('button', { type: 'button', class: 'botao secundario pequeno', onclick: () => abrirInspecao(false) }, 'Fechar ', h('kbd', {}, 'Esc'));
   const inspecao = h('div', { class: 'livre-inspecao', role: 'dialog', 'aria-label': 'Inspeção NBR 5410', hidden: true },
     h('div', { class: 'livre-mat-topo' }, h('h2', {}, 'Inspeção · NBR 5410'), fecharInsp), resumoInsp, listaInsp);
-  const NOME_TIPO = { choque: 'Choque', desarme: 'Desarma', aquecimento: 'Esquenta', fora_da_norma: 'Fora da norma', incompleto: 'Incompleto', aviso: 'Aviso', acabamento: 'Acabamento' };
+  const NOME_TIPO = { choque: 'Choque', desarme: 'Desarma', queima: 'Queima', aquecimento: 'Esquenta', fora_da_norma: 'Fora da norma', incompleto: 'Incompleto', aviso: 'Aviso', acabamento: 'Acabamento' };
   function abrirInspecao(itens) {
     if (!itens) return fecharInspecao();
     material.hidden = true;

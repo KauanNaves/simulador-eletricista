@@ -85,7 +85,7 @@ function criarModulo(mod) {
   if (mod.tipo === 'cego') return moduloCego();
   if (mod.tipo === 'pulsador') return moduloInterruptor({ tipo: 'simples' });
   if (mod.tipo === 'campainha') return combinado([[moduloCego(), {}, 0], [moduloInterruptor({ tipo: 'simples' }), { L: 'F', R: 'N' }, 0]]);
-  if (mod.tipo === 'padrao') return bornesPadrao(); // rodada 16: bornes da caixa de medicao
+  if (mod.tipo === 'padrao') return bornesPadrao({ fases: mod.fases ?? 1 }); // rodada 16: bornes da caixa de medicao
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
   if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });
   if (mod.tipo === 'interruptor-paralelo') return moduloInterruptor({ tipo: 'paralelo' });
@@ -96,7 +96,7 @@ function criarModulo(mod) {
   return b;
 }
 const ehBocal = (tipo) => tipo === 'bocal' || tipo === 'plafon';
-const chaveModulo = (mod) => (mod ? `${mod.tipo}:${mod.correnteA ?? ''}` : '');
+const chaveModulo = (mod) => (mod ? `${mod.tipo}:${mod.correnteA ?? ''}:${mod.fases ?? ''}` : '');
 
 function criarComponente(c) {
   if (c.tipo === 'disjuntor') return disjuntorDin({ polos: c.polos, correnteA: c.correnteA, curva: c.curva });

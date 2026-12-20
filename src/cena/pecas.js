@@ -407,14 +407,21 @@ export function dps({ kA = 20 } = {}) {
  * Rodada 16: bornes do padrao de entrada (caixa de medicao aberta): disjuntor do padrao com o borne de saida (F),
  * borne de neutro azul (N) e o terminal da haste de terra verde (PE). Origem no centro, frente +z; fio entra por baixo.
  */
-export function bornesPadrao() {
-  return peca('bornesPadrao', {}, (c, m) => {
+export function bornesPadrao({ fases = 1 } = {}) {
+  return peca('bornesPadrao', { fases }, (c, m) => {
     c.cx(m.cinzaClaro, [-21, 21], [-6, 6], [-0.6, 0], 0.2); // placa de montagem
-    c.cx(m.branco, [-18, -10], [-4.5, 4.5], [0, 6], 0.4); // disjuntor do padrao
-    c.cx(m.preto, [-15, -13], [0.5, 2.5], [6, 7.2], 0.2); // alavanca
+    // Rodada 17: bifasico (127/220 V) = disjuntor 2P no padrao (F1 e F2).
+    if (fases === 2) {
+      c.cx(m.branco, [-19.5, -6.5], [-4.5, 4.5], [0, 6], 0.4);
+      c.cx(m.preto, [-17, -9], [0.5, 2.5], [6, 7.2], 0.2); // alavanca unica (2P)
+    } else {
+      c.cx(m.branco, [-18, -10], [-4.5, 4.5], [0, 6], 0.4); // disjuntor do padrao
+      c.cx(m.preto, [-15, -13], [0.5, 2.5], [6, 7.2], 0.2); // alavanca
+    }
     c.cx(m.neutro, [-2.5, 6.5], [-2.5, 2.5], [0, 3.2], 0.3);
     c.cx(m.terra, [11.5, 20.5], [-2.5, 2.5], [0, 3.2], 0.3);
-    for (const [nome, x, z, cor] of [['F', -14, 6, m.latao], ['N', 2, 3.2, m.latao], ['PE', 16, 3.2, m.cobre]]) {
+    const fasesB = fases === 2 ? [['F', -16, 6, m.latao], ['F2', -10, 6, m.latao]] : [['F', -14, 6, m.latao]];
+    for (const [nome, x, z, cor] of [...fasesB, ['N', 2, 3.2, m.latao], ['PE', 16, 3.2, m.cobre]]) {
       c.cx(cor, [x - 1.6, x + 1.6], [-4.4, -2.2], [z - 2.2, z], 0.2);
       c.parafuso(`parafuso:${nome}`, [x, -3.3, z], { raio: 0.45 });
       c.borne(nome, [x, -4.4, z - 1.1], [0, -1, 0], `parafuso:${nome}`);
