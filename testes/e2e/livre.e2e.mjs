@@ -1216,19 +1216,29 @@ async function closeNoCelular(g, tag) {
   // Toque duplo num ponto vazio: aproxima; de novo: volta ao enquadramento.
   const vazio = { x: 844 * 0.62, y: 390 * 0.5 };
   const duplo = async (p) => {
+    const t = Date.now() / 1000;
     for (let i = 0; i < 2; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] });
-      await espera(30);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await espera(70);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: t + i * 0.12, touchPoints: [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: t + i * 0.12 + 0.04, touchPoints: [] });
+      await espera(60);
     }
   };
+  // Ponto da tela longe de qualquer alvo do close (em cima de uma peca, o toque age na peca).
+  const pontoLivre = async () => {
+    const alvos = (await g.estadoClose()).alvos;
+    for (const [fx, fy] of [[0.62, 0.5], [0.9, 0.3], [0.88, 0.6], [0.75, 0.25], [0.5, 0.3], [0.3, 0.6]]) {
+      const p = { x: 844 * fx, y: 390 * fy };
+      const longe = alvos.every((a) => (a.x1 != null ? Math.hypot(Math.max(a.x1 - p.x, 0, p.x - a.x2), Math.max(a.y1 - p.y, 0, p.y - a.y2)) : Math.hypot(a.x - p.x, a.y - p.y)) > 60);
+      if (longe) return p;
+    }
+    return vazio;
+  };
   const d0 = (await sim(() => window.sim.close.estado())).distAlvoM;
-  await duplo(vazio);
+  await duplo(await pontoLivre());
   await espera(400);
   const d1 = (await sim(() => window.sim.close.estado())).distAlvoM;
   await espera(300);
-  await duplo({ x: 844 * 0.9, y: 390 * 0.3 }); // longe das pecas (em cima de uma peca, o toque age na peca)
+  await duplo(await pontoLivre());
   await espera(500);
   const d2 = (await sim(() => window.sim.close.estado())).distAlvoM;
   ok(d1 < d0 * 0.8 && Math.abs(d2 - d0) < d0 * 0.1, `${tag} close: toque duplo aproxima no ponto e o segundo volta (${d0.toFixed(2)} → ${d1.toFixed(2)} → ${d2.toFixed(2)} m)`);

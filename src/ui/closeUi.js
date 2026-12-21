@@ -202,7 +202,7 @@ export function criarCloseUi(raiz, cb) {
       cb.aoBotao(id);
     };
     trocar(acoes, { b: vm.botoes ?? [], c: compacto, d: compacto && vm.podeDesfazer }, () => [
-      ...(vm.botoes ?? []).map((b) => h('button', { type: 'button', class: `cl-botao cl-acao${b.id === 'remover-modulo' || b.id === 'abrir-tampa' ? ' secundario' : ''}`, 'data-acao': b.id, disabled: !b.ativo, onclick: () => acaoBotao(b.id) }, b.texto)),
+      ...(vm.botoes ?? []).map((b) => h('button', { type: 'button', class: `cl-botao cl-acao${b.id.startsWith('remover-') || b.id === 'abrir-tampa' ? ' secundario' : ''}`, 'data-acao': b.id, disabled: !b.ativo, onclick: () => acaoBotao(b.id) }, b.texto)),
       ...(compacto && vm.podeDesfazer ? [h('button', { type: 'button', class: 'cl-botao cl-acao secundario', 'data-acao': 'desfazer', onclick: () => (abrirMais(false), cb.aoDesfazer()) }, 'Desfazer')] : []),
     ]);
     if (compacto) {

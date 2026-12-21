@@ -327,3 +327,54 @@ Pedido do Kauan: "podia colocar instalação 127V, pq é o padrão geralmente" (
 - **Save v7**: v6 migra com `fornecimento: 'mono220'` (nada mais muda).
 - **Limitações**: sem trifásico (3P, DR tetrapolar, pente trifásico); a tomada mostra a marcação na mira (não tem
   etiqueta 3D); o chuveiro morno não muda o desenho da água; o "N/F" do conector do chuveiro recebe a F2 no 220 V.
+
+## Organizar o quadro, rabicho com bitola e cor e celular mais limpo (rodada 19)
+Pedido do Kauan: "Quero que coloque a opção de organizar o quadro melhor, escolher a cor do rabicho e também a bitola,
+tentar deixar a tela mais limpa e jogável no mobile." Regras: `VALIDACAO.md` itens 148–153; números em
+`regras.livre.precos.canaleta` / `.tampaCega` e `regras.livre.organizar` (lupa, zoom no borne, toque duplo, bitolas).
+
+- **Mover sem perder os fios** (`montagem.js`): `moverComponente(estado, id, posicao)` muda o disjuntor/DR/DDR/DPS (ou a
+  tampa cega) de lugar **mantendo o id**: as ligações (`dj:<id>:...`), a etiqueta e o liga/desliga acompanham o borne.
+  Antes, mover = tirar + encaixar (id novo, fios soltos). `livre.js`: `moverBarramento(estado, id, pos)` (valida como o
+  colocar, ignorando ele mesmo; os furos levam os fios) e `moverPente(estado, id, posicao)` (desencaixa e reencaixa).
+  O pente **não anda** com o disjuntor (é preso nos bornes): `pentesSemEncaixe(antes, depois)` diz o polo que ficou sem
+  disjuntor embaixo e o close avisa ("Pente P1: o polo 1 ficou sem disjuntor embaixo").
+- **Organizar trilho** (`organizarTrilho`): junta tudo à esquerda, na mesma ordem, sem buracos (componentes e tampas
+  cegas); ids, fios e etiquetas ficam; cada pente anda junto com a primeira peça que está embaixo dele (sem peça embaixo,
+  fica). Botão **Organizar trilho** no close só aparece com buraco no trilho (`trilhoComBuraco`).
+- **Tampa cega** (reserva de 1 módulo): `quadro.cegas = [{ id: 'T1', posicao }]`, `colocarCega`, `removerCega`; ocupa o
+  trilho (o disjuntor não entra), não tem bornes nem entra na rede. Inventário do close **Organizar** (arrasta ou toca no
+  trilho; solta fora do trilho = tira) e Material → Quadro e proteção → Organização do quadro.
+- **Canaleta para quadro** (peça opcional): `quadro.canaleta` (`colocarCanaleta`, `removerCanaleta`). 3D: calha em U com
+  dentes em cima e embaixo do trilho e na lateral direita até a entrada. **Pentear fios** (`quadro.penteado`,
+  `pentearFios`): cada fio ligado sai **reto** do borne até a canaleta de cima (entradas, barras de cima) ou de baixo
+  (saídas, barras de baixo), corre por ela e sobe pela lateral até o eletroduto, com as quinas arredondadas
+  (`caminhoComQuinas`); o chicote fica em pistas paralelas, agrupado pela etiqueta do fio (sem etiqueta: pela peça do
+  borne), com abraçadeiras de nylon. "Soltar fios" volta ao desenho livre. Pontas soltas não mudam.
+- **Inspeção**: fio fora da canaleta **não é erro**: só a dica de acabamento "organize os fios" (sem canaleta e sem
+  pentear), "Pentear fios" (canaleta sem pentear) ou "uma canaleta protege o chicote" (penteado sem canaleta). Nada trava.
+- **Arrastar no close**: com a Mão, disjuntor, tampa cega, **barramento** (prévia amarela/vermelha no fundo) e **pente**
+  (prévia nas entradas) se arrastam; a prévia do trilho ganha um **destaque verde** no lugar onde encaixa
+  (`m3d.destaqueTrilho`).
+- **Rabicho com bitola e cor**: o botão **Rabicho…** abre o seletor (bitola 1,5 / 2,5 / 4 / 6 / 10, amostras das cores do
+  jogo, comprimento 10–30 cm de 5 em 5, preço) e **Criar**. Sugestão (`sugestaoRabicho`): com uma ponta na mão, a mesma
+  bitola e cor do fio de onde a derivação sai; senão a última escolha (guardada no aparelho, `localStorage`); senão o fio
+  da barra; senão 1,5 mm² preto. O fio da barra deixou de mandar. A rede usa a bitola escolhida (aquecimento do rabicho).
+- **Celular (mundo)**: a barra de ferramentas fica **recolhida atrás do item atual** (o botão Material/Barra, com ▴):
+  tocar abre a barra (5 visíveis, rola, com o Material no começo); escolher recolhe. Fixos: joystick, Usar, o item atual
+  e o ☰ (que tem Material, Inspeção, Lanterna, Planta, Caderno, Fornecimento e, agora, **Desfazer**). "Abrir" só aparece
+  mirando uma caixa ou o quadro; Cancelar/Desfazer só enquanto traça o conduíte ou passa o fio.
+- **Celular (close)**: ferramentas (Mão, Desencapador, Chave, Etiqueta e o **Medidor**, que alterna multímetro → detector
+  → Mão) numa coluna fina à esquerda; embaixo só a ação principal (`acaoPrincipal`: o próximo passo, ou **Peças**) e
+  **Mais** (folha com as categorias, as peças, todas as ações e o Desfazer). O Desfazer do topo aparece por ~4 s depois de
+  cada ação. **Lupa**: arrastando uma ponta a até 60 px de um borne ou furo, um círculo ampliado (2,5×) aparece acima do
+  dedo, com os bornes marcados e o encaixe em amarelo. Tocar num borne com a câmera longe aproxima um pouco; **toque
+  duplo** aproxima no ponto (de novo: volta); pinça = zoom; dois dedos = arrastar. Rótulos de borne só para a ponta na mão
+  e o borne mais perto.
+- **Medição da poluição** (`sim.controlesVisiveis()`: botões e joystick visíveis, fora de rolagem): 844×390 e 740×360,
+  mundo **14 → 4** (13 → 4 no 740), close do quadro **22 → 8** (21 → 8).
+- **Save**: `quadro.cegas`, `quadro.canaleta` e `quadro.penteado` (opcionais; a versão do save continua 8).
+- **Limitações**: a canaleta e o chicote são só visuais (a canaleta não tem tampa nem ocupação); as pistas não desviam
+  das barras (o fio de um furo de barra de baixo faz uma volta para entrar por baixo); a lupa copia o quadro desenhado
+  (sem quadro novo, fica a imagem anterior); a tampa cega não leva etiqueta; o pente não se corta ao mover; o arrasto do
+  barramento/pente é só com a Mão.

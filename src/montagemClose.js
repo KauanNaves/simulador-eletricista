@@ -83,6 +83,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   const ORG = regras.livre?.organizar ?? { lupa: { zoom: 2.5, diametroPx: 124, acimaDoDedoPx: 96, distanciaBornePx: 60 }, zoomBorne: { acimaDeFrac: 0.8, fator: 0.72 }, rabicho: { bitolasMm2: [1.5, 2.5, 4, 6, 10], passoCm: 5 } };
   const CORES = regras.livre?.cores ?? ['preto', 'vermelho', 'azul-claro', 'verde-amarelo', 'branco'];
   if (ui.ultimaRabicho?.comprimentoCm) ui.rabicho.comprimentoCm = ui.ultimaRabicho.comprimentoCm;
+  close.configurarToqueDuplo?.({ ms: ORG.toqueDuploMs, fator: ORG.toqueDuploFator });
   const opcMed = opcoesMedicao(regras);
   const estado = () => jogo.estado;
   const raioPx = () => (ui.toque ? RAIO_DEDO_PX : RAIO_MOUSE_PX);

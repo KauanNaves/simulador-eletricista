@@ -398,7 +398,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   const ponteiros = new Map(); // pointerId -> { x, y, x0, y0, t0, botao, arrastando }
   let pinca = null; // { d0, dist0 }
   let ultimoToque = null; // rodada 19: { x, y, t } do ultimo toque de dedo (toque duplo = zoom no ponto)
-  const TOQUE_DUPLO_MS = 320, TOQUE_DUPLO_PX = 34;
+  const duplo = { ms: 320, px: 34, fator: 0.55 }; // rodada 19: regras.livre.organizar (configurarToqueDuplo)
   /** Ponto da tela no plano do alvo: deslocamento (m) nos eixos lado/cima do enquadramento, ou null. */
   function noPlanoDoAlvo(x, y) {
     if (!alvo) return null;
@@ -429,7 +429,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     if ((orb.distAlvo ?? 0) < (orb.d0 ?? orb.dist) * 0.7) {
       orb.distAlvo = THREE.MathUtils.clamp(orb.d0 ?? orb.dist, orb.min, orb.max);
       pan.xAlvo = pan.yAlvo = 0;
-    } else aproximar(x, y, { fator: 0.55 });
+    } else aproximar(x, y, { fator: duplo.fator });
   }
   function aoDescer(e) {
     if (!ativo || transicao) return;
@@ -522,10 +522,10 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     const curto = performance.now() - p.t0 < 600;
     if (!p.arrastando && curto && ponteiros.size === 0) {
       // Rodada 19: dois toques rapidos no mesmo lugar (dedo) = zoom no ponto; o 2o toque nao vira acao.
-      const agora = performance.now();
-      const duplo = e.pointerType !== 'mouse' && ultimoToque && agora - ultimoToque.t < TOQUE_DUPLO_MS && Math.hypot(e.clientX - ultimoToque.x, e.clientY - ultimoToque.y) < TOQUE_DUPLO_PX;
-      ultimoToque = duplo ? null : { x: e.clientX, y: e.clientY, t: agora };
-      if (duplo) {
+      const agora = e.timeStamp || performance.now(); // hora do evento (o quadro lento nao separa os dois toques)
+      const ehDuplo = e.pointerType !== 'mouse' && ultimoToque && agora - ultimoToque.t < duplo.ms && Math.hypot(e.clientX - ultimoToque.x, e.clientY - ultimoToque.y) < duplo.px;
+      ultimoToque = ehDuplo ? null : { x: e.clientX, y: e.clientY, t: agora };
+      if (ehDuplo) {
         toqueDuplo(e.clientX, e.clientY);
         emitir('toqueDuplo', { x: e.clientX, y: e.clientY, evento: e });
       } else emitir('toque', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: p.botao, evento: e });
@@ -610,6 +610,11 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     },
     aproximar,
     toqueDuplo,
+    /** Rodada 19: tempo (ms) e fator do toque duplo. */
+    configurarToqueDuplo({ ms, fator } = {}) {
+      if (ms > 0) duplo.ms = ms;
+      if (fator > 0 && fator < 1) duplo.fator = fator;
+    },
     /** Orbita/zoom por codigo (QA): graus e metros, ja limitados. */
     orbitar(yawGraus = 0, pitchGraus = 0, distM = null) {
       orb.yawAlvo = THREE.MathUtils.clamp(yawGraus * GRAUS, -orb.limite, orb.limite);
