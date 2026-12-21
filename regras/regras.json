@@ -69,6 +69,24 @@
 
   "disjuntoresComerciaisA": [10, 16, 20, 25, 32, 40, 50],
 
+  "fatorAgrupamento": {
+    "descricao": "Rodada 18: NBR 5410 tabela 42 (circuitos agrupados no mesmo eletroduto, metodo B1). So a calculadora do caderno usa (o motor nao aplica). A validar pelo Kauan (VALIDACAO.md, item 141).",
+    "tabela": [
+      { "circuitos": 1, "fator": 1 },
+      { "circuitos": 2, "fator": 0.8 },
+      { "circuitos": 3, "fator": 0.7 },
+      { "circuitos": 4, "fator": 0.65 },
+      { "circuitos": 5, "fator": 0.6 },
+      { "circuitos": 6, "fator": 0.57 },
+      { "circuitos": 7, "fator": 0.54 },
+      { "circuitos": 8, "fator": 0.52 },
+      { "circuitos": 9, "fator": 0.5 },
+      { "circuitos": 12, "fator": 0.45 },
+      { "circuitos": 16, "fator": 0.41 },
+      { "circuitos": 20, "fator": 0.38 }
+    ]
+  },
+
   "resistividadeCobreOhmMm2PorM": 0.021,
 
   "diametroExternoCaboMm": {
@@ -216,6 +234,46 @@
       "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra ideal, a resistencia de aterramento nao e calculada" }
     }
   },
+  "caderno": {
+    "descricao": "Rodada 18 (pedido do Kauan): caderno do eletricista (ajuda do que esta na mira, guia e calculadora de circuitos). So sugere, nunca trava. A validar pelo Kauan (VALIDACAO.md, itens 141-147).",
+    "folgaEstrita": true,
+    "notaFolga": "A norma pede IB <= In <= Iz. A sugestao da calculadora nao deixa nada no limite: In acima de IB e Iz (com o fator de agrupamento) acima de In.",
+    "curvas": {
+      "B": { "usos": "cargas resistivas e iluminação", "disparoMinXIn": 3, "disparoMaxXIn": 5 },
+      "C": { "usos": "motores, tomadas e cargas com pico de partida", "disparoMinXIn": 5, "disparoMaxXIn": 10 }
+    },
+    "tipos": [
+      { "id": "iluminacao", "nome": "Iluminação", "minimo": "iluminacao", "curva": "B" },
+      { "id": "tug10", "nome": "TUG 10 A", "minimo": "tug", "curva": "C", "tomadaA": 10 },
+      { "id": "tug20", "nome": "TUG 20 A", "minimo": "tug", "curva": "C", "tomadaA": 20 },
+      { "id": "tue", "nome": "TUE", "minimo": "tue", "curva": "C" },
+      { "id": "chuveiro", "nome": "Chuveiro", "minimo": "tue", "curva": "B", "tensaoBi127": 220 },
+      { "id": "outro", "nome": "Outro", "minimo": "tug", "curva": "C" }
+    ],
+    "atalhos": [
+      { "id": "lampada", "nome": "Lâmpada", "potenciaW": "livre.cargas.luzW", "unidade": "W", "tipos": ["iluminacao", "outro"] },
+      { "id": "tug100", "nome": "TUG (NBR 9.5.2)", "potenciaW": 100, "unidade": "VA", "tipos": ["tug10", "tug20", "outro"] },
+      { "id": "tug600", "nome": "TUG cozinha/serviço/banheiro (NBR 9.5.2)", "potenciaW": "potenciaMinimaVA.tomadaAreaMolhada", "unidade": "VA", "tipos": ["tug10", "tug20", "outro"] },
+      { "id": "chuveiro127", "nome": "Chuveiro 127 V", "potenciaW": "livre.cargas.chuveiro127W", "unidade": "W", "tipos": ["chuveiro", "tue"] },
+      { "id": "chuveiro220", "nome": "Chuveiro 220 V", "potenciaW": "livre.cargas.chuveiroW", "unidade": "W", "tipos": ["chuveiro", "tue"] },
+      { "id": "ar", "nome": "Ar-condicionado", "potenciaW": 1000, "unidade": "W", "tipos": ["tue", "tug20", "outro"] }
+    ],
+    "filtros": [
+      { "id": "todas", "nome": "Todas", "tipos": ["iluminacao", "tug10", "tug20", "tue", "chuveiro", "outro"] },
+      { "id": "iluminacao", "nome": "Só iluminação", "tipos": ["iluminacao"] },
+      { "id": "tug10", "nome": "Só TUG 10 A", "tipos": ["tug10"] },
+      { "id": "tug20", "nome": "Só TUG 20 A", "tipos": ["tug20"] },
+      { "id": "tomadas", "nome": "Só tomadas", "tipos": ["tug10", "tug20"] },
+      { "id": "tue", "nome": "TUE e chuveiro", "tipos": ["tue", "chuveiro"] },
+      { "id": "nenhuma", "nome": "Nenhuma", "tipos": [] }
+    ],
+    "misturaLuzTomadaAteA": 16,
+    "maxLinhas": 40,
+    "maxItensPorLinha": 12,
+    "maxQuantidade": 99,
+    "maxPotenciaW": 20000
+  },
+
   "obraCivil": {
     "descricao": "Rodada 9 (pedido do Kauan): divisao sem parede, balcao/meia-parede e eletroduto pelo contrapiso. A validar pelo Kauan (VALIDACAO.md, itens 88-94).",
     "balcao": {
