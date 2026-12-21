@@ -20,6 +20,10 @@
 //         quadro mede 127 V (F-N) e 220 V (F1-F2, com a F2 do padrao num disjuntor novo). CAPTURAS17=pasta: 1 captura.
 // Rodada 12 (pc): conector 3 vias na octogonal de passagem derivando fase e neutro para duas lampadas (Material +
 //         mira, close com alavanca, dica com a etiqueta na mira e no close). CAPTURAS12=pasta: 1 captura.
+// Rodada 20 (pc e toque, depois do roteiro; SO_R20=1 roda so ela, SEM_R20=1 pula): "Casa pequena" no Livre (6 comodos,
+//         padrao na fachada), close do quadro: tocar no furo enquadra, Ver tudo (tecla 0 / Mais), roda (pc) e pinca
+//         (toque) no ponto, furo de barra >= 44 px no zoom maximo (toque 844x390), seta na borda e mira (Z / segurar
+//         Usar). CAPTURAS20=pasta: no maximo 2 (a casa em 3D no pc; o close com zoom num furo no toque).
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
 // Mira: o Playwright nao trava o ponteiro; a mira e forcada (sim.forcarMira) e o clique e sim.clicar()
 // (a mesma acao do mousedown com o mouse travado). Teclas (1-9, Tab, E, Esc) sao reais.
@@ -58,6 +62,13 @@ const foto19 = async (page, nome) => {
   if (!CAPTURAS19) return;
   await page.screenshot({ path: `${CAPTURAS19}/${nome}.png` });
   console.log(`  .. captura ${CAPTURAS19}/${nome}.png`);
+};
+const CAPTURAS20 = process.env.CAPTURAS20 || null; // rodada 20: no maximo 2 (casa pequena em 3D no pc; close com zoom num furo no toque)
+if (CAPTURAS20) mkdirSync(CAPTURAS20, { recursive: true });
+const foto20 = async (page, nome) => {
+  if (!CAPTURAS20) return;
+  await page.screenshot({ path: `${CAPTURAS20}/${nome}.png` });
+  console.log(`  .. captura ${CAPTURAS20}/${nome}.png`);
 };
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
@@ -1258,11 +1269,159 @@ async function closeNoCelular(g, tag) {
   await g.sairDoClose();
 }
 
+/**
+ * Rodada 20: "Casa pequena" no Livre (tela inicial: Banheiro pronto · Casa pequena · Minhas casas; 6 comodos; padrao
+ * na fachada) e o zoom do close do quadro: tocar num borne enquadra, pinca (toque) / roda (pc) mantem o ponto sob os
+ * dedos/cursor, "Ver tudo" (botao; tecla 0 no pc), furo de barra com >= 44 px no zoom maximo (toque, 844x390), seta na
+ * borda para o borne provavel da ponta na mao. Celular: o close continua com <= 8 controles.
+ */
+async function casaPequenaEZoom(g, tag) {
+  const { page, sim, espera, cdp, toque } = g;
+  await page.goto(URL_JOGO);
+  await g.esperarSim();
+  await sim(() => {
+    localStorage.clear();
+    localStorage.setItem('simulador-eletricista:dicas-vistas', '1');
+  });
+  await page.reload();
+  await g.esperarSim();
+  const opcoes = await sim(() => [...document.querySelectorAll('#tela-inicial .inicial-livre .inicial-botoes button')].map((b) => b.textContent.trim()).join(' · '));
+  ok(opcoes === 'Banheiro pronto · Casa pequena · Minhas casas', `${tag} r20: Livre oferece "${opcoes}"`);
+  await g.botao('#botao-livre-pequena');
+  const abriu = await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 }).then(() => true, () => false);
+  ok(abriu, `${tag} r20: Livre abriu na Casa pequena`);
+  const forn = await page.waitForSelector('.livre-fornecimento:not([hidden]) [data-fornecimento="bi127"]', { timeout: 5000 }).then(() => true, () => false);
+  ok(forn, `${tag} r20: casa pequena nova pede o tipo de fornecimento`);
+  await g.botao('.livre-fornecimento [data-fornecimento="bi127"]');
+  const casa = await sim(() => {
+    const s = window.sim;
+    const f = s.faseAgora();
+    return { id: f.id, comodos: f.comodos.map((c) => `${c.nome} ${c.areaM2}`), area: f.comodos.reduce((t, c) => t + c.areaM2, 0), quadro: s.estado().livre.quadro, pontos: s.estado().instalacao.pontos.length, padrao: s.livre3d.info().padrao, forn: s.fornecimento(), tampos: f.geometria.tampos.length, moveis: (s.cena.cena3d.getObjectByName('moveis')?.children ?? []).filter((m) => m.userData?.tipo && !/escada|saco|balde|ralo/.test(m.userData.tipo)).length };
+  });
+  const nomes = casa.comodos.map((c) => c.replace(/ [\d.]+$/, '')).sort().join(', ');
+  ok(casa.id === 'casa-casa-pequena' && nomes === 'Banheiro, Cozinha, Quarto 1, Quarto 2, Sala, Área de serviço', `${tag} r20: 6 cômodos (${casa.comodos.join(' · ')}; ${casa.area.toFixed(1)} m²)`);
+  ok(casa.quadro === null && casa.pontos === 0 && casa.padrao?.estado === 'ligado' && casa.padrao.pos.z > 640 && casa.forn === 'bi127' && casa.tampos === 1, `${tag} r20: do zero (sem quadro nem pontos), padrão na fachada (z ${casa.padrao?.pos.z?.toFixed(0)}), 127/220 V, balcão com tampo`);
+  await sim(() => window.sim.forcarMira(true));
+  // A casa em 3D: da sala, olhando o balcao, a cozinha e o hall dos quartos.
+  await sim(() => window.sim.posicionar(70, 610, -58, -6));
+  await espera(1500);
+  if (!toque) await foto20(page, 'casa-pequena-3d');
+  // Quadro na parede da sala (face do quadro 1) com barramento e um geral; close do quadro.
+  const rq = await sim(() => window.sim.quadro(12, 200, 150, 326));
+  ok(rq === 'ok', `${tag} r20: quadro embutido na sala (${rq})`);
+  await sim(() => {
+    const s = window.sim;
+    s.componente({ tipo: 'disjuntor', polos: 2, curva: 'C', correnteA: 40 });
+    s.barramento('neutro', 8, 64, -110);
+    s.barramento('terra', 8, 64, -140);
+    s.rabicho(1.5, 'azul-claro', 'quadro');
+  });
+  await sim(() => window.sim.montagemClose.entrar('quadro'));
+  await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 });
+  await espera(700);
+  const e0 = await sim(() => window.sim.close.estado());
+  if (toque) {
+    const ctl = await sim(() => window.sim.controlesVisiveis());
+    ok(ctl.length <= 8, `${tag} r20: close com ${ctl.length} controles visíveis (≤ 8; o zoom fica no "Mais")`);
+  } else ok(await sim(() => !!document.querySelector('.close-ui .cl-zoom [data-zoom="tudo"]')?.offsetParent), `${tag} r20: botões + − e Ver tudo no canto do close`);
+  // Tocar num furo de barra (camera longe) enquadra a regiao dele em ~250 ms.
+  await g.ferramenta('mao');
+  const furo = await g.alvo('borne', 'barra-neutro-B1:4');
+  await g.tocar(furo);
+  await espera(250);
+  const e1 = await sim(() => window.sim.close.estado());
+  const furo1 = await g.alvo('borne', 'barra-neutro-B1:4');
+  const meio = await sim(() => { const r = window.sim.cena.renderer.domElement.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  ok(e1.distAlvoM < e0.distAlvoM * 0.8 && !e1.foco && Math.hypot(furo1.x - meio.x, furo1.y - meio.y) < 40, `${tag} r20: tocar no furo enquadra a região (${e0.distAlvoM.toFixed(3)} → ${e1.distAlvoM.toFixed(3)} m; furo a ${Math.hypot(furo1.x - meio.x, furo1.y - meio.y).toFixed(0)} px do meio)`);
+  // Ver tudo volta ao enquadramento geral.
+  const verTudo = async () => {
+    if (toque) {
+      await g.botao('.close-ui [data-acao="mais"]');
+      await g.botao('.close-ui .cl-mais [data-zoom="tudo"]');
+      await g.botao('.close-ui .cl-mais-fechar');
+    } else await page.keyboard.press('Digit0');
+    await espera(500);
+    return sim(() => window.sim.close.estado());
+  };
+  const e2 = await verTudo();
+  ok(Math.abs(e2.distAlvoM - e0.d0M) < 0.005 && Math.hypot(e2.panM.x, e2.panM.y) < 0.002, `${tag} r20: "Ver tudo"${toque ? ' (no Mais)' : ' (tecla 0)'} volta ao enquadramento (${e2.distAlvoM.toFixed(3)} m, pan ${Math.hypot(e2.panM.x, e2.panM.y).toFixed(4)})`);
+  // Zoom no ponto: pinca (toque) ou roda (pc) com o ponto sob os dedos/cursor parado.
+  const alvoZ = await g.alvo('borne', 'barra-terra-B2:6');
+  const mundo = await sim((p) => window.sim.close.pontoSob(p.x, p.y), alvoZ);
+  if (toque) {
+    const dois = (type, a, b, dt) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: Date.now() / 1000 + dt, touchPoints: type === 'touchEnd' ? [] : [{ id: 1, x: a.x, y: a.y, radiusX: 4, radiusY: 4, force: 1 }, { id: 2, x: b.x, y: b.y, radiusX: 4, radiusY: 4, force: 1 }] });
+    await dois('touchStart', { x: alvoZ.x - 30, y: alvoZ.y - 20 }, { x: alvoZ.x + 30, y: alvoZ.y + 20 }, 0);
+    for (let i = 1; i <= 10; i++) {
+      await dois('touchMove', { x: alvoZ.x - 30 - i * 9, y: alvoZ.y - 20 - i * 6 }, { x: alvoZ.x + 30 + i * 9, y: alvoZ.y + 20 + i * 6 }, i * 0.03);
+      await espera(35);
+    }
+    await espera(80);
+    await dois('touchEnd', null, null, 0.4);
+  } else {
+    await page.mouse.move(alvoZ.x, alvoZ.y);
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, -260);
+      await espera(60);
+    }
+  }
+  await espera(700);
+  const e3 = await sim(() => window.sim.close.estado());
+  const agora = await sim((m) => window.sim.close.projetar(m), mundo);
+  const desvio = Math.hypot(agora.x - alvoZ.x, agora.y - alvoZ.y);
+  ok(e3.distAlvoM < e2.distAlvoM * 0.6 && desvio < 8, `${tag} r20: ${toque ? 'pinça' : 'roda'} aproxima o ponto sob ${toque ? 'os dedos' : 'o cursor'} (${e2.distAlvoM.toFixed(3)} → ${e3.distAlvoM.toFixed(3)} m; o ponto andou ${desvio.toFixed(1)} px)`);
+  // Zoom maximo no furo: >= 44 px (meta em 844x390). O furo vai para o meio (foco) e a camera chega o mais perto.
+  const furoC = await g.alvo('borne', 'barra-terra-B2:6');
+  await sim((p) => window.sim.close.focar(p.x, p.y, { tipo: 'borne', forcar: true }), furoC);
+  await espera(450);
+  await sim(() => window.sim.close.orbitar(0, 0, 0));
+  await espera(800);
+  const e4 = await sim(() => window.sim.close.estado());
+  // Tamanho na tela pelo passo entre dois furos vizinhos (14 mm entre centros): 8 mm = distancia x 8/14.
+  const fa = await g.alvo('borne', 'barra-terra-B2:6'), fb = await g.alvo('borne', 'barra-terra-B2:7');
+  const px = (Math.hypot(fb.x - fa.x, fb.y - fa.y) * 8) / 14;
+  ok(px >= 44 && e4.distAlvoM >= e4.minM - 1e-6 && e4.distAlvoM - e4.superficieM >= 0.02 - 1e-6, `${tag} r20: zoom máximo: furo de barra (8 mm) com ${px?.toFixed(0)} px (≥ 44) e a câmera ${(100 * (e4.distAlvoM - e4.superficieM)).toFixed(1)} cm à frente da peça`);
+  if (toque) await foto20(page, 'close-celular-zoom-furo');
+  // Ponta na mao com o destino fora da tela: seta na borda.
+  await verTudo();
+  const rab = await sim(() => window.sim.estado().livre.fios.at(-1).id);
+  await g.tocar(await g.alvo('ponta', `${rab}@quadro#1`));
+  const sel = (await g.estadoClose()).selecionado;
+  await sim(() => { const e = window.sim.close.estado(); window.sim.close.deslocar(-e.panMaxM, e.panMaxM); window.sim.close.orbitar(0, 0, 0); });
+  await espera(900);
+  const seta = await sim(() => window.sim.montagemClose.seta());
+  const setaVis = await sim(() => !document.querySelector('.close-ui .cl-seta')?.hidden);
+  ok(sel === `${rab}@quadro#1` && !!seta && setaVis && /^barra-neutro/.test(seta.borne), `${tag} r20: ponta azul na mão e a barra de neutro fora da tela → seta na borda (${JSON.stringify(seta && { borne: seta.borne, x: Math.round(seta.x), y: Math.round(seta.y), ang: Math.round(seta.anguloGraus) })})`);
+  await verTudo();
+  ok(!(await sim(() => window.sim.montagemClose.seta())), `${tag} r20: com o borne na tela a seta some`);
+  await g.sairDoClose();
+  // Mira no mundo: Z (pc) / segurar Usar (toque) estreita o FOV e volta ao soltar.
+  const fov0 = await sim(() => window.sim.cena.camera.fov);
+  if (toque) {
+    const b = await page.waitForSelector('.toque-acao', { state: 'visible', timeout: 3000 }).catch(() => null);
+    const r = b && (await b.boundingBox());
+    if (r) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: r.x + r.width / 2, y: r.y + r.height / 2, radiusX: 4, radiusY: 4, force: 1 }] });
+      await espera(700);
+    }
+  } else {
+    await page.keyboard.down('KeyZ');
+    await espera(600);
+  }
+  const fov1 = await sim(() => window.sim.cena.camera.fov);
+  if (toque) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  else await page.keyboard.up('KeyZ');
+  await espera(700);
+  const fov2 = await sim(() => window.sim.cena.camera.fov);
+  ok(fov1 < fov0 * 0.85 && Math.abs(fov2 - fov0) < 0.2, `${tag} r20: ${toque ? 'segurar Usar' : 'segurar Z'} aproxima a mira (FOV ${fov0.toFixed(1)}° → ${fov1.toFixed(1)}° → ${fov2.toFixed(1)}°)`);
+}
+
 try {
   const g = await abrirContexto(CENARIO === 'toque');
   try {
-    if (CENARIO === 'pc') await cenarioPc(g).catch((e) => ok(false, `pc: exceção ${e.message.split('\n')[0]}`));
+    if (process.env.SO_R20) nota('SO_R20: so a rodada 20');
+    else if (CENARIO === 'pc') await cenarioPc(g).catch((e) => ok(false, `pc: exceção ${e.message.split('\n')[0]}`));
     else await cenarioToque(g).catch((e) => ok(false, `toque: exceção ${e.message.split('\n')[0]}`));
+    if (!process.env.SEM_R20) await casaPequenaEZoom(g, CENARIO).catch((e) => ok(false, `${CENARIO} r20: exceção ${e.message.split('\n')[0]}`));
     ok(!g.erros.length, `${CENARIO}: sem erros na página (${g.erros.slice(0, 3).join(' | ')})`);
   } finally {
     await g.ctx.close();

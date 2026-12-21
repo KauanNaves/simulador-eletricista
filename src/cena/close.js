@@ -62,7 +62,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   let botaoVoltar = null;
   // Rodada 20: zoom para mexer nos equipamentos (regras.livre.zoom via configurarZoom). superficie: quanto a peca sob o
   // centro da tela fica a frente do plano do alvo (m; o zoom para antes dela). foco: animacao do enquadramento no item.
-  const zoom = { furoM: 0.008, pxNoMaximo: 60, margemM: 0.02, maxFrac: 1.5, focoS: 0.25, raioFocoM: { borne: 0.025, componente: 0.045, emenda: 0.03, ponta: 0.03 }, fracFoco: 0.55, passoBotao: 0.7, atritoPan: 7 };
+  const zoom = { furoM: 0.008, pxNoMaximo: 80, margemM: 0.02, maxFrac: 1.5, focoS: 0.25, raioFocoM: { borne: 0.025, componente: 0.045, emenda: 0.03, ponta: 0.03 }, fracFoco: 0.55, passoBotao: 0.7, atritoPan: 7 };
   let superficie = { m: 0, x: NaN, y: NaN, yaw: NaN, pitch: NaN, t: -1 };
   let foco = null; // { de, para, t, dur }
   const inercia = { vx: 0, vy: 0, ativa: false, tUlt: 0 };
@@ -75,7 +75,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     // Gira a normal: yaw em volta de "cima", pitch em volta de "lado".
     const dir = normal.clone().applyAxisAngle(cima, yaw).applyAxisAngle(lado.clone().applyAxisAngle(cima, yaw), -pitch).normalize();
     const pos = centro.clone().addScaledVector(dir, dist);
-    const m = new THREE.Matrix4().lookAt(pos, centro, cima);
+    // Olha sempre ao longo de -dir (rodada 20: com o zoom no fundo do quadro a camera pode passar do plano do alvo).
+    const m = new THREE.Matrix4().lookAt(pos, pos.clone().sub(dir), cima);
     return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), dir };
   }
 
@@ -416,7 +417,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     gizmo.quaternion.setFromUnitVectors(eixoZ, eixo);
     if (giro) gizmo.rotateZ(giro);
     // Zoom bem perto: a ferramenta encolhe um pouco para nao bater na camera.
-    gizmo.scale.setScalar(THREE.MathUtils.clamp(orb.dist / 0.32, 0.12, 1)); // rodada 20: zoom bem perto, ferramenta menor
+    gizmo.scale.setScalar(THREE.MathUtils.clamp((orb.dist - superficie.m) / 0.32, 0.12, 1)); // rodada 20: zoom bem perto, ferramenta menor
     gizmo.visible = true;
   }
 
@@ -464,7 +465,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       pan.xAlvo = THREE.MathUtils.clamp(p.x, -pan.max, pan.max);
       pan.yAlvo = THREE.MathUtils.clamp(p.y, -pan.max, pan.max);
     }
-    orb.distAlvo = THREE.MathUtils.clamp(orb.distAlvo * fator, orb.min, orb.max);
+    orb.distAlvo = THREE.MathUtils.clamp(superficie.m + efetiva() * fator, orb.min, orb.max);
     return true;
   }
   /** Toque duplo: perto do enquadramento aproxima no ponto; ja aproximado, volta ao enquadramento. */
@@ -496,7 +497,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       }
       const [a, b] = [...ponteiros.values()];
       pararAnimacoes();
-      pinca = { d0: Math.hypot(a.x - b.x, a.y - b.y), dist0: orb.distAlvo, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      pinca = { d0: Math.hypot(a.x - b.x, a.y - b.y), dist0: efetiva(), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
       return;
     }
     // Botao direito/do meio (ou Shift) arrasta o alvo para o lado em vez de orbitar.
@@ -530,7 +531,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       pinca.mx = mx;
       pinca.my = my;
       // Rodada 20: a pinca aproxima o ponto entre os dedos (ele fica parado sob os dedos), nao o centro da tela.
-      if (d > 10) zoomNoPonto(THREE.MathUtils.clamp(pinca.dist0 * (pinca.d0 / d), orb.min, orb.max), mx, my);
+      if (d > 10) zoomNoPonto(superficie.m + pinca.dist0 * (pinca.d0 / d), mx, my);
       return;
     }
     if (p.pan) {
@@ -584,7 +585,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   }
   /** Arrasta o alvo na tela (px): o ponto sob os dedos acompanha o movimento. t: hora do evento (inercia). */
   function moverPan(dxPx, dyPx, t = performance.now()) {
-    const mPorPx = (2 * orb.distAlvo * Math.tan((camera.fov * GRAUS) / 2)) / Math.max(1, canvas.clientHeight);
+    const mPorPx = (2 * efetiva() * Math.tan((camera.fov * GRAUS) / 2)) / Math.max(1, canvas.clientHeight);
     const ax = pan.xAlvo, ay = pan.yAlvo;
     pan.xAlvo = THREE.MathUtils.clamp(pan.xAlvo - dxPx * mPorPx, -pan.max, pan.max);
     pan.yAlvo = THREE.MathUtils.clamp(pan.yAlvo + dyPx * mPorPx, -pan.max, pan.max);
@@ -627,10 +628,12 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     e.stopPropagation();
     pararAnimacoes();
     // Rodada 20: a roda aproxima o ponto sob o cursor.
-    zoomNoPonto(orb.distAlvo * Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY);
+    zoomNoPonto(superficie.m + efetiva() * Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY);
   }
 
   // ---------- rodada 20: limites, superficie, foco e Ver tudo ----------
+  /** Distancia da camera ate a peca sob o centro da tela (o zoom e o pan contam a partir dela, nao do plano do alvo). */
+  const efetiva = () => Math.max(0.005, orb.distAlvo - superficie.m);
   const alturaCanvas = () => canvas.getBoundingClientRect().height || canvas.clientHeight || 1;
   function aplicarLimites() {
     const l = limitesZoom({ d0: orb.d0 ?? orb.dist, superficieM: superficie.m, furoM: zoom.furoM, pxNoMaximo: zoom.pxNoMaximo, fovGraus: camera.fov, alturaPx: alturaCanvas(), margemM: zoom.margemM, maxFrac: zoom.maxFrac, livreM: livreNormal });
@@ -639,14 +642,13 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     if (!foco) orb.distAlvo = THREE.MathUtils.clamp(orb.distAlvo, orb.min, orb.max);
   }
   /**
-   * Quanto a peca sob o centro da tela fica a frente do plano do alvo (raio de fora para dentro). So recalcula com a
-   * camera perto (onde importa) e quando o pan/orbita andou, no maximo a cada 80 ms (custo baixo no perfil baixa).
+   * Quanto a peca sob o centro da tela fica a frente do plano do alvo (raio de fora para dentro; negativo = atras).
+   * So recalcula quando o pan/orbita andou, no maximo a cada 80 ms (um raio: custo baixo no perfil baixa).
    */
   function atualizarSuperficie() {
-    const perto = orb.distAlvo < (superficie.m + zoom.furoM * 25) * 2.5 || orb.dist < (superficie.m + zoom.furoM * 25) * 2.5;
     const agora = performance.now();
     const mudou = Math.abs(pan.xAlvo - superficie.x) > 0.002 || Math.abs(pan.yAlvo - superficie.y) > 0.002 || Math.abs(orb.yawAlvo - superficie.yaw) > 0.01 || Math.abs(orb.pitchAlvo - superficie.pitch) > 0.01;
-    if (!(perto && mudou && agora - superficie.t > 80) && superficie.t >= 0) return;
+    if (!(mudou && agora - superficie.t > 80) && superficie.t >= 0) return;
     const pose = poseOrbita(orb.yawAlvo, orb.pitchAlvo, 1);
     const centro = alvo.centro.clone().addScaledVector(alvo.lado, pan.xAlvo).addScaledVector(alvo.cima, pan.yAlvo);
     const inicio = Math.min(orb.max, distLivre(pose.dir)) - 0.005;
@@ -655,7 +657,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     ray.far = inicio + 0.2;
     const lista = alvosEscolha ?? [extras, ...(obstaculos ?? [cena.getObjectByName('obra')].filter(Boolean))];
     const h = ray.intersectObjects(lista, true).find((i) => visivel(i.object) && !ehDoGizmo(i.object) && !i.object.isSprite && !i.object.isPoints && !i.object.isLine);
-    superficie = { m: h ? Math.max(0, inicio - h.distance) : 0, x: pan.xAlvo, y: pan.yAlvo, yaw: orb.yawAlvo, pitch: orb.pitchAlvo, t: agora };
+    superficie = { m: h ? inicio - h.distance : 0, x: pan.xAlvo, y: pan.yAlvo, yaw: orb.yawAlvo, pitch: orb.pitchAlvo, t: agora };
     aplicarLimites();
   }
   function animar(para, dur = zoom.focoS) {
@@ -677,7 +679,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       const d = h.ponto.clone().sub(alvo.centro);
       px = d.dot(alvo.lado);
       py = d.dot(alvo.cima);
-      prof = Math.max(0, d.dot(alvo.normal));
+      prof = d.dot(alvo.normal); // pode ser negativo (peca no fundo, atras do plano do alvo)
     } else {
       const p = noPlanoDoAlvo(x, y);
       if (!p) return false;
@@ -685,7 +687,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       py = p.y;
     }
     const dist = THREE.MathUtils.clamp(prof + distFoco(raio, camera.fov, camera.aspect, zoom.fracFoco), orb.min, orb.max);
-    if (!forcar && !precisaFocar({ dist: orb.distAlvo, distAlvo: dist, sx: x - (r.left + r.width / 2), sy: y - (r.top + r.height / 2), larg: r.width, alt: r.height })) return false;
+    if (!forcar && !precisaFocar({ dist: orb.distAlvo - prof, distAlvo: dist - prof, sx: x - (r.left + r.width / 2), sy: y - (r.top + r.height / 2), larg: r.width, alt: r.height })) return false;
     // Nunca afasta no foco (so aproxima ou centraliza).
     animar({ dist: Math.min(dist, orb.distAlvo), panX: THREE.MathUtils.clamp(px, -pan.max, pan.max), panY: THREE.MathUtils.clamp(py, -pan.max, pan.max) });
     return true;
@@ -700,7 +702,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   /** Rodada 20: botoes + e - (fator < 1 aproxima), no centro da tela. */
   function passoZoom(fator) {
     if (!ativo || transicao || !alvo) return false;
-    const dist = THREE.MathUtils.clamp(orb.distAlvo * fator, orb.min, orb.max);
+    const dist = THREE.MathUtils.clamp(superficie.m + efetiva() * fator, orb.min, orb.max);
     animar({ dist, panX: pan.xAlvo, panY: pan.yAlvo }, zoom.focoS * 0.8);
     return dist !== orb.distAlvo;
   }

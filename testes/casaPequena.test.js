@@ -17,6 +17,7 @@ describe('Casa pequena (modelo pronto)', () => {
   it('carrega e passa na analise do editor com 0 pendencias', () => {
     const p = modeloCasaPequena();
     expect(p.id).toBe(ID_CASA_PEQUENA);
+    expect(projetoParaFase(p).fase.id).toBe('casa-casa-pequena'); // a chave do save que main.js confere
     const a = analisarProjeto(p);
     expect(a.pendencias).toEqual([]);
     expect(validarProjeto(p)).not.toBeNull();

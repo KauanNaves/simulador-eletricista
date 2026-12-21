@@ -483,7 +483,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
     montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),
-      medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura(), lupa: () => montagemClose.lupa(), rabicho: (a, v) => montagemClose.rabicho(a, v) },
+      medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura(), lupa: () => montagemClose.lupa(), rabicho: (a, v) => montagemClose.rabicho(a, v), seta: () => montagemClose.seta(), zoom: (id) => montagemClose.zoom(id) },
     // Medicao (rodada 15): visor (texto), modo do multimetro e a leitura no mundo.
     medicao: { texto: () => medicaoUi.texto(), visivel: () => medicaoUi.visivel, modo: (m) => (m ? medicaoUi.definirModo(m) : medicaoUi.modo), mundo: () => interacao.medicaoMundo() },
     info: () => ({ ...cena.infoDebug(), comodo: cena.comodoAtual(), livre3d: livre3d.info() }),

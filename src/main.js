@@ -8,7 +8,6 @@ import { carregar } from './jogo/salvamento.js';
 import { criarPartida } from './partida.js';
 import { criarPartidaLivre } from './partidaLivre.js';
 import { carregarLivre } from './jogo/livre.js';
-import { modeloCasaPequena, ID_CASA_PEQUENA } from './jogo/planta/modelos.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -73,7 +72,11 @@ async function abrirCasa({ livre = false } = {}) {
 let livre = null;
 // Rodada 20: a Casa pequena (modelo pronto) no Livre: so obra civil, sem moveis; save proprio (casa-casa-pequena).
 // (fase.js/analise carregam sob demanda, como o modo casa.)
-const faseCasaPequena = async () => (await import('./jogo/planta/fase.js')).projetoParaFase(modeloCasaPequena({ mobiliar: false })).fase;
+const FASE_CASA_PEQUENA = 'casa-casa-pequena'; // `casa-${ID_CASA_PEQUENA}` (modelos.js; testes/casaPequena.test.js confere)
+const faseCasaPequena = async () => {
+  const [{ projetoParaFase }, { modeloCasaPequena }] = await Promise.all([import('./jogo/planta/fase.js'), import('./jogo/planta/modelos.js')]);
+  return projetoParaFase(modeloCasaPequena({ mobiliar: false })).fase;
+};
 function abrirLivre(faseLivre = fase) {
   if (livre) return livre;
   partida.destruir();
@@ -89,7 +92,7 @@ criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => p
   aoCasaPequena: async () => abrirLivre(await faseCasaPequena()),
   aoCasas: () => abrirCasa({ livre: true }),
   temSave: !!carregarLivre(storage, fase.id)?.estado,
-  temSavePequena: !!carregarLivre(storage, `casa-${ID_CASA_PEQUENA}`)?.estado,
+  temSavePequena: !!carregarLivre(storage, FASE_CASA_PEQUENA)?.estado,
 });
 
 if (DEV) {

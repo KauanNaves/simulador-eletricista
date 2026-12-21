@@ -224,6 +224,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   let largura = 1;
   let altura = 1;
 
+  const mira = { fator: 1, alvo: 1, s: 0.18 }; // rodada 20: zoom de mira (FOV x fator)
   let forcarQuadro = true; // proximo quadro desenha mesmo sem mudanca (resize, sombra, textura)
   let rodando = false;
   const camAtual = () => (vista === 'planta' ? planta.camera : camFP);
@@ -300,7 +301,6 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   }
 
   // Rodada 20: zoom de mira no mundo (segurar Usar no celular / Z no PC): o FOV estreita um pouco e volta ao soltar.
-  const mira = { fator: 1, alvo: 1, s: 0.18 };
   function atualizarMira(dt) {
     const alvoF = close.ativo || close.emTransicao || vista !== 'primeira-pessoa' ? 1 : mira.alvo;
     if (close.ativo || close.emTransicao) {

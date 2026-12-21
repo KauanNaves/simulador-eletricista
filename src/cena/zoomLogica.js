@@ -41,14 +41,15 @@ export function zoomAncorado({ panX, panY, dist, novaDist, sx, sy, fovGraus, alt
 
 /**
  * Limites do zoom (m, da camera ao plano do alvo).
- * d0: distancia do enquadramento. superficieM: quanto a peca mais saliente sob o centro da tela fica a frente do
- * plano do alvo (o zoom para antes dela: nao atravessa o disjuntor, o fundo do quadro nem a parede). furoM / pxNoMaximo:
+ * d0: distancia do enquadramento. superficieM: quanto a peca sob o centro da tela fica a frente do plano do alvo
+ * (negativo: atras dele) (o zoom para antes dela: nao atravessa o disjuntor, o fundo do quadro nem a parede). furoM / pxNoMaximo:
  * no zoom maximo, um furo de barra de furoM ocupa pxNoMaximo px. margemM: folga minima ate a superficie.
  * maxFrac: o mais longe e d0 * maxFrac (o enquadramento nao se perde). livreM: o mais longe sem atravessar parede atras.
  */
 export function limitesZoom({ d0, superficieM = 0, furoM, pxNoMaximo, fovGraus, alturaPx, margemM = 0.02, maxFrac = 1.5, livreM = Infinity }) {
   const perto = Math.max(margemM, distParaPx(furoM, pxNoMaximo, fovGraus, alturaPx));
-  const min = Math.min(d0, Math.max(0, superficieM) + perto);
+  // A peca pode ficar atras do plano do alvo (o fundo do quadro, mais fundo que a boca): superficie negativa vale.
+  const min = Math.min(d0, superficieM + perto); // pode ficar atras do plano (camera dentro da caixa do quadro)
   const max = Math.max(min + 0.01, Math.min(d0 * maxFrac, livreM));
   return { min, max };
 }
