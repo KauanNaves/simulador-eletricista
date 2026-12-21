@@ -1227,7 +1227,8 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
 // v5 (rodada 13): rabicho (fio com rabicho: true, comprimentoCm e de === ate). v4 migra igual (nao tinha rabicho).
 // v6 (rodada 16): quadro todo manual (barramentos avulsos, pente, padrao ligado a mao). v5 migra com migrarQuadroManual.
-export const VERSAO_LIVRE = 7; // rodada 17: livre.fornecimento ('bi127' | 'mono220')
+// v7 (rodada 17): livre.fornecimento ('bi127' | 'mono220').
+export const VERSAO_LIVRE = 8; // rodada 18: caderno do eletricista (calculadora) junto da casa, fora do estado (sem desfazer)
 export const AVISO_MIGRACAO_OK = 'O quadro agora é todo manual: as ligações automáticas viraram rabichos, pente e barramentos (confira no close).';
 export const AVISO_MIGRACAO_REFAZER = 'O quadro agora é todo manual: refaça as ligações. O quadro abriu desligado.';
 /**
@@ -1309,6 +1310,8 @@ export function migrarLivre(s) {
   }
   // Rodada 17: a casa antiga era 220 V monofasica (e continua: nada muda nas ligacoes).
   if (s?.versao === 6 && obj(s.estado) && obj(s.estado.livre)) s = { ...s, versao: 7, estado: { ...s.estado, livre: { ...s.estado.livre, fornecimento: FORNECIMENTOS.includes(s.estado.livre.fornecimento) ? s.estado.livre.fornecimento : 'mono220' } } };
+  // Rodada 18: o caderno comeca vazio (a casa nao muda).
+  if (s?.versao === 7 && obj(s.estado)) s = { ...s, versao: 8, caderno: null };
   return s;
 }
 /** Emendas validas vindas do save (o resto sai). */
@@ -1321,7 +1324,7 @@ export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Grava o sandbox da casa. extra: { barra } (a barra de ferramentas do jogador). */
+/** Grava o sandbox da casa. extra: { barra, caderno } (a barra de ferramentas e o caderno do jogador). */
 export function salvarLivre(storage, faseId, estado, extra = {}) {
   if (!storage) return false;
   try {
@@ -1362,7 +1365,7 @@ export function carregarLivre(storage, faseId) {
     const qm = e.montagem.quadro;
     const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
       pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [] };
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, caderno: obj(s.caderno) ? s.caderno : null, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;
   }

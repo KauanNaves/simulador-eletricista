@@ -159,3 +159,27 @@ describe('calculadora: importar do quadro', () => {
     expect(calcularLinha(r.caderno.linhas[0], regras).potenciaW).toBe(100);
   });
 });
+
+import { salvarLivre, carregarLivre, VERSAO_LIVRE, criarEstadoLivre } from '../src/jogo/livre.js';
+describe('calculadora: save do Livre (v8)', () => {
+  const mem = () => {
+    const d = new Map();
+    return { getItem: (k) => d.get(k) ?? null, setItem: (k, v) => d.set(k, v), removeItem: (k) => d.delete(k), d };
+  };
+  it('o caderno vai junto da casa e volta igual; save v7 abre com o caderno vazio', () => {
+    expect(VERSAO_LIVRE).toBe(8);
+    const st = mem();
+    let c = novaLinha(criarCaderno(), regras, BI, { tipo: 'tug20', itens: [{ atalho: 'tug600', nome: 'TUG', qtd: 3, potenciaW: 600 }] });
+    expect(salvarLivre(st, fase.id, criarEstadoLivre(fase, { fornecimento: BI }), { barra: null, caderno: c })).toBe(true);
+    const s = carregarLivre(st, fase.id);
+    expect(normalizarCaderno(s.caderno, regras, BI)).toEqual(c);
+    const v7 = JSON.parse([...st.d.values()][0]);
+    delete v7.caderno;
+    v7.versao = 7;
+    st.setItem([...st.d.keys()][0], JSON.stringify(v7));
+    const s7 = carregarLivre(st, fase.id);
+    expect(s7.estado).toBeTruthy();
+    expect(s7.caderno).toBeNull();
+    expect(normalizarCaderno(s7.caderno, regras, BI)).toEqual(criarCaderno());
+  });
+});
