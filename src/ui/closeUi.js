@@ -409,7 +409,9 @@ export function criarCloseUi(raiz, cb) {
     // Rodada 21: a coluna de ferramentas (celular) e a do zoom (PC) tiram largura da area util.
     const esquerda = compacto ? Math.max(0, ferramentas.getBoundingClientRect().right) : 0;
     const z = !compacto && !zoomUi.hidden ? zoomUi.getBoundingClientRect() : null;
-    return { topo: Math.max(0, t.bottom), base: Math.max(0, innerHeight - b.top), esquerda, direita: z && z.width ? Math.max(0, innerWidth - z.left) : 0 };
+    // O filtro da bancada (PC) fica embaixo da barra de cima: conta na altura de cima.
+    const fb = !compacto && !filtroBancada.hidden ? filtroBancada.getBoundingClientRect() : null;
+    return { topo: Math.max(0, t.bottom, fb && fb.height ? fb.bottom : 0), base: Math.max(0, innerHeight - b.top), esquerda, direita: z && z.width ? Math.max(0, innerWidth - z.left) : 0 };
   }
 
   return {

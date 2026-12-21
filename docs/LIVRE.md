@@ -438,6 +438,6 @@ obra, **puxar as emendas para fora**, trabalhar com os fios esticados e empurrar
 - **E2E**: `livre.e2e.mjs` roda `bancadaNaOctogonal` (pc e toque) depois da rodada 20 (`SO_R21=1` só ela).
 - **Limitações**: as alavancas abertas saltam para a câmera e, na perspectiva, as dos conectores da ponta encostam nas do
   vizinho (só visual; os alvos ficam separados); no celular, 4+ conectores de 5 vias ficam no limite de 44 px (com 5 ou
-  mais, abaixo: use o foco); o filtro não esconde os alvos (só esmaece); a ordem dos conectores na grade é a de colocação;
+  mais, ~38 px: use o foco, que leva a ~58 px); o filtro não esconde os alvos (só esmaece); a ordem dos conectores na grade é a de colocação;
   o giro da bancada no teto segue a direção do jogador ao abrir o close.
 

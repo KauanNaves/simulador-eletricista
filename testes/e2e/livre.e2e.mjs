@@ -1513,15 +1513,15 @@ async function bancadaNaOctogonal(g, tag) {
   nota(`${tag} r21: area util ${JSON.stringify(b2.area)}; alturas ${JSON.stringify(b2.alturas)}`);
   ok(m0.nVias === 15 && m0.nPontas === 10 && m0.fora === 0, `${tag} r21: as 15 vias e as 10 pontas na tela (${m0.nVias}, ${m0.nPontas}, ${m0.fora} fora)`);
   ok(m0.via >= minVia && m0.ponta >= 44, `${tag} r21: enquadramento padrão — vias a ${m0.via.toFixed(1)} px (meta ≥ ${minVia}), pontas a ${m0.ponta.toFixed(1)} px (meta ≥ 44)`);
-  if (!toque) await foto21(page, 'bancada-pc');
-  if (process.env.DEPURA) await page.screenshot({ path: `/tmp/claude-0/s/844778677406/scratchpad/${tag}-bancada.png` });
+  if (!toque && CAPTURAS21) {
+    await espera(2600); // o aviso de baixo some (ele cobre a segunda fileira de pontas)
+    await foto21(page, 'bancada-pc');
+  }
   // Foco no conector 1: os outros esmaecem e aparecem os chips dos fios.
   await g.ferramenta('mao');
   const pEm = await g.alvo('emenda', `${cxO}/EM1`);
-  if (process.env.DEPURA) nota(`emenda EM1 em ${JSON.stringify(pEm)}; alvos perto: ${JSON.stringify((await g.estadoClose()).alvos.filter((k) => Math.hypot(k.x - pEm.x, k.y - pEm.y) < 40).map((k) => [k.tipo, k.id, Math.round(k.x), Math.round(k.y)]))}`);
   await g.tocar(pEm);
   await espera(500);
-  if (process.env.DEPURA) { await page.screenshot({ path: `/tmp/claude-0/s/844778677406/scratchpad/${tag}-foco.png` }); nota(JSON.stringify(await banc()).slice(0, 300)); }
   const b3 = await banc();
   const chips = await sim(() => [...document.querySelectorAll('.close-ui .cl-foco:not([hidden]) [data-chip]')].map((b) => ({ id: b.dataset.chip, t: b.textContent, h: b.getBoundingClientRect().height })));
   ok(b3.foco === 'EM1' && chips.length === 10 && chips.every((c) => c.h >= 44), `${tag} r21: foco no EM1 com ${chips.length} chips de fio (${chips.slice(0, 3).map((c) => c.t).join(' | ')})`);
@@ -1540,7 +1540,6 @@ async function bancadaNaOctogonal(g, tag) {
   const via = (n) => `em:${cxO}:EM1:${n}`;
   ok(ligs.find((k) => k.fio === `${f.F}@${cxO}`)?.borne === via(1) && ligs.find((k) => k.fio === `${f.FL}@${cxO}`)?.borne === via(2), `${tag} r21: 2 pontas pelos chips nas vias 1 e 2 do EM1`);
   if (toque) await foto21(page, 'foco-celular');
-  if (process.env.DEPURA) { await page.screenshot({ path: `/tmp/claude-0/s/844778677406/scratchpad/${tag}-chips.png` }); nota(`alavancas: ${JSON.stringify((await g.estadoClose()).alvos.filter((k) => k.tipo === 'alavanca' || (k.tipo === 'fio') || (k.tipo === 'borne' && k.id.includes('EM1'))).map((k) => [k.tipo, k.id.slice(-8), Math.round(k.x), Math.round(k.y)]))}`); }
   // Alavancas (toque de verdade) e neutros por codigo.
   await g.tocar(await g.alvo('alavanca', via(1)));
   await g.tocar(await g.alvo('alavanca', via(2)));
