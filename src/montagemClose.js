@@ -10,8 +10,9 @@
 import {
   colocarModulo, removerModulo, fixarModulo, soltarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
   removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO, colocarEmenda, removerEmenda, torcerEmenda, passarFita,
-  moverComponente, organizarTrilho, colocarCega, removerCega, pentesSemEncaixe,
+  moverComponente, organizarTrilho, colocarCega, removerCega, pentesSemEncaixe, puxarParaFora, guardarNaCaixa,
 } from './jogo/montagem.js';
+import { CFG_BANCADA, chipsDaCaixa, acaoDoChip, filtrosDaCaixa, esmaecidos, contadorEmenda } from './jogo/bancada.js';
 import {
   FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
   descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
@@ -80,6 +81,9 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     ultimaRabicho: lerRabicho(),
     ultimaMudanca: -Infinity,
     lupa: null,
+    // Rodada 21 (bancada): conector em foco (id da emenda) e o filtro ('todos' | 'e:<etiqueta>' | 'c:<cor>').
+    focoEmenda: null,
+    filtro: 'todos',
   };
   const ORG = regras.livre?.organizar ?? { lupa: { zoom: 2.5, diametroPx: 124, acimaDoDedoPx: 96, distanciaBornePx: 60 }, zoomBorne: { acimaDeFrac: 0.8, fator: 0.72 }, rabicho: { bitolasMm2: [1.5, 2.5, 4, 6, 10], passoCm: 5 } };
   const CORES = regras.livre?.cores ?? ['preto', 'vermelho', 'azul-claro', 'verde-amarelo', 'branco'];
@@ -164,7 +168,12 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     aoFerramenta: ferramenta,
     aoItemPressionar: itemPressionado,
     aoBotao: botao,
-    aoVoltar: () => sair(),
+    aoVoltar: () => (ui.focoEmenda ? sairDoFoco() : sair()),
+    aoSairFoco: () => sairDoFoco(),
+    aoChip: (fio) => tocarChip(fio),
+    aoFiltro: (id) => {
+      ui.filtro = id;
+    },
     aoDesfazer: desfazer,
     aoCategoria: (c) => (ui.categoria = c),
     aoPolos: (n) => (ui.polos = n),
@@ -245,25 +254,123 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     ui.historico = [];
     ui.rabicho = { ...ui.rabicho, aberto: false };
     ui.lupa = null;
+    ui.focoEmenda = null;
+    ui.filtro = 'todos';
+    m3d.orientarBancada?.(onde); // rodada 21: a bancada fica de pe na tela (no teto, "cima" e a frente do jogador)
     aoMudar();
-    const enq = m3d.enquadramento(onde);
+    let enq = m3d.enquadramento(onde);
     if (!enq) {
       ui.onde = null;
       return false;
     }
     tela.mostrar(true);
     renderUi(true);
-    const { topo, base } = tela.alturas();
+    const alt = tela.alturas();
+    const { topo, base } = alt;
     const area = areaLivre(innerHeight, topo, base);
-    close.entrar({ centro: enq.centro, normal: enq.normal }, { raioCm: enq.raioCm, alturaUtilFrac: area.alturaFrac, subirFrac: area.subirFrac, ferramenta: GIZMO[ui.ferramenta] });
+    // Rodada 21: a bancada se arruma na area util da tela (sem as barras e a coluna de ferramentas).
+    m3d.definirAreaBancada?.(areaBancada(alt));
+    enq = m3d.enquadramento(onde) ?? enq;
+    close.entrar({ centro: enq.centro, normal: enq.normal }, { raioCm: enq.raioCm, alturaUtilFrac: area.alturaFrac, subirFrac: area.subirFrac, ferramenta: GIZMO[ui.ferramenta],
+      ...(enq.bancada ? { distanciaM: enq.distanciaM, panMaxM: enq.panMaxM } : {}) });
     close.definirAlvos([m3d.grupo, cena.cena3d.getObjectByName('obra')].filter(Boolean));
     return true;
   }
   function sair() {
     if (close.ativo) close.sair();
   }
+
+  // ---------- rodada 21: bancada da caixa (puxar para fora, foco num conector, chips, filtro) ----------
+  /** Area util da tela (px) para arrumar a bancada: sem as barras de cima/baixo e as colunas laterais. */
+  function areaBancada(alt = tela.alturas()) {
+    const esq = alt.esquerda ?? 0, dir = alt.direita ?? 0;
+    return { larguraPx: Math.round(Math.max(240, innerWidth - esq - dir - 12)), alturaPx: Math.round(Math.max(140, innerHeight - alt.topo - alt.base - 6)), dxPx: Math.round((esq - dir) / 2) };
+  }
+  const naBancada = () => ui.onde && ui.onde !== QUADRO && !!desc().bancada;
+  /** Isola o conector: os outros esmaecem, a camera enquadra ele (a esquerda do painel de chips). */
+  function focarEmenda(id) {
+    const c = m3d.centroEmenda?.(ui.onde, id);
+    if (!c) return;
+    ui.focoEmenda = id;
+    renderUi(true);
+    const alt = tela.alturas();
+    const painel = tela.larguraFoco?.() ?? 260;
+    const W = Math.max(160, innerWidth - (alt.esquerda ?? 0) - painel - 24);
+    const H = Math.max(120, innerHeight - alt.topo - alt.base - 16);
+    const pxPorCm = Math.min(CFG_BANCADA.focoMaxPxPorCm ?? 65, (W * 0.8) / c.largura, (H * 0.75) / (c.altura + 1.2));
+    const r = cena.renderer?.domElement?.getBoundingClientRect?.() ?? { height: innerHeight };
+    const distM = r.height / (2 * Math.tan(((cena.camera?.fov ?? close.camera?.fov ?? 60) * Math.PI) / 360) * pxPorCm * 100);
+    const cx = (alt.esquerda ?? 0) + 12 + W / 2, cy = alt.topo + 8 + H / 2;
+    close.focarPonto?.(c.centro, { distM, dxPx: innerWidth / 2 - cx, dyPx: innerHeight / 2 - cy });
+  }
+  /** Toque curto num conector da bancada (Mao/Chave): foco nele. Devolve se tratou o toque. */
+  function focoNaBancada(alvo) {
+    if (alvo?.tipo !== 'emenda' || !alvo.bancada || ui.ferramenta === 'etiqueta' || ui.medicao) return false;
+    const id = alvo.id.split('/').pop();
+    if (id !== ui.focoEmenda) focarEmenda(id);
+    mostrarDicaItem({ tipo: 'emenda', id: alvo.id }, 2400);
+    return true;
+  }
+  function sairDoFoco() {
+    if (!ui.focoEmenda) return false;
+    ui.focoEmenda = null;
+    close.verTudo?.();
+    return true;
+  }
+  function tocarChip(fio) {
+    if (!ui.focoEmenda) return;
+    const a = acaoDoChip(desc(), ui.focoEmenda, fio);
+    if (a.tipo === 'ligar') return void ligarNoBorne(a.fio, a.borne);
+    if (a.tipo === 'descascar') {
+      selecionar(a.fio);
+      som.tocar('encaixe');
+    }
+    avisar(a.texto, 2400);
+  }
+  /** A caixa entrou ou saiu da bancada (botao, automatico ou desfazer): enquadra de novo (o close continua). */
+  let bancadaDesenhada = null;
+  function reenquadrar() {
+    const alt = tela.alturas();
+    m3d.definirAreaBancada?.(areaBancada(alt));
+    const enq = m3d.enquadramento(ui.onde);
+    if (!enq || close.emTransicao) return false;
+    const area = areaLivre(innerHeight, alt.topo, alt.base);
+    close.entrar({ centro: enq.centro, normal: enq.normal }, { raioCm: enq.raioCm, alturaUtilFrac: area.alturaFrac, subirFrac: area.subirFrac, duracao: 0.35,
+      ...(enq.bancada ? { distanciaM: enq.distanciaM, panMaxM: enq.panMaxM } : {}) });
+    return true;
+  }
+  let chaveEsmaecer = '';
+  function atualizarEsmaecer(d) {
+    const ativa = ui.onde !== QUADRO && !!d.bancada;
+    if (!ativa && (ui.focoEmenda || ui.filtro !== 'todos')) {
+      ui.focoEmenda = null;
+      ui.filtro = 'todos';
+    }
+    if (ui.focoEmenda && !(d.emendas ?? []).some((e) => e.id === ui.focoEmenda)) ui.focoEmenda = null;
+    const k = ativa ? `${ui.onde}|${ui.focoEmenda}|${ui.filtro}|${d.fios.map((f) => `${f.id}>${f.borne}`).join()}|${(d.emendas ?? []).map((e) => e.id + e.etiqueta).join()}` : `${ui.onde}|-`;
+    if (k === chaveEsmaecer) return;
+    chaveEsmaecer = k;
+    if (!ativa) return void m3d.esmaecerBancada?.(ui.onde, null);
+    const e = esmaecidos(d, { foco: ui.focoEmenda, filtro: ui.filtro });
+    m3d.esmaecerBancada?.(ui.onde, { ...e, modulo: !!ui.focoEmenda });
+    ui.esmaecidos = e;
+  }
+  function vmBancada(d) {
+    if (ui.onde === QUADRO || !d.bancada) return null;
+    const em = ui.focoEmenda && d.emendas.find((e) => e.id === ui.focoEmenda);
+    const nome = em ? (em.tipo === 'conector' ? `Conector ${em.vias} vias` : 'Emenda torcida') : '';
+    return {
+      foco: em ? { titulo: `${nome}${em.etiqueta ? ` · ${em.etiqueta}` : ''}`, sub: `${contadorEmenda(em)} vias ocupadas`, chips: chipsDaCaixa(d) } : null,
+      filtros: filtrosDaCaixa(d).map((o) => ({ ...o, ativo: o.id === ui.filtro })),
+    };
+  }
   close.ao('saiu', () => {
     if (!ui.onde) return;
+    m3d.esmaecerBancada?.(ui.onde, null);
+    chaveEsmaecer = '';
+    bancadaDesenhada = null;
+    ui.focoEmenda = null;
+    ui.filtro = 'todos';
     cancelarGesto();
     ui.armado = null;
     m3d.fantasmaPeca?.(null);
@@ -414,6 +521,18 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       if (ultimo && aplicar(id === 'remover-barramento' ? removerBarramento : removerPente, ultimo.id)) {
         som.tocar('encaixe');
         avisar(`${id === 'remover-barramento' ? 'Barramento' : 'Pente'} ${ultimo.id} tirado${id === 'remover-barramento' ? ' (os fios dele ficam soltos)' : ''}. Ctrl+Z desfaz.`, 2000);
+      }
+    } else if (id === 'puxar-caixa') {
+      if (aplicar(puxarParaFora, ui.onde)) {
+        som.tocar('encaixe');
+        avisar('Emendas e pontas puxadas para fora: toque num conector para trabalhar nele.', 2400);
+      }
+    } else if (id === 'guardar-caixa') {
+      ui.focoEmenda = null;
+      if (aplicar(guardarNaCaixa, ui.onde)) {
+        selecionar(null);
+        som.tocar('encaixe');
+        avisar('Emendas guardadas na caixa (as ligações ficam).', 2000);
       }
     } else if (id === 'remover-emenda') {
       const ultima = d.emendas?.at(-1);
@@ -657,7 +776,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (g.tipo === 'torcer') {
-      if (dur < TOQUE_MAX_S) return executar(acaoDoToque(g.alvo, ctx));
+      if (dur < TOQUE_MAX_S) return focoNaBancada(g.alvo) || executar(acaoDoToque(g.alvo, ctx));
       const [cx, emId] = g.id.split('/');
       const em = desc().emendas.find((k) => k.id === emId);
       if (!em) return;
@@ -746,7 +865,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     // Toque curto (ou arrastou pouco): a acao da ferramenta no alvo.
     if (g.tipo === 'arrastarComponente') m3d.soltarComponente(g.componenteId);
     if (!g.movido) {
-      focarNoAlvo(g.alvo, x, y); // rodada 20
+      if (focoNaBancada(g.alvo)) return; // rodada 21
+      if (!naBancada()) focarNoAlvo(g.alvo, x, y); // rodada 20 (na bancada o enquadramento e o dela e o do foco)
       executar(acaoDoToque(g.alvo, ctx));
     }
   });
@@ -775,9 +895,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvoToque = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
+    // Rodada 21 (bancada): tocar/clicar num conector o isola (foco + chips dos fios); a etiqueta continua etiquetando.
+    if (focoNaBancada(alvoToque)) return;
     // Rodada 20: tocar/clicar num borne, peca ou conector enquadra a regiao dele (zoom e pan animados).
     // (Rodada 19 so aproximava o borne no toque; sem close.focar, continua assim.)
-    if (!focarNoAlvo(alvoToque, x, y) && !close.focar && ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
+    if (!naBancada() && !focarNoAlvo(alvoToque, x, y) && !close.focar && ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
     if (alvoToque && (alvoToque.tipo === 'ponta' || alvoToque.tipo === 'fio')) mostrarDicaItem({ tipo: 'fio', id: alvoToque.id }, 2200);
     if (alvoToque?.tipo === 'emenda') mostrarDicaItem({ tipo: 'emenda', id: alvoToque.id }, 2400);
     executar(acaoDoToque(alvoToque, ctx));
@@ -975,7 +1097,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       botoes,
       podeDesfazer: ui.historico.length > 0,
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
+      bancada: vmBancada(d),
     };
+    // Rodada 21: na bancada sem ponta solta, o proximo passo e guardar as emendas na caixa.
+    if (compacto && d.bancada && !d.fios.some((f) => !f.borne)) vm.principal = botoes.find((b) => b.id === 'guardar-caixa') ?? vm.principal;
     const k = JSON.stringify(vm);
     if (!forcar && k === chaveUi) return d;
     chaveUi = k;
@@ -1011,8 +1136,30 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const enxuto = ui.toque || ehToque();
     const perto = enxuto ? borneMaisPerto(cands) : null;
     const arrastando = ui.gesto?.tipo === 'arrastarFio' ? ui.gesto.fio : null;
+    // Rodada 21 (bancada): rotulos so do conector em foco e da ponta na mao; contador "3/5" em cada conector; o que
+    // esta esmaecido (foco/filtro) fica sem marcador.
+    const banc = ui.onde !== QUADRO && !!d.bancada;
+    const apagado = banc ? ui.esmaecidos ?? { emendas: new Set(), fios: new Set() } : null;
     for (const c of cands) {
       if (fechada && c.tipo !== 'componente') continue;
+      if (banc) {
+        if ((c.tipo === 'ponta' || c.tipo === 'fio') && apagado.fios.has(c.id) && c.id !== sel) continue;
+        if ((c.tipo === 'borne' || c.tipo === 'alavanca') && c.id.startsWith('em:') && apagado.emendas.has(c.id.split(':')[2])) continue;
+        if (c.tipo === 'ponta') {
+          lista.push({ x: c.x, y: c.y, classe: `ponta${c.id === sel ? ' sel' : ''}${c.decapeMm > 0 ? ' decapada' : ''}${f === 'mao' || f === 'desencapador' || f === 'etiqueta' ? ' alvo' : ''}`, texto: c.id === sel || c.id === arrastando ? LETRA_FUNCAO[c.funcao] ?? '' : '' });
+          continue;
+        }
+        if (c.tipo === 'borne' && c.emenda) {
+          const quer = (sel && !c.cheio) || !!ui.medicao;
+          if (!quer && c.emenda !== ui.focoEmenda) continue;
+          lista.push({ x: c.x, y: c.y, classe: `borne${quer ? ' alvo' : ''}${c.ocupado ? ' ocupado' : ''}`, texto: c.emenda === ui.focoEmenda ? c.rotulo : '' });
+          continue;
+        }
+        if (c.tipo === 'emenda' && c.bancada) {
+          const id = c.id.split('/').pop();
+          if (!apagado.emendas.has(id) || id === ui.focoEmenda) lista.push({ x: c.xc, y: c.yc, classe: `contador${id === ui.focoEmenda ? ' foco' : ''}${c.contador.split('/')[0] === c.contador.split('/')[1] ? ' cheio' : ''}`, texto: c.contador });
+        }
+      }
       if (c.tipo === 'ponta') {
         const classe = `ponta${c.id === sel ? ' sel' : ''}${c.decapeMm > 0 ? ' decapada' : ''}${f === 'mao' || f === 'desencapador' || f === 'etiqueta' ? ' alvo' : ''}`;
         const texto = ui.onde === QUADRO ? `${c.circuitoId} ${LETRA_FUNCAO[c.funcao] ?? ''}` : (LETRA_FUNCAO[c.funcao] ?? '');
@@ -1075,6 +1222,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   cena.aoQuadro((dt, infoQuadro) => {
     if (!ui.onde || !close.ativo) return;
     const d = renderUi();
+    atualizarEsmaecer(d);
+    const temLayout = ui.onde !== QUADRO && !!m3d.layoutDe?.(ui.onde);
+    if (bancadaDesenhada === null || close.emTransicao) bancadaDesenhada = bancadaDesenhada ?? temLayout;
+    else if (temLayout !== bancadaDesenhada && reenquadrar()) bancadaDesenhada = temLayout;
     atualizarLupa(infoQuadro);
     medicao?.render(vmMedicao());
     const g = ui.gesto;
@@ -1171,6 +1322,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     lupa: () => (ui.lupa ? { ...ui.lupa } : null),
     /** Rodada 20 (e2e): a seta na borda ({ x, y, anguloGraus, borne } ou null) e os botoes de zoom. */
     seta: () => (ui.seta ? { ...ui.seta } : null),
+    /** Rodada 21: sai do foco no conector (Esc); devolve se estava em foco. */
+    sairDoFoco,
+    /** Rodada 21 (e2e): foco num conector, chip e filtro por codigo, e o estado da bancada. */
+    focarEmenda,
+    tocarChip,
+    filtrar: (id) => (ui.filtro = id),
+    bancada: () => ({ ativa: naBancada(), foco: ui.focoEmenda, filtro: ui.filtro, layout: ui.onde ? m3d.layoutDe?.(ui.onde) ?? null : null, area: ui.onde ? areaBancada() : null, alturas: ui.onde ? tela.alturas() : null }),
     zoom: (id) => zoomBotao(id),
     rabicho: (acao, valor) => (acao ? seletorRabicho(acao, valor) : vmRabicho()),
     leitura: () => vmMedicao(),

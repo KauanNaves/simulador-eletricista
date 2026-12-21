@@ -377,7 +377,9 @@ export function botoesDoLugar(desc) {
     return [...org, ...pecas, { id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
   }
   if (desc.padrao) return [];
-  const tirar = desc.emendas?.length && !desc.fixado ? [{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }] : [];
+  // Rodada 21 (Livre): puxar as emendas e as pontas para fora da caixa (bancada) ou guardar tudo de volta.
+  const bancada = desc.livre && !desc.fixado && (desc.emendas?.length || desc.fios?.length) ? [desc.bancada ? { id: 'guardar-caixa', texto: 'Guardar na caixa', ativo: true } : { id: 'puxar-caixa', texto: 'Puxar para fora', ativo: true }] : [];
+  const tirar = [...(desc.emendas?.length && !desc.fixado ? [{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }] : []), ...bancada];
   if (!desc.modulo) return tirar;
   if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, ...tirar, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];
   if (!desc.fixado) return [{ id: 'remover-modulo', texto: 'Trocar módulo', ativo: true }, { id: 'fixar', texto: 'Parafusar módulo', ativo: true }];

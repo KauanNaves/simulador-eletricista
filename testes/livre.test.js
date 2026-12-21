@@ -353,7 +353,7 @@ describe('modo Livre: a casa comeca do zero (rodada 7)', () => {
 });
 
 // ---------- rodada 12: emendas (conector de alavanca e emenda torcida com fita) ----------
-import { colocarEmenda, torcerEmenda, passarFita, ocupacaoCaixa, desligar } from '../src/jogo/montagem.js';
+import { colocarEmenda, torcerEmenda, passarFita, ocupacaoCaixa, desligar, guardarNaCaixa } from '../src/jogo/montagem.js';
 import { dicaEmenda, etiquetarItem } from '../src/jogo/etiquetas.js';
 
 /** Fase do quadro ate a octogonal de passagem, conectores de 3 vias (fase e neutro) derivando para duas lampadas. */
@@ -393,6 +393,7 @@ function derivacao({ decapeL1 = 11, fechar = true } = {}) {
   e = liga(e, `${fN}@${cxO}`, via('EM2', 1));
   e = liga(e, `${fNA}@${cxO}`, via('EM2', 2));
   e = liga(e, `${fNB}@${cxO}`, via('EM2', 3));
+  e = guardarNaCaixa(e, cxO); // rodada 21: 2 emendas abrem puxadas; o eletricista empurra tudo de volta
   const ligado = energizar(alternarComponente(alternarComponente(e, 'Q1'), q), fase, regras);
   return { e, ligado, q, cxO, cxA, cxB, pA, pB, fF, fN, via };
 }

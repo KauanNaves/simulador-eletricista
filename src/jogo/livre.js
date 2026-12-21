@@ -1359,6 +1359,11 @@ function emendasDoSave(lista) {
   return lista.filter((e) => obj(e) && /^EM\d+$/.test(e.id) && ((e.tipo === 'conector' && VIAS_CONECTOR.includes(e.vias)) || e.tipo === 'torcida'))
     .map((e) => (e.tipo === 'conector' ? { id: e.id, tipo: e.tipo, vias: e.vias } : { id: e.id, tipo: e.tipo, torcaoS: Number(e.torcaoS) || 0, fitaS: Number(e.fitaS) || 0 }));
 }
+/** Caixa do save: emendas validas e (rodada 21) bancada so true/false (outro valor sai: volta ao automatico). */
+function caixaDoSave(c) {
+  const { bancada, ...resto } = c;
+  return { ...resto, ...(c.emendas !== undefined ? { emendas: emendasDoSave(c.emendas) } : {}), ...(typeof bancada === 'boolean' ? { bancada } : {}) };
+}
 export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -1400,7 +1405,7 @@ export function carregarLivre(storage, faseId) {
     const { fornecimento: f0, ...livreSave } = e.livre;
     const fornecimento = FORNECIMENTOS.includes(f0) ? { fornecimento: f0 } : {};
     const barra = Array.isArray(s.barra) && s.barra.length === 9 && s.barra.every((x) => x === null || typeof x === 'string') ? s.barra : null;
-    const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
+    const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) ? caixaDoSave(c) : c]));
     const qm = e.montagem.quadro;
     const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
       pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [],

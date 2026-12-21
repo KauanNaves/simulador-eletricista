@@ -409,3 +409,35 @@ mobile." Regras: `VALIDACAO.md` itens 154–159; números em `regras.livre.zoom`
   (sem tanque nem cobertura de quintal); no celular +/− e Ver tudo ficam no "Mais" (o limite de 8 controles); a seta
   escolhe o borne pela cor e pela distância, não pelo circuito; o raio da superfície olha só o centro da tela (uma peça
   saliente na borda pode chegar perto da câmera); a mira não existe na Obra guiada.
+
+## Emendas na bancada: puxar para fora da caixa (rodada 21)
+Pedido do Kauan: "Muitas emendas de 5 ficam injogáveis em uma caixa octogonal, até no PC, como podemos melhorar?" Vários
+conectores de 5 vias, com fios e rabichos, numa octogonal se amontoavam (vias e pontas sobrepostas). Decisão: como na
+obra, **puxar as emendas para fora**, trabalhar com os fios esticados e empurrar de volta. Regras: `VALIDACAO.md` itens
+160–164; números em `regras.livre.bancada`.
+
+- **Modelo** (`montagem.js`): `puxarParaFora(estado, cx)` / `guardarNaCaixa(estado, cx)` gravam `caixas[cx].bancada`
+  (true/false). Sem o campo = automático (`bancada.js` → `bancadaAtiva`: 2+ emendas ou mais de 6 pontas; módulo
+  parafusado = dentro). Só visual: ligações, vias, alavancas e decape não mudam. `descreverCaixa` ganha `bancada` (só no
+  Livre) e `bancadaEscolha`.
+- **Layout** (`layoutBancada`, puro): conectores em grade (1 a n colunas, células e espaços iguais), pontas soltas em leque
+  (`ordenarPontas`: grupo por etiqueta, senão cor; fileiras desencontradas) abaixo ou ao lado, módulo na mão à direita;
+  escolhe o arranjo que deixa tudo maior na área útil da tela (sem as barras e a coluna de ferramentas). As pontas ligadas
+  guardam o lugar (o leque não pula quando uma ponta entra na via).
+- **3D** (`montagem3d.js`): na bancada o conector fica `escalaConector` vezes maior num plano a `planoCm` da parede, girado
+  para ficar de pé na tela do close (no teto o "cima" é a frente do jogador, igual ao close; `orientarBancada` ao entrar);
+  o fio ligado é pego logo acima da via. `enquadramento` devolve a distância exata (`distanciaM`) e o pan da bancada.
+  Esmaecer = troca de material por um clone transparente em cache (`esmaecerBancada`); nada da cena é recriado no toque.
+- **Close** (`montagemClose.js`, `closeUi.js`): botões **Puxar para fora / Guardar na caixa** (celular: no "Mais"; sem ponta
+  solta, "Guardar" vira a ação principal); trocar de modo enquadra de novo. **Toque curto no conector** = foco
+  (`focarEmenda`, `close.focarPonto`): os outros esmaecem e o painel `.cl-foco` lista os fios disponíveis em chips
+  (`chipsDaCaixa`; `acaoDoChip`: próxima via livre ou "Descasque primeiro"). **Esc** (`interceptarEsc`) ou **Voltar** sai
+  do foco. **Filtro** (`.cl-filtro-bancada`: Todos, etiquetas, cores). Rótulos só do conector em foco e da ponta na mão;
+  contador "3/5" na metade de baixo de cada conector. Na bancada o toque num borne/alavanca não reenquadra.
+- **Inspeção**: "emendas fora da caixa" (aviso). **Save**: `bancada` true/false (opcional; versão 8).
+- **E2E**: `livre.e2e.mjs` roda `bancadaNaOctogonal` (pc e toque) depois da rodada 20 (`SO_R21=1` só ela).
+- **Limitações**: as alavancas abertas saltam para a câmera e, na perspectiva, as dos conectores da ponta encostam nas do
+  vizinho (só visual; os alvos ficam separados); no celular, 4+ conectores de 5 vias ficam no limite de 44 px (com 5 ou
+  mais, ~38 px: use o foco, que leva a ~58 px); o filtro não esconde os alvos (só esmaece); a ordem dos conectores na grade é a de colocação;
+  o giro da bancada no teto segue a direção do jogador ao abrir o close.
+
