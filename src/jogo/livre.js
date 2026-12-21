@@ -187,6 +187,9 @@ export function catalogoLivre(regras) {
       add({ id: `barramento:${tipo}:${furos}`, categoria: 'quadro', grupo: 'Barramentos (neutro azul, terra verde)', tipo: 'pecaQuadro', nome: `Barramento ${tipo === 'neutro' ? 'de neutro (azul)' : 'de terra (verde)'} ${furos} furos`, preco: precoBarramento({ tipo, furos }, regras), dados: { barramento: { tipo, furos } } });
     }
   }
+  // Rodada 19: organizar o quadro (canaleta e tampa cega de reserva).
+  add({ id: 'canaleta', categoria: 'quadro', grupo: 'Organização do quadro', tipo: 'pecaQuadro', nome: 'Canaleta para quadro', preco: L.precos.canaleta?.preco ?? 0, dados: { canaleta: true } });
+  add({ id: 'cega', categoria: 'quadro', grupo: 'Organização do quadro', tipo: 'pecaQuadro', nome: 'Tampa cega (reserva de 1 módulo)', preco: L.precos.tampaCega ?? 0, dados: { cega: true } });
   for (const fases of [1, 2]) {
     add({ id: `pente:${fases}`, categoria: 'quadro', grupo: 'Pente (barramento de fase), corta de 2 a 12 polos', tipo: 'pecaQuadro', nome: `Pente ${fases === 1 ? 'monofásico' : 'bifásico'}`, preco: L.precos.pentePorPolo[fases], unidade: '/polo', dados: { pente: { fases, polos: 4 } } });
   }
@@ -567,6 +570,41 @@ export function removerPente(estado, id) {
   const lista = montagemDe(estado).quadro.pentes ?? [];
   if (!lista.some((k) => k.id === id)) return estado;
   return comQuadroM(estado, (k) => ({ ...k, pentes: lista.filter((x) => x.id !== id) }));
+}
+
+// ---------- rodada 19: organizar o quadro (mover sem perder os fios, canaleta, pentear) ----------
+/** Muda o barramento de lugar no fundo: os fios ligados nos furos vao junto (o id e os bornes nao mudam). { estado, erro }. */
+export function moverBarramento(estado, id, pos) {
+  const b = (montagemDe(estado).quadro.barramentos ?? []).find((k) => k.id === id);
+  if (!b) return { estado, erro: 'Esse barramento não está no quadro.' };
+  const p = pos && { x: passo5(pos.x), y: passo5(pos.y) };
+  if (p && p.x === b.pos.x && p.y === b.pos.y) return { estado };
+  const erro = validarBarramento(estado, b, p, id);
+  if (erro) return { estado, erro };
+  return { estado: comQuadroM(estado, (k) => ({ ...k, barramentos: k.barramentos.map((x) => (x.id === id ? { ...x, pos: p } : x)) })) };
+}
+/** Desencaixa o pente e encaixa a partir do modulo `posicao` (os fios ligados nos bornes ficam). { estado, erro }. */
+export function moverPente(estado, id, posicao) {
+  const q = montagemDe(estado).quadro;
+  const pe = (q.pentes ?? []).find((k) => k.id === id);
+  if (!pe) return { estado, erro: 'Esse pente não está no quadro.' };
+  const p = Number(posicao);
+  const n = q.modulosDin ?? QUADRO_PADRAO.modulosDin;
+  if (p === pe.posicao) return { estado };
+  if (!Number.isInteger(p) || p < 0 || p + pe.polos > n) return { estado, erro: 'O pente não cabe aí: ele fica em cima do trilho.' };
+  if (q.pentes.some((k) => k.id !== id && p < k.posicao + k.polos && k.posicao < p + pe.polos)) return { estado, erro: 'Já tem pente nesses polos.' };
+  return { estado: comQuadroM(estado, (k) => ({ ...k, pentes: k.pentes.map((x) => (x.id === id ? { ...x, posicao: p } : x)) })) };
+}
+/** Canaleta para quadro (peca opcional): calha com tampa por onde os fios correm ate o eletroduto. */
+export function colocarCanaleta(estado) {
+  if (!livreDe(estado).quadro) return { estado, erro: 'Instale um quadro de distribuição antes (Material → Quadro e proteção).' };
+  if (montagemDe(estado).quadro.canaleta) return { estado, erro: 'O quadro já tem canaleta.' };
+  return { estado: comQuadroM(estado, (k) => ({ ...k, canaleta: true })) };
+}
+export const removerCanaleta = (estado) => (montagemDe(estado).quadro.canaleta ? comQuadroM(estado, (k) => ({ ...k, canaleta: false })) : estado);
+/** "Pentear fios": chicote organizado (paralelo, por circuito, com abracadeiras) ou livre. So o visual e a Inspecao. */
+export function pentearFios(estado, v = !montagemDe(estado).quadro.penteado) {
+  return !!montagemDe(estado).quadro.penteado === !!v ? estado : comQuadroM(estado, (k) => ({ ...k, penteado: !!v }));
 }
 
 // ---------- eletroduto ----------
@@ -1213,6 +1251,7 @@ export function orcamentoLivre(estado, fase, regras) {
   for (const t of m.quadro.trilho) itens.quadro += precoComponente(t.componente, regras);
   for (const b of m.quadro.barramentos ?? []) itens.quadro += precoBarramento(b, regras);
   for (const p of m.quadro.pentes ?? []) itens.quadro += precoPente(p, regras);
+  itens.quadro += (m.quadro.cegas ?? []).length * (regras.livre.precos.tampaCega ?? 0) + (m.quadro.canaleta ? regras.livre.precos.canaleta?.preco ?? 0 : 0);
   for (const e of estado.instalacao.eletrodutos) itens.eletrodutos += comprimentoM(e) * (regras.precos.eletrodutoPorM[e.diametroMm] ?? 0);
   for (const f of livreDe(estado).fios) itens.fios += comprimentoFio(estado, regras, f) * (regras.precos.fioPorM[f.secaoMm2] ?? 0);
   const total = Object.values(itens).reduce((s, v) => s + v, 0);
@@ -1364,7 +1403,9 @@ export function carregarLivre(storage, faseId) {
     const caixas = Object.fromEntries(Object.entries(e.montagem.caixas).map(([k, c]) => [k, obj(c) && c.emendas !== undefined ? { ...c, emendas: emendasDoSave(c.emendas) } : c]));
     const qm = e.montagem.quadro;
     const quadroM = { ...qm, barramentos: lista(qm.barramentos) ? qm.barramentos.filter((b) => /^B\d+$/.test(b.id) && ['neutro', 'terra'].includes(b.tipo) && FUROS_BARRAMENTO.includes(b.furos) && obj(b.pos)) : [],
-      pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [] };
+      pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [],
+      ...(qm.cegas !== undefined ? { cegas: lista(qm.cegas) ? qm.cegas.filter((c) => /^T\d+$/.test(c.id) && Number.isInteger(c.posicao)) : [] } : {}),
+      ...(qm.canaleta !== undefined ? { canaleta: qm.canaleta === true } : {}), ...(qm.penteado !== undefined ? { penteado: qm.penteado === true } : {}) };
     return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, caderno: obj(s.caderno) ? s.caderno : null, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;

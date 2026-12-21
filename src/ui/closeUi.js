@@ -26,6 +26,8 @@ const ICONES = {
   chave: '<svg viewBox="0 0 24 24"><path d="M14.5 9.5l6-6M13 11l-2.5 2.5M4 20l5.5-5.5 1 1L5 21z"/><path d="M12 12l3-3" stroke-width="3.2"/></svg>',
   etiqueta: '<svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4"/></svg>',
   voltar: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  medidor: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><rect x="8.5" y="5" width="7" height="4.5" rx="0.8"/><circle cx="12" cy="14.5" r="2.6"/><path d="M12 14.5l1.4-1.6"/></svg>',
+  mais: '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>',
   desfazer: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/></svg>',
 };
 
@@ -56,6 +58,10 @@ export function criarCloseUi(raiz, cb) {
     botoesF[f.id] = b;
     ferramentas.append(b);
   }
+  // Rodada 19: medidor (multimetro -> detector -> Mao) na mesma coluna das ferramentas (so no Livre).
+  const botaoMedidor = h('button', { type: 'button', class: 'cl-ferramenta cl-medidor', 'data-ferramenta': 'medidor', 'aria-label': 'Medidor (multímetro / detector)', 'aria-pressed': 'false', hidden: true, onclick: () => cb.aoFerramenta('medidor') });
+  botaoMedidor.innerHTML = `${ICONES.medidor}<span>Medir</span>`;
+  ferramentas.append(botaoMedidor);
   // Inventario: filtros (so no quadro) e itens.
   const categorias = h('div', { class: 'cl-filtros', role: 'tablist' });
   const opcoes = h('div', { class: 'cl-filtros cl-opcoes' });
@@ -71,7 +77,45 @@ export function criarCloseUi(raiz, cb) {
   itens.addEventListener('scroll', indicarRolagem, { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(indicarRolagem).observe(itens);
   const acoes = h('div', { class: 'cl-acoes' });
-  const barra = h('div', { class: 'cl-barra' }, filtros, h('div', { class: 'cl-linha' }, ferramentas, caixaItens, acoes));
+  const linha = h('div', { class: 'cl-linha' }, ferramentas, caixaItens, acoes);
+  const barra = h('div', { class: 'cl-barra' }, filtros, linha);
+  // Rodada 19 (celular): barra de baixo com a acao principal e "Mais"; o "Mais" abre a folha com o resto (pecas e acoes).
+  const principal = h('div', { class: 'cl-principais' });
+  const botaoMais = h('button', { type: 'button', class: 'cl-botao cl-mais-botao', 'aria-expanded': 'false', 'data-acao': 'mais', onclick: () => abrirMais(!maisAberto) });
+  botaoMais.innerHTML = `${ICONES.mais}<span>Mais</span>`;
+  principal.append(botaoMais);
+  const fecharMais = h('button', { type: 'button', class: 'cl-botao secundario cl-mais-fechar', onclick: () => abrirMais(false) }, 'Fechar');
+  const mais = h('div', { class: 'cl-mais', role: 'dialog', 'aria-label': 'Mais ações', hidden: true }, h('div', { class: 'cl-mais-topo' }, h('strong', {}, 'Peças e ações'), fecharMais));
+  let maisAberto = false;
+  let compacto = false;
+  function abrirMais(v) {
+    maisAberto = !!v && compacto;
+    mais.hidden = !maisAberto;
+    botaoMais.setAttribute('aria-expanded', String(maisAberto));
+  }
+  /** Liga/desliga o layout do celular: move filtros, pecas e acoes para a folha "Mais" (e de volta). */
+  function definirCompacto(v) {
+    if (v === compacto) return;
+    compacto = v;
+    elemento.classList.toggle('compacto', v);
+    if (v) {
+      mais.append(filtros, caixaItens, acoes);
+      barra.append(principal);
+      elemento.append(ferramentas); // coluna lateral fina
+    } else {
+      barra.prepend(filtros);
+      linha.replaceChildren(ferramentas, caixaItens, acoes);
+      principal.remove();
+      abrirMais(false);
+    }
+  }
+
+  // Rodada 19: seletor do rabicho (bitola, cor e comprimento). Botoes de 44 px no toque.
+  const NOME_COR = { preto: 'preto', vermelho: 'vermelho', 'azul-claro': 'azul-claro', 'verde-amarelo': 'verde-amarelo', branco: 'branco', verde: 'verde' };
+  const rabichoCaixa = h('div', { class: 'cl-rabicho', role: 'dialog', 'aria-label': 'Rabicho: bitola, cor e comprimento', hidden: true });
+
+  // Rodada 19: lupa (toque) acima do dedo, desenhada a partir do canvas da cena.
+  const lupaCanvas = h('canvas', { class: 'cl-lupa', 'aria-hidden': 'true', hidden: true });
 
   // Medidor do decape.
   const medidaValor = h('strong');
@@ -88,7 +132,7 @@ export function criarCloseUi(raiz, cb) {
 
   const chip = h('div', { class: 'cl-chip', hidden: true });
   const marcas = h('div', { class: 'cl-marcas', 'aria-hidden': 'true' });
-  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, topo, pendencias, mensagem, medida, aperto, barra, etiquetas, chip);
+  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, topo, pendencias, mensagem, medida, aperto, barra, mais, rabichoCaixa, lupaCanvas, etiquetas, chip);
   raiz.append(elemento);
 
   // ---------- render (so mexe no DOM quando muda) ----------
@@ -111,11 +155,19 @@ export function criarCloseUi(raiz, cb) {
     texto(dica, vm.dica ?? '');
     trocar(pendencias, vm.pendencias ?? [], (l) => l.map((t) => h('li', {}, t)));
     pendencias.hidden = !(vm.pendencias ?? []).length;
+    definirCompacto(!!vm.compacto);
     desfazer.disabled = !vm.podeDesfazer;
+    // Celular: o Desfazer aparece uns segundos depois de cada acao (e fica sempre no "Mais").
+    desfazer.hidden = compacto && !(vm.podeDesfazer && vm.desfazerRecente);
     for (const [id, b] of Object.entries(botoesF)) {
       b.classList.toggle('ativa', id === vm.ferramenta);
       b.setAttribute('aria-pressed', String(id === vm.ferramenta));
     }
+    botaoMedidor.hidden = !vm.medidor;
+    botaoMedidor.classList.toggle('ativa', vm.ferramenta === 'medidor');
+    botaoMedidor.setAttribute('aria-pressed', String(vm.ferramenta === 'medidor'));
+    texto(botaoMedidor.lastChild, vm.medidor?.modo === 'detector' ? 'Detector' : vm.medidor?.modo === 'multimetro' ? 'Multím.' : 'Medir');
+    renderRabicho(vm.rabicho ?? null);
     const inv = vm.inventario ?? { tipo: 'nenhum', itens: [] };
     filtros.hidden = inv.tipo !== 'quadro';
     if (inv.tipo === 'quadro') {
@@ -132,6 +184,11 @@ export function criarCloseUi(raiz, cb) {
       b.addEventListener('pointerdown', (e) => {
         if (e.button > 0) return;
         e.preventDefault();
+        // Celular (rodada 19): tocar na peca do "Mais" arma (ou encaixa, na caixa) e fecha a folha.
+        if (compacto) {
+          abrirMais(false);
+          return void cb.aoItemPressionar(i, null);
+        }
         cb.aoItemPressionar(i, e);
       });
       b.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), cb.aoItemPressionar(i, null)));
@@ -140,7 +197,21 @@ export function criarCloseUi(raiz, cb) {
     itens.hidden = !inv.itens.length;
     caixaItens.hidden = itens.hidden;
     if (!itens.hidden) indicarRolagem();
-    trocar(acoes, vm.botoes ?? [], (l) => l.map((b) => h('button', { type: 'button', class: `cl-botao cl-acao${b.id === 'remover-modulo' || b.id === 'abrir-tampa' ? ' secundario' : ''}`, 'data-acao': b.id, disabled: !b.ativo, onclick: () => cb.aoBotao(b.id) }, b.texto)));
+    const acaoBotao = (id) => {
+      if (compacto) abrirMais(false);
+      cb.aoBotao(id);
+    };
+    trocar(acoes, { b: vm.botoes ?? [], c: compacto, d: compacto && vm.podeDesfazer }, () => [
+      ...(vm.botoes ?? []).map((b) => h('button', { type: 'button', class: `cl-botao cl-acao${b.id.startsWith('remover-') || b.id === 'abrir-tampa' ? ' secundario' : ''}`, 'data-acao': b.id, disabled: !b.ativo, onclick: () => acaoBotao(b.id) }, b.texto)),
+      ...(compacto && vm.podeDesfazer ? [h('button', { type: 'button', class: 'cl-botao cl-acao secundario', 'data-acao': 'desfazer', onclick: () => (abrirMais(false), cb.aoDesfazer()) }, 'Desfazer')] : []),
+    ]);
+    if (compacto) {
+      const pr = vm.principal;
+      trocar(principal, { p: pr, k: 1 }, () => [
+        ...(pr ? [h('button', { type: 'button', class: 'cl-botao cl-acao cl-principal', 'data-acao': pr.id, 'data-principal': pr.id, disabled: !pr.ativo, onclick: () => (pr.id === 'pecas' ? abrirMais(true) : cb.aoBotao(pr.id)) }, pr.texto)] : []),
+        botaoMais,
+      ]);
+    }
     mensagem.hidden = !vm.mensagem;
     texto(mensagem, vm.mensagem ?? '');
   }
@@ -211,6 +282,78 @@ export function criarCloseUi(raiz, cb) {
     chip.style.transform = `translate(${Math.round(info.x)}px, ${Math.round(info.y)}px)`;
   }
 
+  function renderRabicho(r) {
+    rabichoCaixa.hidden = !r;
+    if (!r) return;
+    trocar(rabichoCaixa, r, () => [
+      h('div', { class: 'cl-rab-topo' }, h('strong', {}, 'Rabicho'), h('span', { class: 'cl-rab-nota' }, r.nota || 'escolha a bitola, a cor e o comprimento')),
+      h('div', { class: 'cl-rab-linha', role: 'radiogroup', 'aria-label': 'Bitola (mm²)' }, h('span', { class: 'cl-rab-rotulo' }, 'mm²'),
+        ...r.bitolas.map((b) => h('button', { type: 'button', class: `cl-rab-op${b === r.secaoMm2 ? ' ativo' : ''}`, role: 'radio', 'aria-checked': String(b === r.secaoMm2), 'data-bitola': String(b), onclick: () => cb.aoRabicho?.('bitola', b) }, String(b).replace('.', ',')))),
+      h('div', { class: 'cl-rab-linha', role: 'radiogroup', 'aria-label': 'Cor' }, h('span', { class: 'cl-rab-rotulo' }, 'cor'),
+        ...r.cores.map((c) => h('button', { type: 'button', class: `cl-rab-cor${c === r.cor ? ' ativo' : ''}`, role: 'radio', 'aria-checked': String(c === r.cor), 'aria-label': NOME_COR[c] ?? c, title: NOME_COR[c] ?? c, 'data-cor': c, onclick: () => cb.aoRabicho?.('cor', c) }, h('span', { class: `cl-amostra cor-${c}` })))),
+      h('div', { class: 'cl-rab-linha' }, h('span', { class: 'cl-rab-rotulo' }, 'cm'),
+        h('button', { type: 'button', class: 'cl-rab-op', 'data-rabicho': 'menos', 'aria-label': 'Mais curto', onclick: () => cb.aoRabicho?.('menos') }, '−'),
+        h('span', { class: 'cl-rab-valor' }, `${r.comprimentoCm} cm`),
+        h('button', { type: 'button', class: 'cl-rab-op', 'data-rabicho': 'mais', 'aria-label': 'Mais comprido', onclick: () => cb.aoRabicho?.('mais') }, '+'),
+        h('span', { class: 'cl-rab-preco' }, `R$ ${r.preco.toFixed(2).replace('.', ',')}`)),
+      h('div', { class: 'cl-rab-linha cl-rab-fim' },
+        h('button', { type: 'button', class: 'cl-botao secundario', 'data-rabicho': 'fechar', onclick: () => cb.aoRabicho?.('fechar') }, 'Cancelar'),
+        h('button', { type: 'button', class: 'cl-botao cl-acao', 'data-rabicho': 'criar', onclick: () => cb.aoRabicho?.('criar') }, `Criar ${String(r.secaoMm2).replace('.', ',')} mm² ${NOME_COR[r.cor] ?? r.cor}`)),
+    ]);
+  }
+
+  /**
+   * Lupa: { x, y (dedo, px do cliente), zoom, diametroPx, acimaPx, fonte (canvas da cena), pontos: [{ x, y, alvo }] } ou null.
+   * Copia o pedaco do canvas em volta do dedo (ampliado) para um circulo acima dele; marca os bornes e o encaixe.
+   */
+  function lupa(info) {
+    if (!info || !info.fonte) {
+      lupaCanvas.hidden = true;
+      return;
+    }
+    const D = info.diametroPx;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (lupaCanvas.width !== Math.round(D * dpr)) {
+      lupaCanvas.width = lupaCanvas.height = Math.round(D * dpr);
+      lupaCanvas.style.width = lupaCanvas.style.height = `${D}px`;
+    }
+    const cx = Math.max(D / 2 + 4, Math.min(innerWidth - D / 2 - 4, info.x));
+    const cy = Math.max(D / 2 + 4, info.y - info.acimaPx - D / 2 + 30);
+    lupaCanvas.style.transform = `translate(${Math.round(cx - D / 2)}px, ${Math.round(cy - D / 2)}px)`;
+    lupaCanvas.hidden = false;
+    const ctx = lupaCanvas.getContext('2d');
+    if (!ctx) return;
+    const r = info.fonte.getBoundingClientRect();
+    const kx = info.fonte.width / Math.max(1, r.width), ky = info.fonte.height / Math.max(1, r.height);
+    const meio = D / info.zoom / 2; // px CSS da cena mostrados de cada lado do centro
+    ctx.save();
+    ctx.clearRect(0, 0, lupaCanvas.width, lupaCanvas.height);
+    ctx.fillStyle = '#101216';
+    ctx.fillRect(0, 0, lupaCanvas.width, lupaCanvas.height);
+    try {
+      ctx.drawImage(info.fonte, (info.x - meio - r.left) * kx, (info.y - meio - r.top) * ky, meio * 2 * kx, meio * 2 * ky, 0, 0, lupaCanvas.width, lupaCanvas.height);
+    } catch {
+      /* canvas sem imagem neste quadro */
+    }
+    const escala = (lupaCanvas.width / (meio * 2));
+    for (const p of info.pontos ?? []) {
+      const x = (p.x - (info.x - meio)) * escala, y = (p.y - (info.y - meio)) * escala;
+      ctx.beginPath();
+      ctx.arc(x, y, (p.alvo ? 9 : 5) * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = (p.alvo ? 3 : 1.5) * dpr;
+      ctx.strokeStyle = p.alvo ? '#f2b705' : p.cheio ? 'rgba(255,120,100,0.8)' : 'rgba(255,255,255,0.75)';
+      ctx.stroke();
+    }
+    // Mira no centro (onde a ponta esta).
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.2 * dpr;
+    const c = lupaCanvas.width / 2;
+    ctx.beginPath();
+    ctx.moveTo(c - 7 * dpr, c); ctx.lineTo(c + 7 * dpr, c); ctx.moveTo(c, c - 7 * dpr); ctx.lineTo(c, c + 7 * dpr);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /** Altura (px) das barras de cima e de baixo (o close enquadra a peca no meio do que sobra). */
   function alturas() {
     const t = topo.getBoundingClientRect();
@@ -228,8 +371,15 @@ export function criarCloseUi(raiz, cb) {
         anelAperto(null);
         chipArrasto(null);
         fecharEtiquetas();
+        lupa(null);
+        abrirMais(false);
       }
     },
+    lupa,
+    get maisAberto() {
+      return maisAberto;
+    },
+    abrirMais,
     render,
     marcadores,
     medidor,

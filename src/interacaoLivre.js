@@ -711,7 +711,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       close: cena.close.ativo || cena.close.emTransicao,
       painel: painelAberto(),
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
-      toque: ui.toque ? { acao: 'usar', botoes: ['material', 'abrir', ...(ui.tracado || ui.fioOrigem ? ['cancelar'] : []), ...(historico.length ? ['desfazer'] : [])] } : null,
+      // Rodada 19: tela limpa no celular. Material fica na barra (botao Material/Barra) e no ☰; "Abrir" so mirando uma
+      // caixa ou o quadro; Cancelar/Desfazer so enquanto traca o conduite ou passa o fio (o Desfazer geral fica no ☰).
+      toque: ui.toque ? { acao: 'usar', botoes: [...(ativo() && noMirado() ? ['abrir'] : []), ...(ui.tracado || ui.fioOrigem ? ['cancelar', ...(historico.length ? ['desfazer'] : [])] : [])] } : null,
     };
     ultimoVm = vm;
     hud.render(vm);

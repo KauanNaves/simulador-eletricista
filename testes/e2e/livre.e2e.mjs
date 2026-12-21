@@ -52,6 +52,13 @@ const CAPTURAS17 = process.env.CAPTURAS17 || null; // rodada 17: no maximo 1 (o 
 if (CAPTURAS17) mkdirSync(CAPTURAS17, { recursive: true });
 const CAPTURAS18 = process.env.CAPTURAS18 || null; // rodada 18: no maximo 2 (o cartao H do disjuntor e a calculadora)
 if (CAPTURAS18) mkdirSync(CAPTURAS18, { recursive: true });
+const CAPTURAS19 = process.env.CAPTURAS19 || null; // rodada 19: no maximo 3 (quadro com canaleta no pc; close com lupa e mundo limpo no toque)
+if (CAPTURAS19) mkdirSync(CAPTURAS19, { recursive: true });
+const foto19 = async (page, nome) => {
+  if (!CAPTURAS19) return;
+  await page.screenshot({ path: `${CAPTURAS19}/${nome}.png` });
+  console.log(`  .. captura ${CAPTURAS19}/${nome}.png`);
+};
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -116,6 +123,19 @@ async function abrirContexto(toque) {
     await espera(250);
   };
   g.ferramenta = (id) => g.botao(`.close-ui [data-ferramenta="${id}"]`);
+  /** Rodada 19: no celular a barra fica recolhida atras do item atual: abre e escolhe a posicao n (0 a 8). */
+  g.slot = async (n) => {
+    if (toque && !(await sim(() => window.sim.hud.barraAberta))) await g.botao('.livre-slot.ativo');
+    await g.botao(`.livre-slot[data-slot="${n}"]`);
+  };
+  /** Rodada 19: seletor do rabicho (bitola, cor) e Criar. No celular, o botao Rabicho fica no "Mais". */
+  g.rabicho = async (secao, cor) => {
+    if (toque && !(await sim(() => !!document.querySelector('.close-ui .cl-mais:not([hidden])')))) await g.botao('.close-ui [data-acao="mais"]');
+    await g.botao('.close-ui .cl-acoes [data-acao="rabicho"]');
+    await g.botao(`.close-ui .cl-rabicho [data-bitola="${secao}"]`);
+    await g.botao(`.close-ui .cl-rabicho [data-cor="${cor}"]`);
+    await g.botao('.close-ui .cl-rabicho [data-rabicho="criar"]');
+  };
   g.estadoClose = () => sim(() => window.sim.montagemClose.estado());
   g.alvo = async (tipo, id) => {
     for (let i = 0; i < 8; i++) {
@@ -547,6 +567,8 @@ async function cenarioPc(g) {
   await g.mirarAcionavel('Q2');
   await g.clicar();
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: tirando o curto e rearmando, a lâmpada acende de novo`);
+  // Rodada 19: organizar o quadro (mover o disjuntor ligado, organizar trilho, canaleta + pentear, rabicho 2,5 vermelho).
+  await organizarNoQuadro(g, tag, q);
   // Rodada 12: derivacao com conector de alavanca na octogonal de passagem (fase e neutro) para duas lampadas.
   await emendaNaOctogonal(g, tag, q);
   // Rodada 13: rabicho do conector ate o bocal na octogonal; Remover tira um fio sozinho.
@@ -721,16 +743,74 @@ async function quadroManual(g, tag) {
   await g.tocar({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 });
   const pe = (await est()).pentes?.[0];
   ok(pe?.posicao === 2 && pe.polos === 4 && pe.fases === 1, `${tag}: pente monofásico de 4 polos encaixado em cima das entradas (${JSON.stringify(pe)})`);
-  await sim(() => window.sim.item('fio:6:preto', 8));
-  await g.botao('.close-ui [data-acao="rabicho"]');
+  await g.rabicho('6', 'preto');
   await g.ligarFio(tag, 'F7@quadro#1', 'dj:Q1:out:1');
   await g.ligarFio(tag, 'F7@quadro#2', 'dj:Q2:in');
-  await sim(() => window.sim.item('fio:6:azul-claro', 8));
-  await g.botao('.close-ui [data-acao="rabicho"]');
+  await g.rabicho('6', 'azul-claro');
   await g.ligarFio(tag, 'F8@quadro#1', 'dj:Q1:out:2');
   await g.ligarFio(tag, 'F8@quadro#2', 'barra-neutro-B1:8');
   await sim(() => window.sim.item('fio:1.5:azul-claro', 8));
   await espera(200);
+}
+
+/**
+ * Rodada 19 (pc): no close do quadro, arrasta o C10 ligado (Q2) para outro lugar do trilho: os fios vao junto e a
+ * lampada continua acesa (o pente avisa o polo sem disjuntor). "Organizar trilho" junta tudo de novo a esquerda.
+ * Canaleta (Organizar) + "Pentear fios" (captura). Rabicho 2,5 mm² vermelho pelo seletor (e tira de novo).
+ */
+async function organizarNoQuadro(g, tag, q) {
+  const { page, sim, espera } = g;
+  const est = () => sim(() => window.sim.estado().montagem.quadro);
+  await g.abrirClose(q.pos, q.normal);
+  await g.ferramenta('mao');
+  const q0 = await est();
+  const ligsQ2 = JSON.stringify(q0.ligacoes.filter((l) => l.borne.startsWith('dj:Q2:')));
+  const ocupado = new Set(q0.trilho.flatMap((t) => Array.from({ length: t.componente.tipo === 'disjuntor' ? t.componente.polos : t.componente.tipo === 'dps' ? 1 : 2 }, (_, k) => t.posicao + k)));
+  const destino = [8, 9, 10, 7, 6].find((p) => !ocupado.has(p));
+  const a = await g.alvo('componente', 'Q2');
+  const centro = (await g.estadoClose()).trilho.find((k) => k.posicao === destino);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(a.x + ((centro.x - a.x) * i) / 8, a.y + ((centro.y - a.y) * i) / 8);
+    await espera(40);
+  }
+  const destaque = await sim(() => !!window.sim.cena.montagem3d.estacao('quadro')?.destaque?.visible);
+  await page.mouse.up();
+  await espera(500);
+  const q1 = await est();
+  const pos = q1.trilho.find((t) => t.componente.id === 'Q2')?.posicao;
+  ok(pos === destino && JSON.stringify(q1.ligacoes.filter((l) => l.borne.startsWith('dj:Q2:'))) === ligsQ2 && destaque,
+    `${tag} organizar: o C10 ligado mudou de lugar no trilho (${pos}) com destaque verde e as ligações iguais`);
+  const msg = await sim(() => document.querySelector('.close-ui .cl-mensagem')?.textContent ?? '');
+  ok(/Pente P1: o polo 1 ficou sem disjuntor/.test(msg), `${tag} organizar: aviso do pente sem encaixe (${msg.slice(0, 90)})`);
+  ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag} organizar: a lâmpada continua acesa depois de mover o disjuntor`);
+  await g.botao('.close-ui [data-acao="organizar-trilho"]');
+  const q2 = await est();
+  ok(q2.trilho.find((t) => t.componente.id === 'Q2')?.posicao === 2 && q2.pentes[0].posicao === 2 && JSON.stringify(q2.ligacoes) === JSON.stringify(q1.ligacoes),
+    `${tag} organizar: "Organizar trilho" junta o C10 de novo ao lado do geral, com o pente e os fios`);
+  ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag} organizar: a lâmpada acesa depois de organizar o trilho`);
+  ok(!(await sim(() => !!document.querySelector('.close-ui [data-acao="organizar-trilho"]'))), `${tag} organizar: sem buraco, o botão "Organizar trilho" some`);
+  // Canaleta (Organizar) e Pentear.
+  ok((await sim(() => window.sim.inspecao().some((i) => /organize os fios/.test(i.texto)))), `${tag} organizar: a Inspeção dá a dica "organize os fios" (só boa prática)`);
+  await g.botao('.close-ui [data-categoria="organizar"]');
+  await g.botao('.close-ui [data-item="canaleta"]');
+  await g.botao('.close-ui [data-acao="pentear"]');
+  const q3 = await est();
+  const extras = await sim(() => { const e = window.sim.cena.montagem3d.estacao('quadro'); let c = 0, ab = 0; e.raiz.traverse((o) => { if (o.name === 'canaleta') c++; }); return { canaletas: c, extras: e.extras.length }; });
+  ok(q3.canaleta && q3.penteado && extras.canaletas === 3, `${tag} organizar: canaleta instalada e fios penteados (${JSON.stringify(extras)})`);
+  ok(!(await sim(() => window.sim.inspecao().some((i) => /organize os fios|Pentear fios/.test(i.texto)))), `${tag} organizar: com canaleta e penteado a dica some`);
+  ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag} organizar: penteado, a lâmpada continua acesa`);
+  await sim(() => window.sim.close.orbitar(0, 0, 0.42));
+  await espera(700);
+  await foto19(page, 'quadro-organizado-canaleta-pc');
+  // Rabicho 2,5 mm² vermelho pelo seletor.
+  await g.rabicho('2.5', 'vermelho');
+  const rab = await sim(() => window.sim.estado().livre.fios.at(-1));
+  ok(rab?.rabicho && rab.secaoMm2 === 2.5 && rab.cor === 'vermelho' && rab.de === 'quadro', `${tag} organizar: rabicho 2,5 mm² vermelho criado pelo seletor (${JSON.stringify(rab)})`);
+  await g.botao('.close-ui [data-acao="remover-rabicho"]');
+  ok(!(await sim((id) => window.sim.estado().livre.fios.some((f) => f.id === id), rab?.id)), `${tag} organizar: "Tirar rabicho" tira o vermelho de novo`);
+  await g.sairDoClose();
 }
 
 /** Rodada 12: conector 3 vias (Material + mira) numa octogonal de passagem, ligado no close, derivando para 2 lampadas. */
@@ -853,11 +933,9 @@ async function rabichoNoBocal(g, tag) {
   await g.botao('.close-ui [data-item="emenda:conector:3"]');
   ok((await g.montagem()).caixas[cxL]?.emendas?.map((e) => e.vias).join() === '5,3', `${tag} rabicho: conectores 5 e 3 vias na octogonal da luz`);
   await sim(({ cxL, f }) => { window.sim.ligarPonta(`${f.F}@${cxL}`, `em:${cxL}:EM1:1`); window.sim.ligarPonta(`${f.N}@${cxL}`, `em:${cxL}:EM2:1`); }, { cxL, f });
-  // Rabicho da fase: sem fio na barra, 1,5 mm2 preto, 20 cm. Rabicho do neutro: fio azul-claro escolhido na barra.
-  await g.botao('.close-ui [data-acao="rabicho"]');
-  await sim(() => window.sim.item('fio:1.5:azul-claro', 8));
-  await espera(300);
-  await g.botao('.close-ui [data-acao="rabicho"]');
+  // Rabicho da fase: 1,5 mm2 preto, 20 cm. Rabicho do neutro: 1,5 azul-claro (rodada 19: escolhidos no seletor).
+  await g.rabicho('1.5', 'preto');
+  await g.rabicho('1.5', 'azul-claro');
   const rab = await sim((cx) => window.sim.estado().livre.fios.filter((k) => k.rabicho && k.de === cx), cxL); // rodada 16: o quadro tem os rabichos dele
   ok(rab.length === 2 && rab.every((k) => k.de === cxL && k.ate === cxL && k.comprimentoCm === 20) && rab[0].cor === 'preto' && rab[1].cor === 'azul-claro',
     `${tag} rabicho: dois rabichos de 20 cm na mesma caixa (${rab.map((k) => `${k.id} ${k.cor}`).join(', ')})`);
@@ -999,6 +1077,10 @@ async function cenarioToque(g) {
   ok(await sim(() => window.sim.toque()), `${tag}: modo toque ligado`);
   ok(await sim(() => window.sim.estado().livre.quadro === null && !window.sim.cena.cena3d.getObjectByName('iluminacao-obra')), `${tag}: casa do zero (sem quadro, sem lâmpada de obra)`);
   await conferirTelaLimpa(g, tag, ['toque-camada']);
+  // Rodada 19: mundo limpo no celular: joystick, Usar, o botao Material/Barra (item atual) e o ☰ (meta <= 5).
+  const ctlMundo = await sim(() => window.sim.controlesVisiveis());
+  ok(ctlMundo.length <= 5 && ctlMundo.some((t) => /Usar/.test(t)) && ctlMundo.some((t) => /Joystick/.test(t)), `${tag}: mundo no celular com ${ctlMundo.length} controles fixos (meta ≤ 5; antes 14): ${ctlMundo.join(' | ')}`);
+  await foto19(page, 'mundo-celular-limpo');
   const botoes = await sim(({ W, H }) => [...document.querySelectorAll('#hud button')]
     .filter((b) => { const r = b.getBoundingClientRect(); return b.offsetParent && !b.closest('[hidden]') && r.width > 0; })
     .map((b) => { const r = b.getBoundingClientRect(); return { t: (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 18), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })
@@ -1010,12 +1092,14 @@ async function cenarioToque(g) {
   ok(await sim(() => window.sim.livre3d.info().lanterna), `${tag}: ☰ → Lanterna liga a lanterna`);
   await sim(() => window.sim.lanterna(false));
   // Quadro pela barra (posicao 2) e Usar.
-  await g.botao('.livre-slot[data-slot="1"]');
+  await g.slot(1);
   await g.olharPara(PAREDE_QD.pos, PAREDE_QD.normal, 90);
   await g.usar();
   ok(await sim(() => !!window.sim.estado().livre.quadro), `${tag}: quadro embutido com o botão Usar`);
-  // Interruptor: Material pelo toque.
-  await g.botao('.toque-contexto .tq-material');
+  // Interruptor: Material pelo toque (rodada 19: o item atual abre a barra; o Material fica no comeco dela).
+  await g.botao('.livre-slot.ativo');
+  ok(await sim(() => window.sim.hud.barraAberta), `${tag}: tocar no item atual abre a barra recolhida`);
+  await g.botao('.livre-barra .livre-botao-material');
   ok(await sim(() => window.sim.hud.materialAberto), `${tag}: botão Material abre o menu`);
   await g.botao('.livre-material [data-categoria="pontos"]');
   await g.botao('.livre-material [data-item="ponto:interruptor-simples"]');
@@ -1050,7 +1134,7 @@ async function cenarioToque(g) {
     s.acionar('Q2');
   });
   await espera(400);
-  await g.botao('.livre-slot[data-slot="0"]'); // Mao
+  await g.slot(0); // Mao
   ok(await g.mirarAcionavel('Q1'), `${tag}: mira no geral`);
   await g.usar();
   await g.olharPara(INT.pos, INT.normal);
@@ -1071,7 +1155,7 @@ async function cenarioToque(g) {
   await g.conferirRota(tag, 'E3');
   const q = await g.quadro();
   await sim(() => window.sim.item('ferr:etiqueta', 8));
-  await g.botao('.livre-slot[data-slot="8"]');
+  await g.slot(8);
   ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira na ponta F4 no quadro`);
   await g.usar();
   const grande = await sim(() => window.sim.editorEtiqueta.aberto() && document.querySelector('.etq-editor').classList.contains('grande'));
@@ -1084,6 +1168,94 @@ async function cenarioToque(g) {
   ok(await g.mirarPonta('F4@quadro', q.normal), `${tag}: mira de novo na ponta (anilha)`);
   const dica = await sim(() => window.sim.dica());
   ok(/FAS/.test(dica), `${tag}: a dica da mira mostra "FAS" (${dica})`);
+  await closeNoCelular(g, tag);
+}
+
+/**
+ * Rodada 19 (toque 844x390): close do quadro com no maximo 8 controles sem abrir o "Mais" (coluna fina de ferramentas,
+ * principal + Mais), rabicho pelo seletor, a lupa aparecendo ao arrastar a ponta perto dos furos, toque duplo, pinca e
+ * arraste com dois dedos.
+ */
+async function closeNoCelular(g, tag) {
+  const { page, sim, espera, cdp } = g;
+  await sim(() => window.sim.montagemClose.entrar('quadro'));
+  await page.waitForFunction(() => window.sim.close.estado().ativo && !window.sim.close.estado().transicao, null, { timeout: 8000 });
+  await espera(600);
+  const ctl = await sim(() => window.sim.controlesVisiveis());
+  ok(ctl.length <= 8 && ctl.includes('Mais'), `${tag} close: ${ctl.length} controles sem abrir o "Mais" (meta ≤ 8; antes 22): ${ctl.join(' | ')}`);
+  const pequenos = await sim(() => [...document.querySelectorAll('.close-ui button')].filter((b) => { const r = b.getBoundingClientRect(); return !b.closest('[hidden]') && r.width > 0 && (r.width < 44 || r.height < 44); }).map((b) => b.textContent.trim().slice(0, 12)));
+  ok(!pequenos.length, `${tag} close: botões do close com 44 px ou mais (${pequenos.join(', ')})`);
+  await g.rabicho('2.5', 'vermelho');
+  const rab = await sim(() => window.sim.estado().livre.fios.at(-1));
+  ok(rab?.rabicho && rab.secaoMm2 === 2.5 && rab.cor === 'vermelho', `${tag} close: rabicho 2,5 mm² vermelho pelo seletor (botões de 44 px)`);
+  await g.ferramenta('mao');
+  // Arrasta a ponta ate um furo livre da barra de neutro: perto dos furos a lupa aparece acima do dedo.
+  const ponta = await g.alvo('ponta', `${rab.id}@quadro#1`);
+  const furo = await g.alvo('borne', 'barra-neutro-B1:6');
+  const t0 = Date.now() / 1000;
+  const toque = (type, p, dt) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: t0 + dt, touchPoints: p ? [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] : [] });
+  await toque('touchStart', ponta, 0);
+  let lupa = null;
+  const N = 14;
+  for (let i = 1; i <= N; i++) {
+    const p = { x: ponta.x + ((furo.x - ponta.x) * i) / N, y: ponta.y + ((furo.y - ponta.y) * i) / N };
+    await toque('touchMove', p, i * 0.05);
+    await espera(60);
+    if (i >= N - 1) lupa = (await sim(() => window.sim.montagemClose.lupa())) ?? lupa;
+  }
+  await espera(150);
+  lupa = (await sim(() => window.sim.montagemClose.lupa())) ?? lupa;
+  const lupaVisivel = await sim(() => !document.querySelector('.close-ui .cl-lupa')?.hidden);
+  ok(!!lupa && lupaVisivel, `${tag} close: a lupa aparece acima do dedo perto dos furos (${JSON.stringify(lupa && { zoom: lupa.zoom, snap: lupa.snap })})`);
+  await foto19(page, 'close-celular-lupa');
+  await toque('touchEnd', null, N * 0.05 + 0.1);
+  await espera(400);
+  ok(!(await sim(() => window.sim.montagemClose.lupa())), `${tag} close: a lupa some ao soltar o dedo`);
+  const lig = await sim((id) => window.sim.estado().montagem.quadro.ligacoes.find((l) => l.fio === `${id}@quadro#1`), rab.id);
+  ok(lig?.borne?.startsWith('barra-neutro-B1:'), `${tag} close: soltou a ponta no furo da barra (${lig?.borne})`);
+  // Toque duplo num ponto vazio: aproxima; de novo: volta ao enquadramento.
+  const vazio = { x: 844 * 0.62, y: 390 * 0.5 };
+  const duplo = async (p) => {
+    const t = Date.now() / 1000;
+    for (let i = 0; i < 2; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: t + i * 0.12, touchPoints: [{ id: 1, x: p.x, y: p.y, radiusX: 4, radiusY: 4, force: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: t + i * 0.12 + 0.04, touchPoints: [] });
+      await espera(60);
+    }
+  };
+  // Ponto da tela longe de qualquer alvo do close (em cima de uma peca, o toque age na peca).
+  const pontoLivre = async () => {
+    const alvos = (await g.estadoClose()).alvos;
+    for (const [fx, fy] of [[0.62, 0.5], [0.9, 0.3], [0.88, 0.6], [0.75, 0.25], [0.5, 0.3], [0.3, 0.6]]) {
+      const p = { x: 844 * fx, y: 390 * fy };
+      const longe = alvos.every((a) => (a.x1 != null ? Math.hypot(Math.max(a.x1 - p.x, 0, p.x - a.x2), Math.max(a.y1 - p.y, 0, p.y - a.y2)) : Math.hypot(a.x - p.x, a.y - p.y)) > 60);
+      if (longe) return p;
+    }
+    return vazio;
+  };
+  const d0 = (await sim(() => window.sim.close.estado())).distAlvoM;
+  await duplo(await pontoLivre());
+  await espera(400);
+  const d1 = (await sim(() => window.sim.close.estado())).distAlvoM;
+  await espera(300);
+  await duplo(await pontoLivre());
+  await espera(500);
+  const d2 = (await sim(() => window.sim.close.estado())).distAlvoM;
+  ok(d1 < d0 * 0.8 && Math.abs(d2 - d0) < d0 * 0.1, `${tag} close: toque duplo aproxima no ponto e o segundo volta (${d0.toFixed(2)} → ${d1.toFixed(2)} → ${d2.toFixed(2)} m)`);
+  // Pinca (dois dedos abrindo) aproxima; os dois dedos andando arrastam o alvo.
+  const dois = (type, a, b, dt) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: Date.now() / 1000 + dt, touchPoints: type === 'touchEnd' ? [] : [{ id: 1, x: a.x, y: a.y, radiusX: 4, radiusY: 4, force: 1 }, { id: 2, x: b.x, y: b.y, radiusX: 4, radiusY: 4, force: 1 }] });
+  const c = { x: 844 * 0.6, y: 390 * 0.5 };
+  const p0 = await sim(() => window.sim.close.estado());
+  await dois('touchStart', { x: c.x - 40, y: c.y }, { x: c.x + 40, y: c.y }, 0);
+  for (let i = 1; i <= 8; i++) {
+    await dois('touchMove', { x: c.x - 40 - i * 12 + i * 6, y: c.y + i * 4 }, { x: c.x + 40 + i * 12 + i * 6, y: c.y + i * 4 }, i * 0.04);
+    await espera(40);
+  }
+  await dois('touchEnd', null, null, 0.4);
+  await espera(500);
+  const p1 = await sim(() => window.sim.close.estado());
+  ok(p1.distAlvoM < p0.distAlvoM * 0.85 && Math.hypot(p1.panM.x - p0.panM.x, p1.panM.y - p0.panM.y) > 0.002, `${tag} close: pinça aproxima (${p0.distAlvoM.toFixed(2)} → ${p1.distAlvoM.toFixed(2)} m) e dois dedos arrastam o alvo`);
+  await g.sairDoClose();
 }
 
 try {

@@ -90,6 +90,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       { id: 'inspecao', texto: 'Inspeção (NBR 5410)', tecla: 'F', acao: () => abrirInspecao() },
       { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
       { id: 'caderno', texto: 'Caderno (guia e calculadora)', tecla: 'C', acao: () => caderno.abrir() },
+      { id: 'desfazer', texto: 'Desfazer', tecla: 'Ctrl+Z', acao: () => interacao.desfazer() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
       // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
       { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
@@ -481,7 +482,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
     montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),
-      medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura() },
+      medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura(), lupa: () => montagemClose.lupa(), rabicho: (a, v) => montagemClose.rabicho(a, v) },
     // Medicao (rodada 15): visor (texto), modo do multimetro e a leitura no mundo.
     medicao: { texto: () => medicaoUi.texto(), visivel: () => medicaoUi.visivel, modo: (m) => (m ? medicaoUi.definirModo(m) : medicaoUi.modo), mundo: () => interacao.medicaoMundo() },
     info: () => ({ ...cena.infoDebug(), comodo: cena.comodoAtual(), livre3d: livre3d.info() }),
@@ -513,6 +514,28 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     toque: () => !!toque,
     toqueEstado: () => toque?.estadoDebug() ?? null,
     som: { tocar: (n, o) => som.tocar(n, o), mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)) },
+    /**
+     * Rodada 19: controles que o jogador ve agora (botoes e o joystick do #hud, dentro da tela e nao escondidos por
+     * rolagem). Mede a "poluicao" da tela no mundo e no close (meta no celular: mundo <= 5, close <= 8 sem o "Mais").
+     */
+    controlesVisiveis: () => {
+      const vis = (el) => {
+        if (el.closest('[hidden]')) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return false;
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        for (let e = el; e && e !== document.body; e = e.parentElement) {
+          const s = getComputedStyle(e);
+          if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
+          if (e !== el && /(hidden|auto|scroll|clip)/.test(s.overflow + s.overflowX + s.overflowY)) {
+            const p = e.getBoundingClientRect();
+            if (cx < p.left || cx > p.right || cy < p.top || cy > p.bottom) return false;
+          }
+        }
+        return true;
+      };
+      return [...raizHud.querySelectorAll('button, .toque-joystick')].filter(vis).map((x) => (x.getAttribute('aria-label') || x.textContent || x.className).trim().replace(/\s+/g, ' ').slice(0, 24));
+    },
     /** HUD visivel: elementos de primeiro nivel do #hud que aparecem na tela (para o e2e contar). */
     hudVisivel: () => [...raizHud.children].filter((el) => {
       if (el.hidden || el.closest('[hidden]')) return false;

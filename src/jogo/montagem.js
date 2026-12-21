@@ -566,8 +566,9 @@ function normalizarComponente(c) {
   return { tipo: 'idr', polos: 2, correnteA: a, curva: c.curva ?? 'C', sensibilidadeMa };
 }
 
-/** Modulos DIN ocupados: [{ de, ate, componenteId }]. */
-const ocupacao = (trilho) => trilho.map((t) => ({ de: t.posicao, ate: t.posicao + larguraDe(t.componente), componenteId: t.componente.id }));
+/** Modulos DIN ocupados: [{ de, ate, componenteId }]. Rodada 19: a tampa cega (reserva) tambem ocupa 1 modulo. */
+const ocupacao = (trilho, cegas = []) => [...trilho.map((t) => ({ de: t.posicao, ate: t.posicao + larguraDe(t.componente), componenteId: t.componente.id })),
+  ...cegas.map((c) => ({ de: c.posicao, ate: c.posicao + 1, componenteId: c.id }))];
 
 /** Encaixa o componente no trilho a partir do modulo `posicao` (0 a modulosDin-1). Nao cabe ou sobrepoe: estado igual. */
 export function encaixarComponente(estado, componente, posicao) {
@@ -576,9 +577,102 @@ export function encaixarComponente(estado, componente, posicao) {
   if (!c || !Number.isInteger(p) || p < 0) return estado;
   const ate = p + larguraDe(c);
   const q = montagemDe(estado).quadro;
-  if (ate > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho).some((o) => p < o.ate && o.de < ate)) return estado;
+  if (ate > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < ate)) return estado;
   const novo = { ...c, id: proximoId(q.trilho.map((t) => t.componente), 'Q') };
   return comQuadro(estado, (k) => ({ ...k, trilho: [...k.trilho, { posicao: p, componente: novo }] }));
+}
+
+// ---------- rodada 19: organizar o quadro (mover sem perder os fios, tampa cega, compactar o trilho) ----------
+/** Tampa cega (espaco de reserva, 1 modulo DIN): estado.montagem.quadro.cegas = [{ id: 'T1', posicao }]. */
+export const cegasDe = (estado) => montagemDe(estado).quadro.cegas ?? [];
+/** Pecas do trilho na ordem (componentes e tampas cegas): [{ id, posicao, largura, cega }]. */
+export function pecasDoTrilho(estado) {
+  const q = montagemDe(estado).quadro;
+  return [...q.trilho.map((t) => ({ id: t.componente.id, posicao: t.posicao, largura: larguraDe(t.componente), cega: false })),
+    ...(q.cegas ?? []).map((c) => ({ id: c.id, posicao: c.posicao, largura: 1, cega: true }))].sort((a, b) => a.posicao - b.posicao);
+}
+/** Encaixa uma tampa cega no modulo `posicao` (livre). */
+export function colocarCega(estado, posicao) {
+  const p = Number(posicao);
+  const q = montagemDe(estado).quadro;
+  if (!Number.isInteger(p) || p < 0 || p + 1 > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < p + 1)) return estado;
+  const id = `T${(q.cegas ?? []).reduce((n, c) => Math.max(n, Number(String(c.id).slice(1)) || 0), 0) + 1}`;
+  return comQuadro(estado, (k) => ({ ...k, cegas: [...(k.cegas ?? []), { id, posicao: p }] }));
+}
+export function removerCega(estado, id) {
+  if (!cegasDe(estado).some((c) => c.id === id)) return estado;
+  return comQuadro(estado, (k) => ({ ...k, cegas: k.cegas.filter((c) => c.id !== id) }));
+}
+/**
+ * Muda o componente (ou a tampa cega) de lugar no trilho SEM tirar: o id fica, entao as ligacoes ('dj:<id>:...'), a
+ * etiqueta e o estado ligado/desligado acompanham o borne. Nao cabe ou sobrepoe: estado igual. O pente nao anda junto
+ * (ele e preso nos bornes): use pentesSemEncaixe para avisar o polo que ficou sem disjuntor embaixo.
+ */
+export function moverComponente(estado, id, posicao) {
+  const p = Number(posicao);
+  const q = montagemDe(estado).quadro;
+  const t = q.trilho.find((k) => k.componente.id === id);
+  const cega = !t && (q.cegas ?? []).find((c) => c.id === id);
+  if ((!t && !cega) || !Number.isInteger(p) || p < 0) return estado;
+  const largura = t ? larguraDe(t.componente) : 1;
+  const atual = t ? t.posicao : cega.posicao;
+  if (p === atual || p + largura > (q.modulosDin ?? QUADRO_PADRAO.modulosDin)) return estado;
+  if (ocupacao(q.trilho, q.cegas).some((o) => o.componenteId !== id && p < o.ate && o.de < p + largura)) return estado;
+  return comQuadro(estado, (k) => (t
+    ? { ...k, trilho: k.trilho.map((x) => (x.componente.id === id ? { ...x, posicao: p } : x)) }
+    : { ...k, cegas: k.cegas.map((x) => (x.id === id ? { ...x, posicao: p } : x)) }));
+}
+/**
+ * "Organizar trilho": junta tudo a esquerda, sem buracos, na mesma ordem (componentes e tampas cegas). Os ids nao
+ * mudam (ligacoes e etiquetas ficam). Cada pente anda junto com a peca que esta embaixo do primeiro polo dele.
+ */
+export function organizarTrilho(estado) {
+  const pecas = pecasDoTrilho(estado);
+  const nova = new Map();
+  let p = 0;
+  for (const k of pecas) {
+    nova.set(k.id, p);
+    p += k.largura;
+  }
+  if (pecas.every((k) => nova.get(k.id) === k.posicao)) return estado;
+  const q = montagemDe(estado).quadro;
+  const n = q.modulosDin ?? QUADRO_PADRAO.modulosDin;
+  // O pente anda com a primeira peca que esta embaixo dele (sem peca embaixo: fica onde esta).
+  const desloc = (pe) => {
+    for (let mod = pe.posicao; mod < pe.posicao + pe.polos; mod++) {
+      const k = pecas.find((x) => mod >= x.posicao && mod < x.posicao + x.largura);
+      if (k) return nova.get(k.id) - k.posicao;
+    }
+    return 0;
+  };
+  const pentes = [];
+  for (const pe of [...(q.pentes ?? [])].sort((a, b) => a.posicao - b.posicao)) {
+    let pos = Math.max(0, Math.min(n - pe.polos, pe.posicao + desloc(pe)));
+    if (pentes.some((o) => pos < o.posicao + o.polos && o.posicao < pos + pe.polos)) pos = pe.posicao; // nao encavala: fica
+    pentes.push({ ...pe, posicao: pos });
+  }
+  return comQuadro(estado, (k) => ({
+    ...k,
+    trilho: k.trilho.map((t) => ({ ...t, posicao: nova.get(t.componente.id) })),
+    ...(k.cegas ? { cegas: k.cegas.map((c) => ({ ...c, posicao: nova.get(c.id) })) } : {}),
+    ...(k.pentes ? { pentes } : {}),
+  }));
+}
+/**
+ * Pentes que perderam o encaixe num polo de `antes` para `depois` (o pino tinha borne e ficou sem):
+ * [{ penteId, polos: [n, ...] }] (n = 1 e o primeiro polo do pente).
+ */
+export function pentesSemEncaixe(antes, depois) {
+  const qa = montagemDe(antes).quadro, qd = montagemDe(depois).quadro;
+  const r = [];
+  for (const pd of qd.pentes ?? []) {
+    const pa = (qa.pentes ?? []).find((k) => k.id === pd.id);
+    if (!pa) continue;
+    const a = pinosDoPente(qa.trilho, pa), d = pinosDoPente(qd.trilho, pd);
+    const polos = d.map((pino, i) => (a[i]?.borne && !pino.borne ? i + 1 : null)).filter(Boolean);
+    if (polos.length) r.push({ penteId: pd.id, polos });
+  }
+  return r;
 }
 
 /**

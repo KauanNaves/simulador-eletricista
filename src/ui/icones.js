@@ -604,6 +604,24 @@ function iconePente(fases, prefixo) {
   return s.fim(c);
 }
 
+// Rodada 19: organizar o quadro. Canaleta (calha cinza com rasgos e tampa) e tampa cega (1 modulo DIN liso).
+function iconeCanaleta(prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 52, 26, 2.4);
+  c += bloco(s, 8, 14, 46, 32, { d: 5, r: 2, frente: s.lin('cal', [[0, '#c9ccd0'], [1, '#8f949a']]), lado: '#74797f', topo: '#e4e6e9' });
+  for (let k = 0; k < 6; k++) c += `<rect x="${11 + k * 7}" y="18" width="3.2" height="24" rx="0.8" fill="#5f646a"/>`;
+  c += '<path d="M14 30H50" stroke="#c0392b" stroke-width="2.2"/><path d="M14 34H50" stroke="#2f6fd1" stroke-width="2.2"/>';
+  return s.fim(c);
+}
+function iconeTampaCega(prefixo) {
+  const s = novoSvg(prefixo);
+  let c = sombra(s, 32, 54, 14, 2.2);
+  c += '<rect x="6" y="28" width="52" height="8" rx="1.5" fill="#9aa0a6"/>';
+  c += bloco(s, 22, 10, 20, 44, { d: 4, r: 2.5, frente: s.lin('cega', [[0, '#f4f3ef'], [1, '#d6d4cd']]), lado: '#b5b3ac', topo: '#fbfaf7' });
+  c += texto(32, 36, '—', { tam: 12, cor: '#8a877f', peso: 800 });
+  return s.fim(c);
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
@@ -666,7 +684,7 @@ const FERRAMENTAS = {
   detector: iconeDetector,
   testador: iconeTestador,
 };
-const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
+const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', canaleta: 'quadro', cega: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };
 
 /** Generico por categoria do catalogo ('quadro' | 'pontos' | 'infra' | 'fios' | 'ferramentas'). */
@@ -705,6 +723,8 @@ export function iconeDe(itemId, { prefixo } = {}) {
   else if (tipo === 'dps') svg = iconeDPS(prefixo);
   else if (tipo === 'barramento' && (a === 'neutro' || a === 'terra') && Number(b) > 0) svg = iconeBarramento(a, Number(b), prefixo);
   else if (tipo === 'pente' && (a === '1' || a === '2')) svg = iconePente(Number(a), prefixo);
+  else if (tipo === 'canaleta') svg = iconeCanaleta(prefixo);
+  else if (tipo === 'cega') svg = iconeTampaCega(prefixo);
   else if (tipo === 'ponto' && PONTOS[a]) svg = PONTOS[a](prefixo);
   else if (tipo === 'eletroduto' && Number(a) > 0) svg = iconeConduite(Number(a), POLEGADAS[a] ?? `Ø${a}`, prefixo);
   else if (tipo === 'fio' && Number(a) > 0) svg = iconeFio(partes.slice(2).join(':') || 'cinza', Number(a), prefixo);

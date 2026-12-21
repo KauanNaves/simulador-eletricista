@@ -40,7 +40,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   const barra = h('div', { class: 'livre-barra', role: 'toolbar', 'aria-label': 'Barra de ferramentas (teclas 1 a 9)' });
   const slots = [];
   for (let i = 0; i < 9; i++) {
-    const b = h('button', { type: 'button', class: 'livre-slot', 'data-slot': String(i), onclick: () => acoes.aoSlot(i) },
+    const b = h('button', { type: 'button', class: 'livre-slot', 'data-slot': String(i), onclick: () => aoSlot(i) },
       h('span', { class: 'livre-slot-tecla' }, String(i + 1)), h('span', { class: 'livre-slot-icone', 'aria-hidden': 'true' }), h('span', { class: 'livre-slot-nome' }));
     slots.push(b);
     barra.append(b);
@@ -48,6 +48,21 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   const nomeItem = h('div', { class: 'livre-item-nome', 'aria-hidden': 'true' });
   const botaoMaterial = h('button', { type: 'button', class: 'livre-botao-material', onclick: () => abrirMaterial(true), title: 'Material (Tab ou I)' }, 'Material ', h('kbd', {}, 'Tab'));
   barra.prepend(botaoMaterial);
+  // Rodada 19 (celular): a barra fica recolhida atras do item atual (o botao Material/Barra). Tocar nele abre a barra
+  // (5 visiveis, rola para o lado, com o Material no comeco); escolher um item recolhe de novo.
+  let barraAberta = false;
+  let slotAtual = 0;
+  function abrirBarra(v) {
+    barraAberta = !!v && toque;
+    barra.classList.toggle('aberta', barraAberta);
+    slots[slotAtual]?.setAttribute('aria-expanded', String(barraAberta));
+    if (barraAberta) setTimeout(() => slots[slotAtual]?.scrollIntoView?.({ inline: 'center', block: 'nearest' }), 0);
+  }
+  function aoSlot(i) {
+    if (toque && !barraAberta && i === slotAtual) return abrirBarra(true);
+    acoes.aoSlot(i);
+    if (toque) abrirBarra(false);
+  }
 
   // ---------- menu de equipamentos ----------
   let categoria = 'pontos';
@@ -86,6 +101,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   }
   function abrirMaterial(v = true) {
     material.hidden = !v;
+    if (v) abrirBarra(false);
     if (v) {
       fecharInspecao();
       desenharAbas();
@@ -143,6 +159,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
     const k = JSON.stringify([vm.barra, vm.slot, toque]);
     if (k !== chaveBarra) {
       chaveBarra = k;
+      slotAtual = vm.slot;
       vm.barra.forEach((id, i) => {
         const it = porId.get(id);
         const b = slots[i];
@@ -213,7 +230,12 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
     definirToque(v) {
       toque = v;
       chaveBarra = '';
-      botaoMaterial.hidden = v; // no toque o botao Material fica junto do Usar
+      barra.classList.toggle('compacta', !!v); // rodada 19: recolhida atras do item atual; o Material fica dentro dela
+      abrirBarra(false);
+    },
+    abrirBarra,
+    get barraAberta() {
+      return barraAberta;
     },
     elementos: { mira, dica, barra, orcamento, material, inspecao },
   };
