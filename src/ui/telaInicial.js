@@ -4,7 +4,7 @@ import { ofertaInstalacao, instalar, aoMudarOferta } from '../pwa.js';
 
 /**
  * aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. aoCasa(): abre "Construir casa" (Obra guiada).
- * livre: { aoBanheiro(), aoCasas(), temSave } (modo Livre, a primeira opcao) ou null.
+ * livre: { aoBanheiro(), aoCasaPequena(), aoCasas(), temSave, temSavePequena } (modo Livre, a primeira opcao) ou null.
  */
 export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = null, livre = null) {
   const banho = fase.comodos.find((c) => c.id === 'banheiro') ?? fase.comodos[0];
@@ -18,6 +18,7 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
         <p class="sub">Sem etapas: escolha disjuntores, tomadas, lâmpadas, conduítes e fios no menu e monte do seu jeito. A energia é ao vivo: ligue o geral e veja acender (ou desarmar).</p>
         <div class="inicial-botoes">
           <button class="botao" type="button" id="botao-livre">${livre.temSave ? 'Continuar no banheiro' : 'Banheiro pronto'}</button>
+          ${livre.aoCasaPequena ? `<button class="botao secundario" type="button" id="botao-livre-pequena">${livre.temSavePequena ? 'Continuar na casa pequena' : 'Casa pequena'}</button>` : ''}
           <button class="botao secundario" type="button" id="botao-livre-casa">Minhas casas</button>
         </div>
       </section>` : ''}
@@ -65,6 +66,10 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
   raiz.querySelector('#botao-livre')?.addEventListener('click', () => {
     raiz.hidden = true;
     livre.aoBanheiro();
+  });
+  raiz.querySelector('#botao-livre-pequena')?.addEventListener('click', () => {
+    raiz.hidden = true;
+    livre.aoCasaPequena();
   });
   raiz.querySelector('#botao-livre-casa')?.addEventListener('click', () => {
     raiz.hidden = true;

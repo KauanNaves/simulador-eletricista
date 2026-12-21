@@ -8,6 +8,7 @@ import { carregar } from './jogo/salvamento.js';
 import { criarPartida } from './partida.js';
 import { criarPartidaLivre } from './partidaLivre.js';
 import { carregarLivre } from './jogo/livre.js';
+import { modeloCasaPequena, ID_CASA_PEQUENA } from './jogo/planta/modelos.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -70,20 +71,25 @@ async function abrirCasa({ livre = false } = {}) {
 
 // Livre (sandbox) no banheiro pronto: a partida guiada para e libera o 3D (voltar ao inicio recarrega).
 let livre = null;
-function abrirLivre() {
+// Rodada 20: a Casa pequena (modelo pronto) no Livre: so obra civil, sem moveis; save proprio (casa-casa-pequena).
+// (fase.js/analise carregam sob demanda, como o modo casa.)
+const faseCasaPequena = async () => (await import('./jogo/planta/fase.js')).projetoParaFase(modeloCasaPequena({ mobiliar: false })).fase;
+function abrirLivre(faseLivre = fase) {
   if (livre) return livre;
   partida.destruir();
-  livre = criarPartidaLivre({ fase, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque: telaDeToque || document.documentElement.classList.contains('toque'), aoSair: () => location.reload() });
-  livre.iniciar(carregarLivre(storage, fase.id));
-  if (window.sim) window.sim = { ...livre.sim, abrirCasa: window.sim.abrirCasa, abrirLivre: () => livre.sim };
+  livre = criarPartidaLivre({ fase: faseLivre, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque: telaDeToque || document.documentElement.classList.contains('toque'), aoSair: () => location.reload() });
+  livre.iniciar(carregarLivre(storage, faseLivre.id));
+  if (window.sim) window.sim = { ...livre.sim, abrirCasa: window.sim.abrirCasa, abrirLivre: () => livre.sim, abrirCasaPequena: () => livre.sim };
   return livre;
 }
 
 const save = carregar(storage, fase.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => partida.iniciar(continuar ? save : null), save, () => abrirCasa(), {
   aoBanheiro: () => abrirLivre(),
+  aoCasaPequena: async () => abrirLivre(await faseCasaPequena()),
   aoCasas: () => abrirCasa({ livre: true }),
   temSave: !!carregarLivre(storage, fase.id)?.estado,
+  temSavePequena: !!carregarLivre(storage, `casa-${ID_CASA_PEQUENA}`)?.estado,
 });
 
 if (DEV) {
@@ -99,6 +105,11 @@ if (DEV) {
     abrirLivre: () => {
       document.querySelector('#tela-inicial').hidden = true;
       return abrirLivre().sim;
+    },
+    /** Rodada 20: abre o Livre na Casa pequena (modelo pronto). */
+    abrirCasaPequena: async () => {
+      document.querySelector('#tela-inicial').hidden = true;
+      return abrirLivre(await faseCasaPequena()).sim;
     },
   };
 }
