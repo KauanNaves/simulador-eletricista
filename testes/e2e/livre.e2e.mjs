@@ -92,7 +92,7 @@ async function abrirContexto(toque) {
   const ctx = await browser.newContext(toque ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
   const erros = [];
-  page.on('pageerror', (e) => erros.push(e.message));
+  page.on('pageerror', (e) => (erros.push(e.message), process.env.PILHA && console.log('PILHA', e.stack)));
   const cdp = await ctx.newCDPSession(page);
   const espera = (ms) => page.waitForTimeout(ms);
   const sim = (fn, arg) => page.evaluate(fn, arg);
@@ -149,9 +149,17 @@ async function abrirContexto(toque) {
   };
   g.estadoClose = () => sim(() => window.sim.montagemClose.estado());
   g.alvo = async (tipo, id) => {
+    const vp = page.viewportSize();
     for (let i = 0; i < 8; i++) {
       const a = (await g.estadoClose()).alvos.find((k) => k.tipo === tipo && k.id === id);
-      if (a) return { x: a.x1 != null ? (a.x1 + a.x2) / 2 : a.x, y: a.y1 != null ? (a.y1 + a.y2) / 2 : a.y };
+      const p = a && { x: a.x1 != null ? (a.x1 + a.x2) / 2 : a.x, y: a.y1 != null ? (a.y1 + a.y2) / 2 : a.y };
+      // Rodada 20: o toque num borne enquadra a regiao dele (zoom); alvo fora da tela = "Ver tudo", como o jogador faria.
+      if (p && (p.x < 8 || p.y < 8 || p.x > vp.width - 8 || p.y > vp.height - 8) && i < 7) {
+        await sim(() => window.sim.close.verTudo?.());
+        await espera(400);
+        continue;
+      }
+      if (p) return p;
       await espera(200);
     }
     throw new Error(`alvo ${tipo} ${id} nao esta na tela`);
@@ -1303,8 +1311,8 @@ async function casaPequenaEZoom(g, tag) {
   ok(casa.quadro === null && casa.pontos === 0 && casa.padrao?.estado === 'ligado' && casa.padrao.pos.z > 640 && casa.forn === 'bi127' && casa.tampos === 1, `${tag} r20: do zero (sem quadro nem pontos), padrão na fachada (z ${casa.padrao?.pos.z?.toFixed(0)}), 127/220 V, balcão com tampo`);
   await sim(() => window.sim.forcarMira(true));
   // A casa em 3D: da sala, olhando o balcao, a cozinha e o hall dos quartos.
-  await sim(() => window.sim.posicionar(70, 610, -58, -6));
-  await espera(1500);
+  await sim(() => window.sim.posicionar(30, 440, -82, -7));
+  await espera(toque ? 1500 : 4800); // a mensagem de boas-vindas some
   if (!toque) await foto20(page, 'casa-pequena-3d');
   // Quadro na parede da sala (face do quadro 1) com barramento e um geral; close do quadro.
   const rq = await sim(() => window.sim.quadro(12, 200, 150, 326));

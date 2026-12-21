@@ -89,7 +89,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   const ZOOM = regras.livre?.zoom ?? {};
   close.configurarZoom?.(ZOOM);
   /** Tocar/clicar numa peca, borne ou conector enquadra a regiao dele (so se a camera estiver longe ou ele na borda). */
-  const TIPO_FOCO = { borne: 'borne', parafuso: 'borne', alavanca: 'emenda', emenda: 'emenda', componente: 'componente', barramento: 'componente', pente: 'componente', ponta: 'ponta', fio: 'ponta' };
+  // Ponta/fio nao: pegar a ponta e para ver os destinos (o foco nela esconderia os bornes; a seta ajuda no resto).
+  const TIPO_FOCO = { borne: 'borne', parafuso: 'borne', alavanca: 'emenda', emenda: 'emenda', componente: 'componente', barramento: 'componente', pente: 'componente' };
   function focarNoAlvo(alvo0, x, y) {
     // Sem fio na mao o borne nao e alvo de acao, mas o toque perto dele enquadra o borne (ver de perto antes de pegar a ponta).
     const borne = ['ponta', 'fio', 'parafuso', 'alavanca', 'borne'].includes(alvo0?.tipo) ? null : m3d.naTela(ui.onde).filter((c) => c.tipo === 'borne' && Math.hypot(c.x - x, c.y - y) <= raioPx()).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];

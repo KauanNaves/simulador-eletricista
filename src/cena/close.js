@@ -62,7 +62,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   let botaoVoltar = null;
   // Rodada 20: zoom para mexer nos equipamentos (regras.livre.zoom via configurarZoom). superficie: quanto a peca sob o
   // centro da tela fica a frente do plano do alvo (m; o zoom para antes dela). foco: animacao do enquadramento no item.
-  const zoom = { furoM: 0.008, pxNoMaximo: 80, margemM: 0.02, maxFrac: 1.5, focoS: 0.25, raioFocoM: { borne: 0.025, componente: 0.045, emenda: 0.03, ponta: 0.03 }, fracFoco: 0.55, passoBotao: 0.7, atritoPan: 7 };
+  const zoom = { furoM: 0.008, pxNoMaximo: 80, margemM: 0.02, maxFrac: 1.5, focoS: 0.25, raioFocoM: { borne: 0.035, componente: 0.05, emenda: 0.04 }, fracFoco: 0.55, passoBotao: 0.7, atritoPan: 7 };
   let superficie = { m: 0, x: NaN, y: NaN, yaw: NaN, pitch: NaN, t: -1 };
   let foco = null; // { de, para, t, dur }
   const inercia = { vx: 0, vy: 0, ativa: false, tUlt: 0 };
@@ -653,6 +653,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     const centro = alvo.centro.clone().addScaledVector(alvo.lado, pan.xAlvo).addScaledVector(alvo.cima, pan.yAlvo);
     const inicio = Math.min(orb.max, distLivre(pose.dir)) - 0.005;
     ray.set(centro.clone().addScaledVector(pose.dir, inicio), pose.dir.clone().negate());
+    ray.camera = camera; // sprites (rotulos) pedem a camera no raycast
     ray.near = 0;
     ray.far = inicio + 0.2;
     const lista = alvosEscolha ?? [extras, ...(obstaculos ?? [cena.getObjectByName('obra')].filter(Boolean))];
@@ -667,7 +668,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   /**
    * Rodada 20: enquadra suavemente a regiao do item sob (x, y) (px do cliente): o ponto vai para o meio e a camera
    * chega a distancia que mostra raioM em volta dele. So mexe se precisar (camera longe ou item fora do miolo).
-   * opcoes: { raioM | tipo ('borne' | 'componente' | 'emenda' | 'ponta'), forcar }. Devolve se vai mexer.
+   * opcoes: { raioM | tipo ('borne' | 'componente' | 'emenda'), forcar }. Devolve se vai mexer.
    */
   function focar(x, y, { raioM, tipo, forcar = false } = {}) {
     if (!ativo || transicao || !alvo) return false;
