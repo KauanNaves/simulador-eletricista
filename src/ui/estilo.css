@@ -1121,3 +1121,19 @@ html.toque .livre-barra.compacta .livre-botao-material { min-height: 48px; flex:
 /* PC: muitas acoes no quadro (rodada 19) quebram em duas linhas e deixam lugar para as pecas */
 .close-ui:not(.compacto) .cl-acoes { flex-wrap: wrap; justify-content: flex-end; max-width: 54%; }
 .close-ui:not(.compacto) .cl-acoes .cl-botao.secundario { min-height: 40px; padding: 0 11px; font-size: 0.86rem; }
+
+/* Rodada 20: zoom do close (+, - e Ver tudo) e seta na borda para o borne provavel. PC: coluna pequena no canto
+   direito, no meio da altura; celular: uma linha no topo do "Mais". */
+.cl-zoom { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; z-index: 3; }
+.cl-zoom-bt { min-width: 44px; min-height: 44px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(21, 23, 27, 0.82); color: #f4f1e8; font: 700 1.3rem/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+.cl-zoom-bt:hover, .cl-zoom-bt:focus-visible { border-color: var(--amarelo); }
+.cl-zoom-bt svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cl-zoom-rot { display: none; }
+.cl-mais .cl-zoom { position: static; transform: none; flex-direction: row; z-index: auto; }
+.cl-mais .cl-zoom-tudo { flex: 1; font-size: 0.85rem; }
+.cl-mais .cl-zoom-rot { display: inline; }
+.cl-seta { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 5; }
+.cl-seta::before { content: ''; position: absolute; left: -16px; top: -14px; border-left: 30px solid var(--amarelo); border-top: 14px solid transparent; border-bottom: 14px solid transparent; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); animation: cl-seta-pulso 0.9s ease-in-out infinite alternate; }
+.cl-seta > span { display: none; }
+@keyframes cl-seta-pulso { from { translate: -4px 0; } to { translate: 3px 0; } }
+@media (prefers-reduced-motion: reduce) { .cl-seta::before { animation: none; } }

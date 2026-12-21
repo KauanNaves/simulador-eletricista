@@ -78,3 +78,60 @@ export function modeloBanheiroTreino() {
   ];
   return p;
 }
+
+/** Id fixo da Casa pequena do Livre (o save do Livre e por fase: `casa-casa-pequena`). */
+export const ID_CASA_PEQUENA = 'casa-pequena';
+
+/**
+ * Rodada 20: "Casa pequena" — casa popular de ~52 m² construidos (8,00 x 6,50 m nos eixos, ~47 m² internos):
+ * sala e cozinha integradas pelo balcao (meia-parede) com passagem livre perto da fachada, 2 quartos e o banheiro
+ * com box no fundo (o hall faz parte da sala), area de servico ao lado da cozinha com porta para o quintal.
+ * Externas de 15 cm, internas de 12. O quadro da planta fica na sala, na fachada ao lado da porta de entrada: no
+ * Livre ele vira a posicao do padrao de entrada (padraoDaFase: parede externa). Frente = z 650 (rua).
+ * O modelo e sempre uma copia nova (quem edita a copia nao muda o modelo).
+ */
+export function modeloCasaPequena({ id = ID_CASA_PEQUENA, nome = 'Casa pequena', mobiliar = true } = {}) {
+  const p = criarProjeto({ id, nome });
+  p.mobiliar = mobiliar;
+  p.paredes = [
+    P('p1', 0, 0, 800, 0), // fundo
+    P('p2', 800, 0, 800, 650), // lateral direita (quintal)
+    P('p3', 0, 650, 800, 650), // fachada
+    P('p4', 0, 0, 0, 650), // lateral esquerda
+    P('p5', 310, 0, 310, 320, I), // quarto 1 | banheiro e hall
+    P('p6', 480, 0, 480, 320, I), // banheiro e hall | quarto 2
+    P('p7', 310, 220, 480, 220, I), // banheiro | hall
+    P('p8', 0, 320, 310, 320, I), // quarto 1 | sala
+    P('p9', 480, 320, 800, 320, I), // quarto 2 | cozinha e servico
+    { id: 'p10', x1: 480, z1: 320, x2: 480, z2: 530, espessuraCm: 15, balcao: true, alturaCm: 110 }, // balcao sala | cozinha
+    { id: 'p11', x1: 480, z1: 530, x2: 480, z2: 650, espessuraCm: 0, virtual: true }, // passagem livre
+    P('p12', 670, 320, 670, 650, I), // cozinha | servico
+  ];
+  p.aberturas = [
+    { id: 'porta1', tipo: 'porta', modelo: 'p90', paredeId: 'p3', centro: 150, dobradica: 'esquerda', lado: -1 }, // entrada (sala)
+    { id: 'porta2', tipo: 'porta', modelo: 'p80', paredeId: 'p5', centro: 270, dobradica: 'direita', lado: -1 }, // quarto 1
+    { id: 'porta3', tipo: 'porta', modelo: 'p70', paredeId: 'p7', centro: 420, dobradica: 'esquerda', lado: -1 }, // banheiro
+    { id: 'porta4', tipo: 'porta', modelo: 'p80', paredeId: 'p6', centro: 270, dobradica: 'esquerda', lado: 1 }, // quarto 2
+    { id: 'porta5', tipo: 'porta', modelo: 'p70', paredeId: 'p12', centro: 410, dobradica: 'esquerda', lado: 1 }, // cozinha -> servico
+    { id: 'porta6', tipo: 'porta', modelo: 'p80', paredeId: 'p2', centro: 560, dobradica: 'direita', lado: -1 }, // servico -> quintal
+    { id: 'janela1', tipo: 'janela', modelo: 'correr120', paredeId: 'p1', centro: 155 }, // quarto 1
+    { id: 'janela2', tipo: 'janela', modelo: 'basculante', paredeId: 'p1', centro: 420 }, // banheiro
+    { id: 'janela3', tipo: 'janela', modelo: 'correr120', paredeId: 'p1', centro: 640 }, // quarto 2
+    { id: 'janela4', tipo: 'janela', modelo: 'correr150', paredeId: 'p3', centro: 380 }, // sala
+    { id: 'janela5', tipo: 'janela', modelo: 'correr120', paredeId: 'p3', centro: 575 }, // cozinha
+    { id: 'janela6', tipo: 'janela', modelo: 'basculante', paredeId: 'p3', centro: 735 }, // servico
+    { id: 'qd1', tipo: 'quadro', modelo: 'qd', paredeId: 'p3', centro: 255, lado: -1 }, // sala, ao lado da entrada
+  ];
+  p.comodos = [
+    { id: 'c1', x: 155, z: 160, tipo: 'quarto' },
+    { id: 'c2', x: 395, z: 110, tipo: 'banheiro', box: { x: 310, z: 0, larguraCm: 90, profundidadeCm: 90 } },
+    { id: 'c3', x: 640, z: 160, tipo: 'quarto' },
+    { id: 'c4', x: 240, z: 485, tipo: 'sala' },
+    { id: 'c5', x: 575, z: 485, tipo: 'cozinha' },
+    { id: 'c6', x: 735, z: 485, tipo: 'servico' },
+  ];
+  return p;
+}
+
+/** Copia editavel da Casa pequena para "Minhas casas" (id novo; o modelo nao muda). */
+export const copiaCasaPequena = () => modeloCasaPequena({ id: `casa-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}` });

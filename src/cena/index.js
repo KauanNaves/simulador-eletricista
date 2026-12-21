@@ -224,6 +224,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   let largura = 1;
   let altura = 1;
 
+  const mira = { fator: 1, alvo: 1, s: 0.18 }; // rodada 20: zoom de mira (FOV x fator)
   let forcarQuadro = true; // proximo quadro desenha mesmo sem mudanca (resize, sombra, textura)
   let rodando = false;
   const camAtual = () => (vista === 'planta' ? planta.camera : camFP);
@@ -241,7 +242,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     renderer.setSize(largura, altura);
     forcarQuadro = true;
     camFP.aspect = largura / altura;
-    camFP.fov = fovVertical(camFP.aspect);
+    camFP.fov = fovVertical(camFP.aspect) * (close.ativo || close.emTransicao ? 1 : mira.fator);
     camFP.updateProjectionMatrix();
     planta.ajustar(largura / altura);
     if (rodando) {
@@ -299,6 +300,33 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     });
   }
 
+  // Rodada 20: zoom de mira no mundo (segurar Usar no celular / Z no PC): o FOV estreita um pouco e volta ao soltar.
+  function atualizarMira(dt) {
+    const alvoF = close.ativo || close.emTransicao || vista !== 'primeira-pessoa' ? 1 : mira.alvo;
+    if (close.ativo || close.emTransicao) {
+      if (mira.fator !== 1) {
+        mira.fator = 1;
+        camFP.fov = fovVertical(camFP.aspect);
+        camFP.updateProjectionMatrix();
+      }
+      return;
+    }
+    if (mira.fator === alvoF) return;
+    const k = 1 - Math.exp(-dt / Math.max(0.01, mira.s / 3));
+    mira.fator += (alvoF - mira.fator) * k;
+    if (Math.abs(mira.fator - alvoF) < 0.002) mira.fator = alvoF;
+    camFP.fov = fovVertical(camFP.aspect) * mira.fator;
+    camFP.updateProjectionMatrix();
+    forcarQuadro = true;
+  }
+  // O close calcula o enquadramento com o FOV da camera: a mira volta ao normal antes de entrar.
+  const entrarClose = close.entrar;
+  close.entrar = (...args) => {
+    mira.alvo = mira.fator = 1;
+    camFP.fov = fovVertical(camFP.aspect);
+    camFP.updateProjectionMatrix();
+    return entrarClose(...args);
+  };
   const relogio = new THREE.Timer();
   const aoQuadro = [];
   // Render sob demanda: so desenha quando a assinatura da cena muda (ou a cada BATIMENTO_S, por seguranca).
@@ -320,6 +348,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
       versaoAbert = versaoDasAberturas();
       if (aplicarAberturas(obra) && qualidade.sombras) renderer.shadowMap.needsUpdate = true;
     }
+    atualizarMira(dt);
     if (close.ativo || close.emTransicao) close.atualizar(dt);
     else controles.atualizar(dt);
     poeira.atualizar(dt);
@@ -423,6 +452,15 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     },
     /** Registra uma funcao chamada a cada quadro com (dt, { renderizou }) (FPS, mira, progresso). */
     aoQuadro: (fn) => aoQuadro.push(fn),
+    /** Rodada 20: zoom de mira (true: o FOV vai a fator x o normal em ~s segundos; false: volta). */
+    mirar3d(ativo, { fator = 0.7, s = 0.18 } = {}) {
+      mira.alvo = ativo ? Math.min(1, Math.max(0.4, fator)) : 1;
+      mira.s = s;
+      forcarQuadro = true;
+    },
+    get fatorMira() {
+      return mira.fator;
+    },
     /** O que esta sob a mira (centro da tela), em cm. */
     mirar: () => (vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? eletrica.mirar(camFP, [...(montagem3d?.ativo ? [...teste3d.alvos, ...montagem3d.alvos] : teste3d.alvos), ...extrasMira]) : null),
     /** Malhas extras que a mira enxerga (Livre: o padrao de entrada). */

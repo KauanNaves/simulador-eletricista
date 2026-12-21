@@ -1,7 +1,7 @@
 // Tela "Construir casa": projetos salvos (abrir, duplicar, apagar), nova planta, modelo pronto e importar.
 import { listarProjetos, apagarProjeto, duplicarProjeto, salvarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
 import { criarProjeto } from '../jogo/planta/projeto.js';
-import { modeloCasa2Quartos } from '../jogo/planta/modelos.js';
+import { modeloCasa2Quartos, copiaCasaPequena } from '../jogo/planta/modelos.js';
 import { analisarProjeto } from '../jogo/planta/analise.js';
 import { fmtM2 } from './desenho.js';
 
@@ -37,6 +37,7 @@ export function criarListaProjetos(raiz, { storage, aoAbrir, aoVoltar }) {
         <p class="sub">Desenhe a planta (paredes, portas, janelas e cômodos), ponha o quadro e construa: a casa sobe em 3D e você entra nela.</p>
         <div class="projetos-novos">
           <button type="button" class="botao" data-acao="nova">Nova planta</button>
+          <button type="button" class="botao secundario" data-acao="modelo-pequena">Abrir modelo → Casa pequena</button>
           <button type="button" class="botao secundario" data-acao="modelo">Modelo: casa 2 quartos</button>
           <button type="button" class="botao secundario" data-acao="importar">Importar .json</button>
         </div>
@@ -83,6 +84,12 @@ export function criarListaProjetos(raiz, { storage, aoAbrir, aoVoltar }) {
     }
     if (acao === 'modelo') {
       const p = modeloCasa2Quartos();
+      salvarProjeto(storage, p);
+      return aoAbrir(p);
+    }
+    // Rodada 20: copia editavel da Casa pequena (o modelo do Livre nao muda).
+    if (acao === 'modelo-pequena') {
+      const p = copiaCasaPequena();
       salvarProjeto(storage, p);
       return aoAbrir(p);
     }
