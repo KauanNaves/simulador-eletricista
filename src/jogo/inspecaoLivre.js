@@ -8,6 +8,7 @@ import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComp
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
+import { bancadaAtiva } from './bancada.js';
 
 const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -185,6 +186,8 @@ export function inspecionarLivre(estado, fase, regras) {
     const lugar = `${NOME_PONTO[p.tipo] ?? 'Caixa'} ${p.id}`;
     const oc = ocupacaoCaixa(estado, fase, cx, regras);
     if (oc.cheia) add('aviso', `${lugar}: caixa cheia (${oc.pontas} pontas de fio${oc.conectores ? ` + ${oc.conectores} de conector` : ''}${c.modulo ? ' + módulo' : ''} = ${oc.usado}; a caixa ${(estado.instalacao.caixas || []).find((k) => k.id === cx)?.tipo ?? ''} comporta ${oc.limite}). Fios apertados esquentam: use uma caixa maior ou de passagem.`, { pontoId: p.id });
+    // Rodada 21: emendas puxadas para fora (bancada) — so aviso; "Guardar na caixa" no close empurra tudo de volta.
+    if ((c.emendas ?? []).length && bancadaAtiva(c, { emendas: c.emendas.length, pontas: oc.pontas })) add('aviso', `${lugar}: emendas fora da caixa — toque em "Guardar na caixa" no close para empurrar as emendas e os fios de volta (as ligações ficam).`, { pontoId: p.id });
     for (const em of c.emendas ?? []) {
       const ligs = c.ligacoes.filter((l) => emendaDoBorne(l.borne) === em.id);
       if (!ligs.length) continue;

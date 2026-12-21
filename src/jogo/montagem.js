@@ -418,6 +418,19 @@ export function passarFita(estado, cx, id, segundos) {
 }
 
 /**
+ * Rodada 21: puxar as emendas para fora da caixa (bancada) ou guardar de volta. So a posicao de exibicao (o 3D e o
+ * close): as ligacoes, as vias e as alavancas nao mudam. Sem o campo, vale o automatico (bancada.js).
+ */
+export function puxarParaFora(estado, cx) {
+  if (!(estado.instalacao.caixas || []).some((c) => c.id === cx) || caixaDe(estado, cx).bancada === true) return estado;
+  return comCaixa(estado, cx, (c) => ({ ...c, bancada: true }));
+}
+export function guardarNaCaixa(estado, cx) {
+  if (!(estado.instalacao.caixas || []).some((c) => c.id === cx) || caixaDe(estado, cx).bancada === false) return estado;
+  return comCaixa(estado, cx, (c) => ({ ...c, bancada: false }));
+}
+
+/**
  * Volume ocupado na caixa (regra simples, regras.montagem.emendas.caixaCheia): 1 por ponta de fio, conector conforme
  * as vias, modulo = volumeModulo. { usado, limite, cheia }.
  */
