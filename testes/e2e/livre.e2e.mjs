@@ -50,6 +50,8 @@ const CAPTURAS16 = process.env.CAPTURAS16 || null; // rodada 16: no maximo 1 (o 
 if (CAPTURAS16) mkdirSync(CAPTURAS16, { recursive: true });
 const CAPTURAS17 = process.env.CAPTURAS17 || null; // rodada 17: no maximo 1 (o multimetro medindo 127 V no quadro)
 if (CAPTURAS17) mkdirSync(CAPTURAS17, { recursive: true });
+const CAPTURAS18 = process.env.CAPTURAS18 || null; // rodada 18: no maximo 2 (o cartao H do disjuntor e a calculadora)
+if (CAPTURAS18) mkdirSync(CAPTURAS18, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -568,6 +570,8 @@ async function cenarioPc(g) {
     return { tipo: p.tipo, modulo: s.estado().montagem.caixas[cx].modulo.tipo, v1: Math.round(t?.tensaoV ?? 0), v2: Math.round(t?.tensao2V ?? 0) };
   });
   ok(td.modulo === 'tomada-dupla' && td.v1 === 220 && td.v2 === 220, `${tag}: tomada dupla com as duas tomadas energizadas (${JSON.stringify(td)})`);
+  // Rodada 18: caderno do eletricista (H no disjuntor, C abre, calculadora, importar do quadro, Esc fecha).
+  const linhasCaderno = await trechoCaderno(g, tag);
   // Save: recarregar volta igual (com o quadro do jogador).
   await sim(() => window.sim.salvarAgora());
   const antes = await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]));
@@ -579,7 +583,56 @@ async function cenarioPc(g) {
   ok((await sim(() => JSON.stringify([window.sim.estado().livre.fios, window.sim.estado().livre.quadro]))) === antes, `${tag}: o save do Livre volta igual`);
   ok((await sim(() => window.sim.energia().luzes)).includes('luz-1'), `${tag}: depois de recarregar a lâmpada continua acesa`);
   ok((await sim(() => window.sim.etiqueta({ tipo: 'fio', id: 'F4@cx-interruptor-1' }))) === 'FAS', `${tag}: a etiqueta FAS volta com o save`);
+  ok((await sim(() => window.sim.caderno.dados().linhas.length)) === linhasCaderno, `${tag}: o caderno volta com o save (${linhasCaderno} linhas)`);
   await trecho127(g, tag);
+}
+
+/** Rodada 18: H no disjuntor (curva e IB <= In <= Iz), C abre o caderno, 2 linhas com 1 marcada, importar, Esc fecha. */
+async function trechoCaderno(g, tag) {
+  const { page, sim, espera } = g;
+  await page.keyboard.press('Digit1'); // Mao
+  ok(await g.mirarAcionavel('Q2'), `${tag} caderno: mira no Q2`);
+  await page.keyboard.press('KeyH');
+  await espera(250);
+  const card = await sim(() => window.sim.ajuda.texto());
+  ok(/Disjuntor 1P C10/.test(card) && /Curva C:/.test(card) && card.includes('IB ≤ In ≤ Iz') && /Fio mínimo: 1,5 mm²/.test(card), `${tag} caderno: H no disjuntor mostra a curva e IB ≤ In ≤ Iz (${card.replace(/\n/g, ' / ').slice(0, 160)})`);
+  if (CAPTURAS18) {
+    await page.screenshot({ path: `${CAPTURAS18}/ajuda-disjuntor.png` });
+    nota(`captura ${CAPTURAS18}/ajuda-disjuntor.png`);
+  }
+  await page.keyboard.press('KeyC'); // com o cartao aberto, C abre o caderno na pagina do item
+  await espera(250);
+  ok((await sim(() => window.sim.caderno.aberto())) && (await sim(() => window.sim.caderno.pagina())) === 'disjuntores' && !(await sim(() => window.sim.ajuda.aberta())), `${tag} caderno: C abre o caderno (na página Disjuntores)`);
+  await g.botao('.cad-painel [data-aba="calculadora"]');
+  await g.botao('.cad-novo');
+  await g.botao('.cad-novo');
+  const ids = await sim(() => window.sim.caderno.dados().linhas.map((l) => l.id));
+  ok(ids.length === 2, `${tag} caderno: + Circuito criou 2 linhas (${ids.join(',')})`);
+  // Linha 2: 5 lampadas (qtd) e fora do total.
+  const qtd = `.cad-linha[data-linha="${ids[1]}"] .cad-qtd`;
+  await page.fill(qtd, '5');
+  await page.dispatchEvent(qtd, 'change');
+  await g.botao(`.cad-linha[data-linha="${ids[1]}"] .cad-somar`);
+  await espera(150);
+  const t = await sim(() => ({ t: window.sim.caderno.total(), txt: document.querySelector('.cad-total [data-total]')?.textContent ?? '' }));
+  const w = await sim(() => window.sim.caderno.dados().linhas.map((l) => l.itens.reduce((s, i) => s + i.qtd * i.potenciaW, 0)));
+  ok(w[1] === 5 * w[0] && t.t.linhas === 1 && t.t.potenciaW === w[0] && t.txt.includes(`Marcadas: 1 · ${w[0]} W`), `${tag} caderno: só a linha marcada entra no total (${t.txt})`);
+  await g.botao('.cad-importar');
+  await espera(150);
+  const imp = await sim(() => window.sim.caderno.dados().linhas.filter((l) => l.origem).map((l) => `${l.origem.componenteId}:${l.tipo}`));
+  ok(imp.includes('Q2:iluminacao') || imp.some((k) => k.startsWith('Q2:')), `${tag} caderno: Importar do quadro criou linhas (${imp.join(', ')})`);
+  ok(await sim(() => /Instalado: 1P C10/.test(document.querySelector('.cad-painel .cad-inst')?.textContent ?? '')), `${tag} caderno: a linha importada mostra o disjuntor instalado`);
+  if (CAPTURAS18) {
+    await page.screenshot({ path: `${CAPTURAS18}/calculadora.png` });
+    nota(`captura ${CAPTURAS18}/calculadora.png`);
+  }
+  const n = await sim(() => window.sim.caderno.dados().linhas.length);
+  await page.keyboard.press('Escape');
+  await espera(200);
+  ok(!(await sim(() => window.sim.caderno.aberto())), `${tag} caderno: Esc fecha`);
+  await sim(() => window.sim.forcarMira(true));
+  await conferirTelaLimpa(g, `${tag} caderno`);
+  return n;
 }
 
 /** Rodada 17: troca para 127/220 V pelo menu; lampada bivolt em 127 V; multimetro 127 V (F-N) e 220 V (F1-F2) no quadro. */

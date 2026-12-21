@@ -70,6 +70,8 @@ function aoTocar(alvo, fn) {
  * acoes: { usar, segurarInicio, segurarFim, remover, desfazer, cancelar, ajustarAltura, painelDaEtapa,
  *          alternarPlanta, alternarPedido }. contexto(): { iniciado, vista, pedidoAberto, painel }.
  */
+const SEGURAR_MS = 600;
+const SEGURAR_PX = 12;
 export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, semTopo = false, rotuloPedido = 'Pedido' }) {
   const dedos = criarDedos();
   let naObra = false; // atualizado no render: jogando em primeira pessoa, sem painel nem pedido
@@ -125,9 +127,14 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
     e.preventDefault();
     dedos.tomar('olhar', e.pointerId);
     capturar(canvas, e.pointerId); // o canvas nunca e recriado
-    olhar = { x: e.clientX, y: e.clientY };
+    olhar = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    // Rodada 18: segurar o dedo parado na cena = ajuda do que esta na mira (acoes.ajuda).
+    clearTimeout(tSegurar);
+    if (acoes.ajuda) tSegurar = setTimeout(() => olhar && Math.hypot(olhar.x - olhar.x0, olhar.y - olhar.y0) < SEGURAR_PX && acoes.ajuda(), SEGURAR_MS);
   }, ATIVO);
+  let tSegurar = null;
   function soltarOlhar() {
+    clearTimeout(tSegurar);
     olhar = null;
   }
 

@@ -747,6 +747,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     /** Rodada 15: leitura da ferramenta de medicao da barra no mundo (null sem ferramenta de medicao). */
     medicaoMundo: () => vmMedicaoMundo,
     itemMirado: () => itemMirado(),
+    /** Rodada 18: o item da ajuda H na mira (o mesmo da etiqueta, mais o padrao de entrada) ou null. */
+    alvoAjuda: () => itemMirado() ?? (noMirado() === PADRAO_ID ? { tipo: 'padrao' } : null),
     itemDaBarra: () => item(),
     painelAberto,
     destruir() {
