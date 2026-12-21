@@ -197,7 +197,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     return it?.tipo === 'fio' ? it.dados : null;
   }, medicao: medicaoUi, ajuda: { aoH: (item, pos) => mostrarAjuda(item, pos), aoC: () => (caderno.aberto ? caderno.fechar() : abrirCaderno(ajuda.aberto ? ajuda.pagina : null)) } });
   // No close, o Esc fecha antes o cartao e o caderno.
-  cena.close.interceptarEsc = () => caderno.fechar() || ajuda.fechar();
+  cena.close.interceptarEsc = () => caderno.fechar() || ajuda.fechar() || !!montagemClose?.sairDoFoco?.(); // rodada 21: e o foco no conector
   // O cartao some quando a mira sai do item (no mundo) ou ao entrar/sair do close.
   let closeAntes = false;
   cena.aoQuadro(() => {

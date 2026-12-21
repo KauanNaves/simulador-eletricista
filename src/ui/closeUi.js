@@ -100,14 +100,14 @@ export function criarCloseUi(raiz, cb) {
     compacto = v;
     elemento.classList.toggle('compacto', v);
     if (v) {
-      mais.append(zoomUi, filtros, caixaItens, acoes);
+      mais.append(zoomUi, filtroBancada, filtros, caixaItens, acoes);
       barra.append(principal);
       elemento.append(ferramentas); // coluna lateral fina
     } else {
       barra.prepend(filtros);
       linha.replaceChildren(ferramentas, caixaItens, acoes);
       principal.remove();
-      elemento.append(zoomUi);
+      elemento.append(zoomUi, filtroBancada);
       abrirMais(false);
     }
   }
@@ -144,9 +144,18 @@ export function criarCloseUi(raiz, cb) {
     h('div', { class: 'cl-etq-caixa' }, h('div', { class: 'cl-etq-titulo' }, 'Etiqueta do disjuntor'), listaEtq,
       h('button', { type: 'button', class: 'cl-botao', onclick: () => cb.aoFecharEtiqueta() }, 'Cancelar')));
 
+  // Rodada 21 (bancada): painel do foco num conector (titulo, contador e os fios disponiveis da caixa em chips) e o
+  // filtro por etiqueta/cor (PC: em cima a esquerda; celular: no "Mais").
+  const focoTitulo = h('strong');
+  const focoSub = h('span', { class: 'cl-foco-sub' });
+  const focoChips = h('div', { class: 'cl-foco-chips', role: 'list' });
+  const focoVoltar = h('button', { type: 'button', class: 'cl-botao secundario cl-foco-voltar', 'data-foco': 'voltar', onclick: () => cb.aoSairFoco?.() }, 'Voltar');
+  const foco = h('div', { class: 'cl-foco', role: 'dialog', 'aria-label': 'Conector em foco: fios disponíveis', hidden: true },
+    h('div', { class: 'cl-foco-topo' }, h('div', { class: 'cl-foco-tit' }, focoTitulo, focoSub), focoVoltar), focoChips);
+  const filtroBancada = h('div', { class: 'cl-filtros cl-filtro-bancada', role: 'tablist', 'aria-label': 'Filtro por circuito ou cor', hidden: true });
   const chip = h('div', { class: 'cl-chip', hidden: true });
   const marcas = h('div', { class: 'cl-marcas', 'aria-hidden': 'true' });
-  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, seta, topo, pendencias, mensagem, medida, aperto, barra, mais, zoomUi, rabichoCaixa, lupaCanvas, etiquetas, chip);
+  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, seta, topo, pendencias, mensagem, medida, aperto, barra, mais, zoomUi, filtroBancada, foco, rabichoCaixa, lupaCanvas, etiquetas, chip);
   raiz.append(elemento);
 
   // ---------- render (so mexe no DOM quando muda) ----------
@@ -228,6 +237,23 @@ export function criarCloseUi(raiz, cb) {
     }
     mensagem.hidden = !vm.mensagem;
     texto(mensagem, vm.mensagem ?? '');
+    renderBancada(vm.bancada ?? null);
+  }
+
+  /** Rodada 21: bancada { foco: { titulo, sub, chips: [{ fio, texto, cor, decapada }] } | null, filtros: [{ id, texto, ativo }] }. */
+  function renderBancada(b) {
+    const f = b?.foco ?? null;
+    foco.hidden = !f;
+    elemento.classList.toggle('em-foco', !!f);
+    if (f) {
+      texto(focoTitulo, f.titulo);
+      texto(focoSub, f.sub ?? '');
+      trocar(focoChips, f.chips, (lista) => (lista.length ? lista.map((c) => h('button', { type: 'button', role: 'listitem', class: `cl-chip-fio${c.decapada ? ' decapada' : ''}`, 'data-chip': c.fio, title: c.decapada ? 'Enfiar na próxima via livre' : 'Descasque primeiro', onclick: () => cb.aoChip?.(c.fio) },
+        h('i', { class: `cl-amostra cor-${c.cor}` }), h('span', {}, c.texto), h('small', {}, c.decapada ? '→ via' : 'descascar'))) : [h('p', { class: 'cl-foco-vazio' }, 'Nenhuma ponta solta nesta caixa.')]));
+    }
+    const ops = b?.filtros ?? [];
+    filtroBancada.hidden = ops.length < 2;
+    trocar(filtroBancada, ops, (lista) => lista.map((o) => h('button', { type: 'button', role: 'tab', class: `cl-filtro${o.ativo ? ' ativo' : ''}`, 'aria-selected': String(!!o.ativo), 'data-filtro': o.id, onclick: () => (compacto && abrirMais(false), cb.aoFiltro?.(o.id)) }, o.texto)));
   }
 
   // ---------- marcadores sobre a peca ----------
@@ -380,7 +406,10 @@ export function criarCloseUi(raiz, cb) {
   function alturas() {
     const t = topo.getBoundingClientRect();
     const b = barra.getBoundingClientRect();
-    return { topo: Math.max(0, t.bottom), base: Math.max(0, innerHeight - b.top) };
+    // Rodada 21: a coluna de ferramentas (celular) e a do zoom (PC) tiram largura da area util.
+    const esquerda = compacto ? Math.max(0, ferramentas.getBoundingClientRect().right) : 0;
+    const z = !compacto && !zoomUi.hidden ? zoomUi.getBoundingClientRect() : null;
+    return { topo: Math.max(0, t.bottom), base: Math.max(0, innerHeight - b.top), esquerda, direita: z && z.width ? Math.max(0, innerWidth - z.left) : 0 };
   }
 
   return {
@@ -415,5 +444,7 @@ export function criarCloseUi(raiz, cb) {
     },
     chipArrasto,
     alturas,
+    /** Rodada 21: largura (px) do painel do foco (o conector fica a esquerda dele). */
+    larguraFoco: () => (foco.hidden ? (compacto ? 220 : 280) : foco.getBoundingClientRect().width + 12),
   };
 }

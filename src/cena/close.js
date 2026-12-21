@@ -693,6 +693,21 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     animar({ dist: Math.min(dist, orb.distAlvo), panX: THREE.MathUtils.clamp(px, -pan.max, pan.max), panY: THREE.MathUtils.clamp(py, -pan.max, pan.max) });
     return true;
   }
+  /**
+   * Rodada 21 (bancada): enquadra o ponto p (m, mundo) a distM do plano dele, com o ponto deslocado (dxPx, dyPx) do
+   * meio da tela (positivo: para a esquerda/para cima, para sobrar lugar ao painel do lado). Animado; devolve se mexeu.
+   */
+  function focarPonto(p, { distM, dxPx = 0, dyPx = 0 } = {}) {
+    if (!ativo || transicao || !alvo || !p) return false;
+    const d = new THREE.Vector3(p.x, p.y, p.z).sub(alvo.centro);
+    const prof = d.dot(alvo.normal);
+    const dist = THREE.MathUtils.clamp(prof + distM, orb.min, orb.max);
+    const m = ((2 * (dist - prof) * Math.tan((camera.fov * GRAUS) / 2)) / Math.max(1, alturaCanvas()));
+    const lim = (k) => THREE.MathUtils.clamp(k, -pan.max, pan.max);
+    animar({ dist, panX: lim(d.dot(alvo.lado) + dxPx * m), panY: lim(d.dot(alvo.cima) - dyPx * m) });
+    orb.yawAlvo = orb.pitchAlvo = 0;
+    return true;
+  }
   /** Rodada 20: volta ao enquadramento geral (distancia do enquadramento, sem pan nem orbita), animado. */
   function verTudo() {
     if (!ativo || transicao || !alvo) return false;
@@ -774,6 +789,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     aproximar,
     toqueDuplo,
     focar,
+    focarPonto,
     verTudo,
     passoZoom,
     /** Rodada 20: numeros do zoom (regras.livre.zoom). */

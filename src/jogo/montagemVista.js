@@ -101,7 +101,7 @@ export function descreverCaixa(estado, fase, cx) {
     bornes,
     emendas,
     // Rodada 21: emendas e pontas puxadas para fora (bancada) e a escolha do jogador (true/false; null = automatico).
-    bancada: bancadaAtiva(local, { emendas: emendas.length, pontas: fios.length }),
+    bancada: estado.modo === 'livre' && bancadaAtiva(local, { emendas: emendas.length, pontas: fios.length }),
     bancadaEscolha: typeof local.bancada === 'boolean' ? local.bancada : null,
     pendencias: ponto ? pendenciasModulos(estado, fase).filter((p) => p.id === ponto.id) : [],
   };
