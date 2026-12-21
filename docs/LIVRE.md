@@ -378,3 +378,34 @@ tentar deixar a tela mais limpa e jogável no mobile." Regras: `VALIDACAO.md` it
   das barras (o fio de um furo de barra de baixo faz uma volta para entrar por baixo); a lupa copia o quadro desenhado
   (sem quadro novo, fica a imagem anterior); a tampa cega não leva etiqueta; o pente não se corta ao mover; o arrasto do
   barramento/pente é só com a Mão.
+
+## Casa pequena e zoom para mexer nos equipamentos (rodada 20)
+Pedido do Kauan: "Coloca um modelo de casa pequena, e melhora o zoom para mexer nos equipamentos, especialmente no
+mobile." Regras: `VALIDACAO.md` itens 154–159; números em `regras.livre.zoom`.
+
+- **Casa pequena** (`modeloCasaPequena` em `src/jogo/planta/modelos.js`, formato do editor, 0 pendências): casa popular de
+  8,00 × 6,50 m (52 m² construídos, 47,5 m² internos) com sala (+ hall) e cozinha pelo balcão de 110 cm e passagem livre,
+  2 quartos, banheiro com box, área de serviço com porta para o quintal; o quadro da planta fica na fachada ao lado da
+  porta (no Livre vira o padrão de entrada, `padraoDaFase` → `'quadro-da-planta'`). Id fixo `casa-pequena` (save do
+  Livre `simulador-eletricista:livre:casa-casa-pequena`).
+- **Tela inicial do Livre**: "Banheiro pronto · Casa pequena · Minhas casas". A Casa pequena entra no Livre como o
+  banheiro (`main.js` → `abrirLivre(fase)`, `fase.js`/`modelos.js` sob demanda), sem móveis (`mobiliar: false`), do zero
+  e com a tela de fornecimento (127/220 V). Com save: "Continuar na casa pequena".
+- **Editor**: "Construir casa" → **Abrir modelo → Casa pequena** cria uma cópia em "Minhas casas" (`copiaCasaPequena`,
+  id novo; o modelo não muda).
+- **Zoom do close** (`src/cena/zoomLogica.js`, puro; `close.js`): pinça no ponto entre os dedos e roda no cursor
+  (`zoomAncorado`: só a diferença de distância entra, o ponto do plano fica parado); limites (`limitesZoom`) a partir da
+  **peça sob o centro da tela** (um raio de fora para dentro a cada 80 ms, só quando o pan/órbita mudou; pode ficar atrás
+  do plano do alvo, no fundo do quadro) — o zoom e o pan contam dessa distância (`efetiva`); a câmera olha sempre ao
+  longo de −normal, então pode entrar na caixa do quadro sem virar. Foco no item (`close.focar(x, y, { tipo })`, animado,
+  `precisaFocar`), `close.verTudo()`, `close.passoZoom(f)`, inércia do pan (`passoInercia`). A UI (`closeUi.js`) tem
+  `.cl-zoom` (+, −, Ver tudo: canto direito no PC, primeira linha do "Mais" no celular) e `.cl-seta` (seta na borda;
+  `bornePrevisto` + `setaNaBorda`). Teclas no close: 0, + e −.
+- **Mira no mundo** (`cena.mirar3d(ativo, { fator, s })`, `src/cena/index.js`): FOV × `miraFator`; volta a 1 antes de
+  entrar no close (o enquadramento usa o FOV). Celular: segurar o Usar (`toque.js`, `atrasoMiraMs`); PC: Z segurado
+  (`interacaoLivre.js`; o botão direito remove). Só no Livre.
+- **E2E**: `livre.e2e.mjs` roda depois do roteiro (pc e toque) `casaPequenaEZoom` (`SO_R20=1` só ela).
+- **Limitações**: a casa pequena é um modelo só (sem variações nem varanda); a área de serviço fica dentro da casa
+  (sem tanque nem cobertura de quintal); no celular +/− e Ver tudo ficam no "Mais" (o limite de 8 controles); a seta
+  escolhe o borne pela cor e pela distância, não pelo circuito; o raio da superfície olha só o centro da tela (uma peça
+  saliente na borda pode chegar perto da câmera); a mira não existe na Obra guiada.
