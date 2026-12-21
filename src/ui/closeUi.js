@@ -28,6 +28,7 @@ const ICONES = {
   voltar: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   medidor: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><rect x="8.5" y="5" width="7" height="4.5" rx="0.8"/><circle cx="12" cy="14.5" r="2.6"/><path d="M12 14.5l1.4-1.6"/></svg>',
   mais: '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>',
+  verTudo: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   desfazer: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/></svg>',
 };
 
@@ -99,16 +100,29 @@ export function criarCloseUi(raiz, cb) {
     compacto = v;
     elemento.classList.toggle('compacto', v);
     if (v) {
-      mais.append(filtros, caixaItens, acoes);
+      mais.append(zoomUi, filtros, caixaItens, acoes);
       barra.append(principal);
       elemento.append(ferramentas); // coluna lateral fina
     } else {
       barra.prepend(filtros);
       linha.replaceChildren(ferramentas, caixaItens, acoes);
       principal.remove();
+      elemento.append(zoomUi);
       abrirMais(false);
     }
   }
+
+  // Rodada 20: zoom (+, - e Ver tudo). PC: coluna pequena no canto direito; celular: dentro do "Mais" (o close fica
+  // com <= 8 controles visiveis; no celular a pinca, o toque duplo e o toque no item sao o zoom principal).
+  const bz = (id, rotulo, html, classe = '') => {
+    const b = h('button', { type: 'button', class: `cl-zoom-bt${classe}`, 'data-zoom': id, 'aria-label': rotulo, title: rotulo, onclick: () => cb.aoZoom?.(id) });
+    b.innerHTML = html;
+    return b;
+  };
+  const zoomUi = h('div', { class: 'cl-zoom', role: 'group', 'aria-label': 'Zoom' },
+    bz('mais', 'Aproximar (+)', '<span>+</span>'), bz('menos', 'Afastar (−)', '<span>−</span>'), bz('tudo', 'Ver tudo (0)', `${ICONES.verTudo}<span class="cl-zoom-rot">Ver tudo</span>`, ' cl-zoom-tudo'));
+  // Rodada 20: seta na borda apontando o borne provavel da ponta na mao (quando ele esta fora da tela).
+  const seta = h('div', { class: 'cl-seta', 'aria-hidden': 'true', hidden: true }, h('span'));
 
   // Rodada 19: seletor do rabicho (bitola, cor e comprimento). Botoes de 44 px no toque.
   const NOME_COR = { preto: 'preto', vermelho: 'vermelho', 'azul-claro': 'azul-claro', 'verde-amarelo': 'verde-amarelo', branco: 'branco', verde: 'verde' };
@@ -132,7 +146,7 @@ export function criarCloseUi(raiz, cb) {
 
   const chip = h('div', { class: 'cl-chip', hidden: true });
   const marcas = h('div', { class: 'cl-marcas', 'aria-hidden': 'true' });
-  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, topo, pendencias, mensagem, medida, aperto, barra, mais, rabichoCaixa, lupaCanvas, etiquetas, chip);
+  const elemento = h('div', { class: 'close-ui', hidden: true }, marcas, seta, topo, pendencias, mensagem, medida, aperto, barra, mais, zoomUi, rabichoCaixa, lupaCanvas, etiquetas, chip);
   raiz.append(elemento);
 
   // ---------- render (so mexe no DOM quando muda) ----------
@@ -243,6 +257,14 @@ export function criarCloseUi(raiz, cb) {
       }
       p.el.style.transform = `translate(${Math.round(m.x)}px, ${Math.round(m.y)}px)`;
     });
+  }
+
+  /** Rodada 20: seta { x, y, anguloGraus, texto } (px do cliente) ou null. */
+  function setaBorda(info) {
+    seta.hidden = !info;
+    if (!info) return;
+    seta.style.transform = `translate(${Math.round(info.x)}px, ${Math.round(info.y)}px) rotate(${Math.round(info.anguloGraus)}deg)`;
+    texto(seta.firstChild, info.texto ?? '');
   }
 
   /** Medidor do decape: { mm, faixa: 'ideal'|'aceitavel'|'curto'|'longo', maxMm } ou null. */
@@ -372,9 +394,11 @@ export function criarCloseUi(raiz, cb) {
         chipArrasto(null);
         fecharEtiquetas();
         lupa(null);
+        setaBorda(null);
         abrirMais(false);
       }
     },
+    seta: setaBorda,
     lupa,
     get maisAberto() {
       return maisAberto;

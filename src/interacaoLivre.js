@@ -538,6 +538,11 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (!painelAberto() && !hud.painelAberto) desfazer();
       return;
     }
+    // Rodada 20: Z segurado = zoom de mira (o botao direito ja remove). Solta: volta.
+    if (e.code === 'KeyZ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.repeat && ativo()) mirarZoom(true);
+      return;
+    }
     if (e.repeat || painelAberto() || hud.painelAberto) return;
     if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('button')) return;
     const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
@@ -547,9 +552,20 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     else if (e.code === 'Delete') remover();
     else if (e.code === 'Escape') cancelar();
   };
+  const ZM = regras.livre?.zoom ?? {};
+  let mirando = false;
+  function mirarZoom(v) {
+    if (v === mirando) return;
+    mirando = v;
+    cena.mirar3d?.(v, { fator: ZM.miraFator ?? 0.7, s: ZM.miraS ?? 0.18 });
+  }
+  const aoSoltarTecla = (e) => e.code === 'KeyZ' && mirarZoom(false);
+  const aoPerderFoco = () => mirarZoom(false);
   document.addEventListener('mousedown', aoMouse);
   document.addEventListener('wheel', aoRoda);
   document.addEventListener('keydown', aoTecla);
+  document.addEventListener('keyup', aoSoltarTecla);
+  window.addEventListener('blur', aoPerderFoco);
   cena.controles.pointer.addEventListener('unlock', () => cancelar());
 
   // Previa do proximo trecho do conduite ate a mira (cache: roda a cada quadro).
@@ -757,7 +773,11 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       document.removeEventListener('mousedown', aoMouse);
       document.removeEventListener('wheel', aoRoda);
       document.removeEventListener('keydown', aoTecla);
+      document.removeEventListener('keyup', aoSoltarTecla);
+      window.removeEventListener('blur', aoPerderFoco);
     },
+    /** Rodada 20: zoom de mira (Z no PC; o toque chama ao segurar o Usar). */
+    mirarZoom,
     dev,
   };
 }

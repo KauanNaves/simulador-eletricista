@@ -296,6 +296,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       semTopo: true,
       acoes: { ...interacao, ajuda: () => !painelAberto() && mostrarAjuda(interacao.alvoAjuda()), material: () => hudLivre.abrirMaterial(true), lanterna: () => alternarLanterna(), alternarPlanta, alternarPedido: () => {} },
       contexto: () => ({ iniciado: iniciado && vivo, vista: jogo.estado.vista, pedidoAberto: false, painel: painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
+      atrasoMiraMs: regras.livre?.zoom?.miraAtrasoMs ?? 220,
     });
     interacao.aoVm((vm) => vivo && toque.render(vm));
   }

@@ -72,7 +72,7 @@ function aoTocar(alvo, fn) {
  */
 const SEGURAR_MS = 600;
 const SEGURAR_PX = 12;
-export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, semTopo = false, rotuloPedido = 'Pedido' }) {
+export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido = false, semTopo = false, rotuloPedido = 'Pedido', atrasoMiraMs = 220 }) {
   const dedos = criarDedos();
   let naObra = false; // atualizado no render: jogando em primeira pessoa, sem painel nem pedido
 
@@ -152,6 +152,9 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
       acao.classList.add('apertado');
       dedos.tomar('acao', e.pointerId);
       acoes.usar();
+      // Rodada 20: continuar segurando o Usar = zoom de mira (o FOV estreita; soltar volta).
+      clearTimeout(tMira);
+      if (acoes.mirarZoom) tMira = setTimeout(() => dedos.dedo('acao') != null && (mirando = true, acoes.mirarZoom(true)), atrasoMiraMs);
     } else if (modo === 'segurar') {
       liberar(acao, dedos.tomar('acao', e.pointerId));
       acao.classList.add('apertado');
@@ -162,8 +165,15 @@ export function criarToque(raiz, { canvas, controles, acoes, contexto, semPedido
     }
     capturar(acao, e.pointerId);
   }, ATIVO);
+  let tMira = null;
+  let mirando = false;
   function soltarAcao() {
     acao.classList.remove('apertado');
+    clearTimeout(tMira);
+    if (mirando) {
+      mirando = false;
+      acoes.mirarZoom?.(false);
+    }
     if (segurando) {
       segurando = false;
       acoes.segurarFim();

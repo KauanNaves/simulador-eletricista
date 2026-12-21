@@ -19,6 +19,7 @@ import {
   nomeComponente, nomeFuncao, inventarioEmendas, botoesRabicho, CATEGORIAS_QUADRO_LIVRE, sugestaoRabicho, acaoPrincipal,
 } from './ui/closeLogica.js';
 import { criarCloseUi } from './ui/closeUi.js';
+import { bornePrevisto, setaNaBorda } from './cena/zoomLogica.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { fiosDaObra } from './jogo/montagem.js';
 import { criarRabicho, removerFio, resolverLivre, colocarBarramento, removerBarramento, colocarPente, removerPente, validarBarramento, moverBarramento, moverPente,
@@ -84,6 +85,20 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   const CORES = regras.livre?.cores ?? ['preto', 'vermelho', 'azul-claro', 'verde-amarelo', 'branco'];
   if (ui.ultimaRabicho?.comprimentoCm) ui.rabicho.comprimentoCm = ui.ultimaRabicho.comprimentoCm;
   close.configurarToqueDuplo?.({ ms: ORG.toqueDuploMs, fator: ORG.toqueDuploFator });
+  // Rodada 20: zoom para mexer nos equipamentos (limites, foco no item, botoes, inercia).
+  const ZOOM = regras.livre?.zoom ?? {};
+  close.configurarZoom?.(ZOOM);
+  /** Tocar/clicar numa peca, borne ou conector enquadra a regiao dele (so se a camera estiver longe ou ele na borda). */
+  const TIPO_FOCO = { borne: 'borne', parafuso: 'borne', alavanca: 'emenda', emenda: 'emenda', componente: 'componente', ponta: 'ponta', fio: 'ponta' };
+  function focarNoAlvo(alvo, x, y) {
+    const tipo = alvo && TIPO_FOCO[alvo.tipo];
+    if (!tipo || !close.focar) return false;
+    return close.focar(x, y, { tipo });
+  }
+  function zoomBotao(id) {
+    if (id === 'tudo') close.verTudo?.();
+    else close.passoZoom?.(id === 'mais' ? close.passoBotao ?? 0.7 : 1 / (close.passoBotao ?? 0.7));
+  }
   const opcMed = opcoesMedicao(regras);
   const estado = () => jogo.estado;
   const raioPx = () => (ui.toque ? RAIO_DEDO_PX : RAIO_MOUSE_PX);
@@ -170,6 +185,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       tela.fecharEtiquetas();
     },
     aoRabicho: (acao, valor) => seletorRabicho(acao, valor),
+    aoZoom: (id) => zoomBotao(id),
   });
 
   // ---------- rodada 19: seletor do rabicho (bitola, cor e comprimento; sugestao pela ponta na mao) ----------
@@ -725,9 +741,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     }
     // Toque curto (ou arrastou pouco): a acao da ferramenta no alvo.
     if (g.tipo === 'arrastarComponente') m3d.soltarComponente(g.componenteId);
-    if (!g.movido) executar(acaoDoToque(g.alvo, ctx));
-    void x;
-    void y;
+    if (!g.movido) {
+      focarNoAlvo(g.alvo, x, y); // rodada 20
+      executar(acaoDoToque(g.alvo, ctx));
+    }
   });
 
   close.ao('toque', ({ x, y, evento }) => {
@@ -754,8 +771,9 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const d = desc();
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvoToque = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
-    // Rodada 19 (toque): tocar num borne com a camera longe aproxima um pouco (zoom suave no ponto).
-    if (ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
+    // Rodada 20: tocar/clicar num borne, peca ou conector enquadra a regiao dele (zoom e pan animados).
+    // (Rodada 19 so aproximava o borne no toque; sem close.focar, continua assim.)
+    if (!focarNoAlvo(alvoToque, x, y) && !close.focar && ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
     if (alvoToque && (alvoToque.tipo === 'ponta' || alvoToque.tipo === 'fio')) mostrarDicaItem({ tipo: 'fio', id: alvoToque.id }, 2200);
     if (alvoToque?.tipo === 'emenda') mostrarDicaItem({ tipo: 'emenda', id: alvoToque.id }, 2400);
     executar(acaoDoToque(alvoToque, ctx));
@@ -765,6 +783,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (e.type !== 'keydown' || e.repeat || !ui.onde || etiquetas?.aberto) return;
     const n = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
     if (n) return ferramenta(FERRAMENTAS[Number(n[1]) - 1].id);
+    // Rodada 20: 0 = Ver tudo; + e - = aproximar/afastar (teclas livres no close).
+    if (e.code === 'Digit0' || e.code === 'Numpad0') return void zoomBotao('tudo');
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') return void zoomBotao('mais');
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') return void zoomBotao('menos');
     if (e.code === 'KeyR' && ui.medicao === 'multimetro') return void medicao.proximoModo();
     // Rodada 18: H = ajuda do que esta sob o mouse; C = caderno.
     if (e.code === 'KeyH' && ajuda && !e.ctrlKey && !e.metaKey) return void ajuda.aoH(itemSobPonteiro(), ui.ponteiro);
@@ -1085,9 +1107,38 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
       tela.anelAperto({ x: g.x0, y: g.y0, frac });
     }
-    if (close.emTransicao) return tela.marcadores([]);
+    if (close.emTransicao) return (tela.marcadores([]), tela.seta?.(null));
     marcadores(d);
+    setaDoDestino();
   });
+
+  /**
+   * Rodada 20: com uma ponta na mao (arrastando ou selecionada), se o borne de destino mais provavel (zoomLogica.
+   * bornePrevisto: livre, da cor certa, o mais perto) esta fora da tela, uma seta na borda aponta para ele.
+   */
+  let setaAntes = '';
+  function setaDoDestino() {
+    const g = ui.gesto;
+    const arrastando = g?.tipo === 'arrastarFio' && g.movido ? g.fio : null;
+    const pontaId = arrastando ?? (typeof ui.selecionado === 'string' ? ui.selecionado : null);
+    let info = null;
+    if (pontaId && !ui.medicao) {
+      const cands = m3d.naTela(ui.onde);
+      const ponta = cands.find((c) => (c.tipo === 'ponta' || c.tipo === 'fio') && c.id === pontaId);
+      if (ponta) {
+        const de = arrastando && ui.ponteiro ? { ...ponta, x: ui.ponteiro.x, y: ui.ponteiro.y } : ponta;
+        const b = bornePrevisto(cands.filter((c) => c.tipo === 'borne' && !motivoNaoLigar(c.id, pontaId)), de);
+        const r = cena.renderer?.domElement?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
+        const s = b ? setaNaBorda({ x: b.x, y: b.y, larg: r.width, alt: r.height, esq: r.left, topo: r.top, margem: 30 }) : null;
+        if (s) info = { ...s, texto: b.rotulo ?? '', borne: b.id };
+      }
+    }
+    const k = info ? `${Math.round(info.x)},${Math.round(info.y)},${Math.round(info.anguloGraus)}` : '';
+    if (k === setaAntes) return;
+    setaAntes = k;
+    ui.seta = info;
+    tela.seta?.(info);
+  }
 
   return {
     entrar,
@@ -1112,6 +1163,9 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     medirEm: (alvoId) => medirAlvo(m3d.naTela(ui.onde).find((c) => c.id === alvoId) ?? null),
     /** Rodada 19 (e2e): a lupa do toque ({ x, y, zoom, snap } ou null) e o seletor do rabicho. */
     lupa: () => (ui.lupa ? { ...ui.lupa } : null),
+    /** Rodada 20 (e2e): a seta na borda ({ x, y, anguloGraus, borne } ou null) e os botoes de zoom. */
+    seta: () => (ui.seta ? { ...ui.seta } : null),
+    zoom: (id) => zoomBotao(id),
     rabicho: (acao, valor) => (acao ? seletorRabicho(acao, valor) : vmRabicho()),
     leitura: () => vmMedicao(),
     ui,
