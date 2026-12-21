@@ -256,6 +256,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     ui.lupa = null;
     ui.focoEmenda = null;
     ui.filtro = 'todos';
+    m3d.orientarBancada?.(onde); // rodada 21: a bancada fica de pe na tela (no teto, "cima" e a frente do jogador)
     aoMudar();
     let enq = m3d.enquadramento(onde);
     if (!enq) {
@@ -296,11 +297,19 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const painel = tela.larguraFoco?.() ?? 260;
     const W = Math.max(160, innerWidth - (alt.esquerda ?? 0) - painel - 24);
     const H = Math.max(120, innerHeight - alt.topo - alt.base - 16);
-    const pxPorCm = Math.min(CFG_BANCADA.focoMaxPxCm ?? 110, (W * 0.8) / c.largura, (H * 0.75) / (c.altura + 1.2));
+    const pxPorCm = Math.min(CFG_BANCADA.focoMaxPxPorCm ?? 65, (W * 0.8) / c.largura, (H * 0.75) / (c.altura + 1.2));
     const r = cena.renderer?.domElement?.getBoundingClientRect?.() ?? { height: innerHeight };
     const distM = r.height / (2 * Math.tan(((cena.camera?.fov ?? close.camera?.fov ?? 60) * Math.PI) / 360) * pxPorCm * 100);
     const cx = (alt.esquerda ?? 0) + 12 + W / 2, cy = alt.topo + 8 + H / 2;
     close.focarPonto?.(c.centro, { distM, dxPx: innerWidth / 2 - cx, dyPx: innerHeight / 2 - cy });
+  }
+  /** Toque curto num conector da bancada (Mao/Chave): foco nele. Devolve se tratou o toque. */
+  function focoNaBancada(alvo) {
+    if (alvo?.tipo !== 'emenda' || !alvo.bancada || ui.ferramenta === 'etiqueta' || ui.medicao) return false;
+    const id = alvo.id.split('/').pop();
+    if (id !== ui.focoEmenda) focarEmenda(id);
+    mostrarDicaItem({ tipo: 'emenda', id: alvo.id }, 2400);
+    return true;
   }
   function sairDoFoco() {
     if (!ui.focoEmenda) return false;
@@ -351,7 +360,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const em = ui.focoEmenda && d.emendas.find((e) => e.id === ui.focoEmenda);
     const nome = em ? (em.tipo === 'conector' ? `Conector ${em.vias} vias` : 'Emenda torcida') : '';
     return {
-      foco: em ? { titulo: `${nome}${em.etiqueta ? ` · ${em.etiqueta}` : ''}`, sub: `${contadorEmenda(em)} vias ocupadas · toque num fio para enfiar`, chips: chipsDaCaixa(d) } : null,
+      foco: em ? { titulo: `${nome}${em.etiqueta ? ` · ${em.etiqueta}` : ''}`, sub: `${contadorEmenda(em)} vias ocupadas`, chips: chipsDaCaixa(d) } : null,
       filtros: filtrosDaCaixa(d).map((o) => ({ ...o, ativo: o.id === ui.filtro })),
     };
   }
@@ -767,7 +776,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (g.tipo === 'torcer') {
-      if (dur < TOQUE_MAX_S) return executar(acaoDoToque(g.alvo, ctx));
+      if (dur < TOQUE_MAX_S) return focoNaBancada(g.alvo) || executar(acaoDoToque(g.alvo, ctx));
       const [cx, emId] = g.id.split('/');
       const em = desc().emendas.find((k) => k.id === emId);
       if (!em) return;
@@ -856,7 +865,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     // Toque curto (ou arrastou pouco): a acao da ferramenta no alvo.
     if (g.tipo === 'arrastarComponente') m3d.soltarComponente(g.componenteId);
     if (!g.movido) {
-      focarNoAlvo(g.alvo, x, y); // rodada 20
+      if (focoNaBancada(g.alvo)) return; // rodada 21
+      if (!naBancada()) focarNoAlvo(g.alvo, x, y); // rodada 20 (na bancada o enquadramento e o dela e o do foco)
       executar(acaoDoToque(g.alvo, ctx));
     }
   });
@@ -886,14 +896,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const ctx = { ferramenta: ui.ferramenta, selecionado: ui.selecionado, tampa: ui.onde === QUADRO && d.tampa };
     const alvoToque = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
     // Rodada 21 (bancada): tocar/clicar num conector o isola (foco + chips dos fios); a etiqueta continua etiquetando.
-    if (alvoToque?.tipo === 'emenda' && alvoToque.bancada && ui.ferramenta !== 'etiqueta') {
-      const id = alvoToque.id.split('/').pop();
-      if (id !== ui.focoEmenda) focarEmenda(id);
-      return void mostrarDicaItem({ tipo: 'emenda', id: alvoToque.id }, 2400);
-    }
+    if (focoNaBancada(alvoToque)) return;
     // Rodada 20: tocar/clicar num borne, peca ou conector enquadra a regiao dele (zoom e pan animados).
     // (Rodada 19 so aproximava o borne no toque; sem close.focar, continua assim.)
-    if (!focarNoAlvo(alvoToque, x, y) && !close.focar && ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
+    if (!naBancada() && !focarNoAlvo(alvoToque, x, y) && !close.focar && ui.toque && alvoToque?.tipo === 'borne') close.aproximar?.(x, y, { fator: ORG.zoomBorne.fator, seAcimaDeFrac: ORG.zoomBorne.acimaDeFrac });
     if (alvoToque && (alvoToque.tipo === 'ponta' || alvoToque.tipo === 'fio')) mostrarDicaItem({ tipo: 'fio', id: alvoToque.id }, 2200);
     if (alvoToque?.tipo === 'emenda') mostrarDicaItem({ tipo: 'emenda', id: alvoToque.id }, 2400);
     executar(acaoDoToque(alvoToque, ctx));
@@ -1322,7 +1328,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     focarEmenda,
     tocarChip,
     filtrar: (id) => (ui.filtro = id),
-    bancada: () => ({ ativa: naBancada(), foco: ui.focoEmenda, filtro: ui.filtro, layout: ui.onde ? m3d.layoutDe?.(ui.onde) ?? null : null }),
+    bancada: () => ({ ativa: naBancada(), foco: ui.focoEmenda, filtro: ui.filtro, layout: ui.onde ? m3d.layoutDe?.(ui.onde) ?? null : null, area: ui.onde ? areaBancada() : null, alturas: ui.onde ? tela.alturas() : null }),
     zoom: (id) => zoomBotao(id),
     rabicho: (acao, valor) => (acao ? seletorRabicho(acao, valor) : vmRabicho()),
     leitura: () => vmMedicao(),

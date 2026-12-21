@@ -9,8 +9,8 @@ import REGRAS from '../../regras/regras.json';
 /** Numeros da bancada (regras.livre.bancada), com os padroes se faltar algum. */
 export const CFG_BANCADA = Object.freeze({
   limiteEmendas: 2, limitePontas: 6, escalaConector: 2, planoCm: 7, vaoConectorCm: 0.5, vaoFileiraCm: 0.9,
-  passoPontaCm: 0.95, fileiraPontaCm: 1.15, vaoGrupoCm: 0.8, vaoBlocoCm: 0.8, margemCm: 0.3, folga: 1.03,
-  minPx: { viaToque: 44, viaPc: 28, pontaToque: 44 }, raioFocoCm: 4.5, esmaecer: 0.2,
+  passoPontaCm: 0.95, fileiraPontaCm: 1.15, vaoGrupoCm: 0.8, vaoBlocoCm: 0.8, margemCm: 0.2, folga: 1.03,
+  minPx: { viaToque: 44, viaPc: 28, pontaToque: 44 }, maxPxPorCm: 48, focoMaxPxPorCm: 65, esmaecer: 0.2,
   ...(REGRAS.livre?.bancada ?? {}),
 });
 
@@ -142,7 +142,7 @@ export function layoutBancada({ emendas = [], pontas = [], modulo = null, largur
         }
         W += 2 * m;
         H += 2 * m;
-        const px = Math.min(larguraPx / W, alturaPx / H) / cfg.folga;
+        const px = Math.min(cfg.maxPxPorCm ?? Infinity, Math.min(larguraPx / W, alturaPx / H) / cfg.folga);
         // Empate: menos faixas de pontas e menos linhas de conectores (fica mais facil de seguir os fios).
         if (!melhor || px > melhor.px + 1e-6) melhor = { px, W, H, arranjo, cols, porFaixa, gd, lq };
       }

@@ -441,6 +441,9 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     },
     removerPonto: (id) => jogo.aplicar(removerPontoLivre, id),
     removerFio: (id) => jogo.aplicar(removerFio, id),
+    // Rodada 21: emenda na caixa e decape por codigo (e2e da bancada).
+    emenda: (cx, tipo = 'conector', vias = 5) => jogo.aplicar(montagem.colocarEmenda, cx, tipo, vias),
+    decapar: (ponta, mm = 11) => jogo.aplicar(montagem.decapar, fase, ponta, mm),
     ligarPonta: (ponta, borne, mm = 11) => {
       jogo.aplicar(montagem.decapar, fase, ponta, mm);
       jogo.aplicar(montagem.ligar, fase, ponta, borne);
@@ -482,7 +485,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     abrirInspecao,
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
-    montagemClose: { entrar: (o) => montagemClose.entrar(o), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),
+    montagemClose: { entrar: (o) => montagemClose.entrar(o), bancada: () => montagemClose.bancada(), focarEmenda: (id) => montagemClose.focarEmenda(id), sairDoFoco: () => montagemClose.sairDoFoco(), filtrar: (id) => montagemClose.filtrar(id), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),
       medirEm: (alvoId) => montagemClose.medirEm(alvoId), leitura: () => montagemClose.leitura(), lupa: () => montagemClose.lupa(), rabicho: (a, v) => montagemClose.rabicho(a, v), seta: () => montagemClose.seta(), zoom: (id) => montagemClose.zoom(id) },
     // Medicao (rodada 15): visor (texto), modo do multimetro e a leitura no mundo.
     medicao: { texto: () => medicaoUi.texto(), visivel: () => medicaoUi.visivel, modo: (m) => (m ? medicaoUi.definirModo(m) : medicaoUi.modo), mundo: () => interacao.medicaoMundo() },

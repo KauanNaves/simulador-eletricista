@@ -371,6 +371,11 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       lay.qMao = qMao;
     }
     est.layout = lay;
+    // A bancada gira no plano da caixa para ficar de pe na tela do close (no teto o "cima" e a frente do jogador).
+    const th = banc ? (est.thetaBancada ??= anguloBancada(est)) : 0;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    const naCaixa = (x, y, z) => v(x * cs - y * sn, x * sn + y * cs, z);
+    const qGiro = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), th);
     // Pose do modulo: na mao (de costas para a camera) ou parafusado.
     let poseMod = null;
     if (est.modulo) {
@@ -379,7 +384,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       if (lay?.modulo && lay.cxMod) {
         // Na bancada: ao lado das emendas, com a frente (os bornes) no plano da bancada.
         const c = lay.cxMod;
-        naMao = { pos: v(lay.modulo.x - (c.min.x + c.max.x) / 2, lay.modulo.y - (c.min.y + c.max.y) / 2, B.planoCm - c.max.z + 0.3), quat: lay.qMao.clone() };
+        naMao = { pos: naCaixa(lay.modulo.x - (c.min.x + c.max.x) / 2, lay.modulo.y - (c.min.y + c.max.y) / 2, B.planoCm - c.max.z + 0.3), quat: qGiro.clone().multiply(lay.qMao) };
       }
       let presa;
       if (tipo === 'padrao') presa = pose(v(0, 0, 0.2));
@@ -444,8 +449,9 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       vivasEm.add(em.id);
       const x = (k - (ems.length - 1) / 2) * 2.4 - (desc.modulo && !desc.fixado ? 1.2 : 0);
       const pb = lay?.emendas[em.id];
-      const pos = desc.fixado ? v(x * 0.55, 0.8, -2.2) : pb ? v(pb.x, pb.y - (em.tipo === 'torcida' ? 0.35 * B.escalaConector : 0), B.planoCm) : v(x, 1.4, 3.4);
+      const pos = desc.fixado ? v(x * 0.55, 0.8, -2.2) : pb ? naCaixa(pb.x, pb.y - (em.tipo === 'torcida' ? 0.35 * B.escalaConector : 0), B.planoCm) : v(x, 1.4, 3.4);
       reg.peca.scale.setScalar(pb && !desc.fixado ? B.escalaConector : 1);
+      if (!tweens.some((t) => t.obj === reg.peca)) reg.peca.quaternion.copy(pb && !desc.fixado ? qGiro : new THREE.Quaternion());
       if (novos.has(reg.peca)) tween(reg.peca, pose(pos), { de: pose(pos.clone().add(v(0, -6, 3))), dur: 0.36 });
       else if (!tweens.some((t) => t.obj === reg.peca)) reg.peca.position.copy(pos);
       reg.peca.userData.posFinal = pos;
@@ -483,8 +489,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         } else if (lay?.pontas[f.id]) {
           // Bancada: a ponta no lugar dela no leque (o alvo do toque fica no lugar do layout).
           const pp = lay.pontas[f.id];
-          dirAte = new THREE.Vector3(0, 1, -0.45).normalize();
-          descanso = v(pp.x, pp.y, B.planoCm + 0.6).addScaledVector(dirAte, -(((f.decapeMm || 0) / 10) * 0.5 + 0.4) * CM);
+          dirAte = new THREE.Vector3(0, 1, -0.45).normalize().applyQuaternion(qGiro);
+          descanso = naCaixa(pp.x, pp.y, B.planoCm + 0.6).addScaledVector(dirAte, -(((f.decapeMm || 0) / 10) * 0.5 + 0.4) * CM);
           ate = est.selecionado === f.id ? descanso.clone().add(LEVANTA_BANCADA) : descanso.clone();
         } else {
           descanso = v((k - (m - 1) / 2) * 2.6 - 1.4, -d.altura / 2 - 3.8 - (k % 2) * 1.3, 4.6);
@@ -499,6 +505,22 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   }
 
   // ---------- rodada 21: bancada (area da tela, caixa local do modulo, esmaecer) ----------
+  /** Giro (rad, em volta da normal da caixa) que deixa o "cima" da bancada no cima da tela do close (mesma regra do close). */
+  function anguloBancada(est) {
+    est.raiz.updateMatrixWorld(true);
+    const q = new THREE.Quaternion();
+    est.raiz.getWorldQuaternion(q);
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    let cima = new THREE.Vector3(0, 1, 0);
+    if (Math.abs(normal.y) > 0.9) {
+      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      f.y = 0;
+      cima = f.lengthSq() > 1e-4 ? f.normalize() : new THREE.Vector3(0, 0, -1);
+    }
+    const lado = new THREE.Vector3().crossVectors(cima, normal).normalize();
+    cima = new THREE.Vector3().crossVectors(normal, lado).normalize().applyQuaternion(q.invert());
+    return Math.atan2(-cima.x, cima.y);
+  }
   let areaBancada = { larguraPx: 1200, alturaPx: 560, dxPx: 0 };
   /** Caixa envolvente (cm, referencial da peca na pose quat, sem posicao) de um objeto. */
   function caixaLocalDe(est, obj, quat) {
@@ -897,7 +919,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const distanciaM = alturaTela / (2 * Math.tan(fovV / 2) * pxPorM);
       const centro = est.raiz.localToWorld(v(0, 0, CFG_BANCADA.planoCm));
       // Area util fora do meio (coluna de ferramentas no celular): o centro anda o contrario.
-      const lado = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      const th = est.thetaBancada ?? 0; // o "lado" da tela e o x da bancada ja girada
+      const lado = new THREE.Vector3(Math.cos(th), Math.sin(th), 0).applyQuaternion(q);
       centro.addScaledVector(lado, -(areaBancada.dxPx || 0) / pxPorM);
       return { centro, normal: normal.clone().normalize(), raioCm: Math.max(L.altura, L.largura) / 2, distanciaM, panMaxM: Math.max(L.largura, L.altura) / 200 + 0.02, bancada: true };
     }
@@ -975,9 +998,10 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const em = (desc.emendas ?? []).find((e) => e.id === id);
       const k = est.layout ? CFG_BANCADA.escalaConector : 1;
       const base = (reg.peca.userData.posFinal ?? reg.peca.position).clone();
-      const s = tela(base.clone().add(v(0, (em?.tipo === 'torcida' ? 0.2 : -0.1) * k, 0.5 * k)));
+      const giro = reg.peca.quaternion;
+      const s = tela(base.clone().add(v(0, (em?.tipo === 'torcida' ? 0.2 : -0.1) * k, 0.5 * k).applyQuaternion(giro)));
       // Rodada 21: na bancada, o contador "3/5" fica na metade de baixo do corpo (as alavancas ficam em cima).
-      const sc = est.layout ? tela(base.clone().add(v(0, -0.45 * k, 0.5 * k))) : null;
+      const sc = est.layout ? tela(base.clone().add(v(0, -0.5 * k, 0.5 * k).applyQuaternion(giro))) : null;
       if (s.frente) r.push({ tipo: 'emenda', id: `${onde}/${id}`, x: s.x, y: s.y, tipoEmenda: em?.tipo, fios: em?.fios ?? 0, torcida: (em?.torcaoS ?? 0) > 0, fitaOk: !!em?.fitaOk,
         ...(sc ? { bancada: true, contador: contadorEmenda(em ?? {}), xc: sc.x, yc: sc.y } : {}) });
     }
@@ -1285,6 +1309,15 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         desenharCaixa(est, est.desc);
         est.chave = null;
       }
+    },
+    /** Rodada 21: ao entrar no close, o giro da bancada segue a camera de agora (antes de mexer nela). */
+    orientarBancada(onde) {
+      const est = estacoes.get(onde);
+      if (!est || onde === QUADRO) return;
+      const th = anguloBancada(est);
+      if (Math.abs(th - (est.thetaBancada ?? NaN)) < 1e-4) return;
+      est.thetaBancada = th;
+      est.chave = null;
     },
     /** Rodada 21: o que fica esmaecido na bancada ({ emendas: Set, fios: Set, modulo } ou null). */
     esmaecerBancada(onde, info) {
