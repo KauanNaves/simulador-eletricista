@@ -1068,3 +1068,52 @@ html.toque .cad-fechar { min-height: 44px; min-width: 96px; }
 html.toque .cad-painel :is(input, select, button) { min-height: 40px; }
 html.toque .cad-ajuda { left: 50%; top: auto; bottom: calc(var(--g-baixo) + 120px); transform: translateX(-50%); }
 @media (max-width: 560px) { .cad-ajuda { left: 50%; top: auto; bottom: 90px; transform: translateX(-50%); } }
+
+/* ---------- rodada 19: organizar o quadro, rabicho com bitola e cor, celular mais limpo ---------- */
+.close-ui [hidden] { display: none !important; }
+/* seletor do rabicho */
+.cl-rabicho { position: absolute; left: 50%; bottom: calc(var(--cl-base, 96px) + 14px); transform: translateX(-50%); width: min(460px, calc(100% - 24px)); padding: 10px 12px; border-radius: 12px; background: var(--painel-solido); border: 1px solid var(--borda); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); display: grid; gap: 7px; pointer-events: auto; z-index: 3; }
+.cl-rab-topo { display: flex; align-items: baseline; gap: 10px; }
+.cl-rab-topo strong { color: var(--amarelo); }
+.cl-rab-nota { font-size: 0.76rem; color: var(--texto-2); }
+.cl-rab-linha { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cl-rab-rotulo { width: 34px; font: 700 0.72rem var(--mono); color: var(--texto-2); }
+.cl-rab-op, .cl-rab-cor { appearance: none; min-width: 44px; min-height: 40px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.05); color: var(--texto); font: 750 0.86rem var(--mono); cursor: pointer; display: inline-grid; place-items: center; }
+.cl-rab-op.ativo, .cl-rab-cor.ativo { border-color: var(--amarelo); background: rgba(242, 183, 5, 0.2); box-shadow: inset 0 0 0 2px var(--amarelo); }
+.cl-rab-valor { min-width: 58px; text-align: center; font: 800 0.95rem var(--mono); }
+.cl-rab-preco { margin-left: auto; font: 0.78rem var(--mono); color: var(--texto-2); }
+.cl-rab-fim { justify-content: flex-end; }
+.cl-amostra { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); display: block; }
+.cl-amostra.cor-preto { background: #1d1d20; }
+.cl-amostra.cor-vermelho { background: #d23a2f; }
+.cl-amostra.cor-azul-claro { background: #4aa3e0; }
+.cl-amostra.cor-branco { background: #f1f0ea; }
+.cl-amostra.cor-verde { background: #2f9e4f; }
+.cl-amostra.cor-verde-amarelo { background: repeating-linear-gradient(45deg, #2f9e4f 0 5px, #f2d000 5px 10px); }
+html.toque .cl-rab-op, html.toque .cl-rab-cor { min-height: 44px; min-width: 44px; }
+/* lupa do toque */
+.cl-lupa { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid var(--amarelo); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 6; background: #101216; }
+/* celular: coluna fina de ferramentas, barra com a principal + Mais e a folha "Mais" */
+.close-ui.compacto > .cl-ferramentas { position: absolute; left: max(6px, env(safe-area-inset-left)); top: calc(max(6px, env(safe-area-inset-top)) + 52px); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 4px; pointer-events: auto; }
+.close-ui.compacto .cl-ferramenta { width: 48px; height: 44px; min-height: 44px; padding: 0; font-size: 0.55rem; background: rgba(21, 23, 27, 0.82); }
+.close-ui.compacto .cl-ferramenta > span { display: none; }
+.close-ui.compacto .cl-ferramenta.ativa > span { display: block; font-size: 0.52rem; }
+.close-ui.compacto .cl-barra { left: auto; right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); padding: 0; background: none; border: 0; display: block; pointer-events: none; }
+.close-ui.compacto .cl-barra > .cl-linha, .close-ui.compacto .cl-barra > .cl-linha-filtros { display: none; }
+.cl-principais { display: flex; gap: 8px; pointer-events: auto; }
+.cl-principais .cl-botao { min-height: 52px; min-width: 64px; font-size: 0.92rem; }
+.close-ui.compacto .cl-principais .cl-botao span { display: inline; }
+.cl-mais { position: absolute; left: calc(max(6px, env(safe-area-inset-left)) + 58px); right: max(10px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); max-height: calc(100% - 128px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 8px 10px 10px; border-radius: 12px; background: var(--painel-solido); border: 1px solid var(--borda); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); display: grid; gap: 8px; pointer-events: auto; z-index: 4; }
+.cl-mais-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--amarelo); }
+.cl-mais .cl-linha-filtros { flex-wrap: wrap; gap: 6px; }
+.cl-mais .cl-filtros { flex-wrap: wrap; }
+.cl-mais .cl-acoes { margin: 0; flex-wrap: wrap; }
+.cl-mais .cl-itens-caixa { flex: none; }
+.close-ui.compacto .cl-mensagem { bottom: 70px; }
+.close-ui.compacto .cl-topo { left: max(6px, env(safe-area-inset-left)); }
+/* mundo no celular: a barra recolhida atras do item atual (o botao Material/Barra) */
+html.toque .livre-barra.compacta:not(.aberta) > :not(.ativo) { display: none; }
+html.toque .livre-barra.compacta:not(.aberta) { padding: 3px; }
+html.toque .livre-barra.compacta:not(.aberta) > .livre-slot.ativo::after { content: '▴'; position: absolute; top: -2px; right: 3px; font-size: 0.7rem; color: var(--amarelo); }
+html.toque .livre-barra.compacta.aberta { max-width: min(calc(5 * 52px + 96px), calc(100% - 2 * var(--g-esq) - 250px)); overflow-x: auto; touch-action: pan-x; box-shadow: 0 0 0 2px rgba(242, 183, 5, 0.35); }
+html.toque .livre-barra.compacta .livre-botao-material { min-height: 48px; flex: none; }

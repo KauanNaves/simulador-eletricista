@@ -117,7 +117,9 @@ export function descreverQuadro(estado, fase) {
     .sort((a, b) => a.posicao - b.posicao)
     .map((t) => ({ posicao: t.posicao, componente: t.componente, largura: larguraComponente(t.componente), etiqueta: q.etiquetas[t.componente.id] ?? null, textoEtiqueta: textoEtiqueta(estado, q.etiquetas[t.componente.id]), circuitos: circuitosDe(t.componente.id) }));
   // Rodada 16 (Livre): barramentos avulsos e pentes que o jogador colocou (o 3D desenha e o close mostra).
-  const pecas = estado.modo === 'livre' ? { barramentos: (q.barramentos ?? []).map((b) => ({ ...b, pos: { ...b.pos } })), pentes: (q.pentes ?? []).map((p) => ({ ...p })) } : {};
+  // Rodada 19: tampas cegas (reserva), canaleta e o chicote penteado.
+  const pecas = estado.modo === 'livre' ? { barramentos: (q.barramentos ?? []).map((b) => ({ ...b, pos: { ...b.pos } })), pentes: (q.pentes ?? []).map((p) => ({ ...p })),
+    cegas: (q.cegas ?? []).map((c) => ({ ...c })), canaleta: !!q.canaleta, penteado: !!q.penteado } : {};
   return { onde: QUADRO, trilho, fios, bornes: bornesComFios(lista, fios, estado), tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase), ...pecas };
 }
 

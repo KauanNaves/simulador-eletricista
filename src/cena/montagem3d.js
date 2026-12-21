@@ -99,6 +99,7 @@ const ehBocal = (tipo) => tipo === 'bocal' || tipo === 'plafon';
 const chaveModulo = (mod) => (mod ? `${mod.tipo}:${mod.correnteA ?? ''}:${mod.fases ?? ''}` : '');
 
 function criarComponente(c) {
+  if (c.tipo === 'cega') return tampaCega(); // rodada 19: reserva (so a previa do inventario)
   if (c.tipo === 'disjuntor') return disjuntorDin({ polos: c.polos, correnteA: c.correnteA, curva: c.curva });
   if (c.tipo === 'dr') return drBipolar({ correnteA: c.correnteA, sensibilidadeMa: c.sensibilidadeMa });
   if (c.tipo === 'idr') return drBipolar({ correnteA: c.correnteA, sensibilidadeMa: c.sensibilidadeMa, curva: c.curva ?? 'C' });
@@ -113,6 +114,80 @@ function materiais() {
   matFantasma ??= new THREE.MeshStandardMaterial({ color: 0xffd34d, roughness: 0.5, transparent: true, opacity: 0.45, depthWrite: false, emissive: 0x6b4d00 });
   matRealce ??= new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthTest: false });
   return { matPente, matPente2, matFantasma, matRealce };
+}
+
+// ---------- rodada 19: fios organizados no quadro (caminho em L, chicote, canaleta, tampa cega) ----------
+let matNylon = null, matCanaleta = null, matCega = null, matDestaque = null;
+function materiaisOrg() {
+  matNylon ??= new THREE.MeshStandardMaterial({ color: 0xf1efe8, roughness: 0.6 });
+  matCanaleta ??= new THREE.MeshStandardMaterial({ color: 0x9ba1a7, roughness: 0.7 });
+  matCega ??= new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.45 });
+  matDestaque ??= new THREE.MeshBasicMaterial({ color: 0x46e08a, transparent: true, opacity: 0.38, depthWrite: false });
+  return { matNylon, matCanaleta, matCega, matDestaque };
+}
+/**
+ * Caminho de fio por uma polilinha com as quinas arredondadas (raio em m, limitado a metade de cada trecho):
+ * retas + curvas quadraticas, sem a "barriga" da curva solta. Devolve uma THREE.CurvePath (serve no TubeGeometry).
+ */
+export function caminhoComQuinas(pontos, raio) {
+  const c = new THREE.CurvePath();
+  let ini = pontos[0].clone();
+  for (let i = 1; i < pontos.length; i++) {
+    const p = pontos[i];
+    const prox = pontos[i + 1];
+    if (!prox) {
+      if (ini.distanceTo(p) > 1e-6) c.add(new THREE.LineCurve3(ini, p.clone()));
+      break;
+    }
+    const din = p.clone().sub(pontos[i - 1]), dout = prox.clone().sub(p);
+    const r = Math.min(raio, din.length() / 2, dout.length() / 2);
+    const a = p.clone().addScaledVector(din.normalize(), -r), b = p.clone().addScaledVector(dout.normalize(), r);
+    if (ini.distanceTo(a) > 1e-6) c.add(new THREE.LineCurve3(ini, a));
+    if (r > 1e-6) c.add(new THREE.QuadraticBezierCurve3(a, p.clone(), b));
+    ini = b;
+  }
+  return c;
+}
+/** Tampa cega (1 modulo DIN liso): ocupa o lugar no trilho, sem bornes. */
+function tampaCega() {
+  const g = new THREE.Group();
+  g.name = 'tampaCega';
+  const corpo = new THREE.Mesh(new THREE.BoxGeometry(MODULO_DIN_CM * CM - 0.0004, 0.045 * 2, 0.046), materiaisOrg().matCega);
+  corpo.position.z = 0.023;
+  const frente = new THREE.Mesh(new THREE.BoxGeometry(MODULO_DIN_CM * CM - 0.0008, 0.046, 0.022), materiaisOrg().matCega);
+  frente.position.z = 0.057;
+  g.add(corpo, frente);
+  g.userData = { tipo: 'tampaCega', larguraModulos: 1, bornes: {}, partes: {} };
+  return g;
+}
+/** Canaleta em U (fundo + paredes dentadas) de a ate b (cm, no plano do fundo), largura e altura em cm. */
+function canaletaU(a, b, largura, z0, altura) {
+  const g = new THREE.Group();
+  g.name = 'canaleta';
+  const { matCanaleta: m } = materiaisOrg();
+  const horizontal = Math.abs(b.x - a.x) > Math.abs(b.y - a.y);
+  const comp = horizontal ? Math.abs(b.x - a.x) : Math.abs(b.y - a.y);
+  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+  const fundo = new THREE.Mesh(new THREE.BoxGeometry((horizontal ? comp : largura) * CM, (horizontal ? largura : comp) * CM, 0.0015), m);
+  fundo.position.set(cx * CM, cy * CM, (z0 + 0.075) * CM);
+  g.add(fundo);
+  const dentes = Math.max(2, Math.floor(comp / 1.0));
+  const geo = new THREE.BoxGeometry(horizontal ? 0.0055 : 0.0012, horizontal ? 0.0012 : 0.0055, altura * CM);
+  const inst = new THREE.InstancedMesh(geo, m, dentes * 2);
+  const mt = new THREE.Matrix4();
+  let n = 0;
+  for (let k = 0; k < dentes; k++) {
+    const t = (k + 0.5) / dentes;
+    for (const lado of [-1, 1]) {
+      const x = horizontal ? a.x + (b.x - a.x) * t : cx + (lado * largura) / 2;
+      const y = horizontal ? cy + (lado * largura) / 2 : a.y + (b.y - a.y) * t;
+      mt.makeTranslation(x * CM, y * CM, (z0 + altura / 2) * CM);
+      inst.setMatrixAt(n++, mt);
+    }
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  g.add(inst);
+  return g;
 }
 
 /** Ponto da curva do fioCurvo (mesma formula) na fracao u (0 = raiz, 1 = ponta do cobre). */
@@ -448,6 +523,20 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       definirEtiqueta(reg.peca, t.textoEtiqueta);
       ficam.add(id);
     }
+    // Rodada 19: tampas cegas (reserva) entram como componentes sem bornes (arrastaveis igual).
+    for (const c of desc.cegas ?? []) {
+      const chave = `cega@${c.posicao}`;
+      let reg = est.componentes.get(c.id);
+      if (!reg || reg.chave !== chave) {
+        if (reg) reg.peca.parent?.remove(reg.peca);
+        const peca = tampaCega();
+        peca.userData.componenteId = c.id;
+        encaixarNoQuadro(qd, peca, c.posicao);
+        reg = { peca, chave, posicao: c.posicao, largura: 1, cega: true };
+        est.componentes.set(c.id, reg);
+      }
+      ficam.add(c.id);
+    }
     for (const [id, reg] of [...est.componentes]) {
       if (ficam.has(id)) continue;
       reg.peca.parent?.remove(reg.peca);
@@ -458,12 +547,14 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     // pentes que o jogador encaixou (cada um da posicao dele, cortado no numero de polos).
     const livreQ = !!fqAtual()?.livre;
     const faixas = livreQ ? (desc.pentes ?? []).map((p) => [p.posicao * 18 + 2, (p.posicao + p.polos) * 18 - 2, p.fases]) : desc.trilho.length ? [[POSICAO_GERAL * 18 + 4, Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18)) - 4, 1]] : [];
-    for (const [x1, x2, fases] of faixas) {
+    est.pentesObj = new Map();
+    faixas.forEach(([x1, x2, fases], i) => {
       const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), fases === 2 ? materiais().matPente2 : mp);
       pente.position.set(((x1 + x2) / 2) / 1000, (4.45 * CM), (TRILHO_ALTURA_CM + 2.4) * CM);
       qd.userData.referencia.add(pente);
       est.extras.push(pente);
-    }
+      if (livreQ && desc.pentes?.[i]) est.pentesObj.set(desc.pentes[i].id, pente);
+    });
     // Barramentos: no Livre os do QDC somem (vem vazio) e entram os avulsos do jogador, na posicao escolhida.
     qd.userData.barraNeutro.visible = !livreQ;
     qd.userData.barraTerra.visible = !livreQ;
@@ -519,10 +610,55 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const n = desc.fios.length;
     const soltos = desc.fios.filter((f) => !f.borne);
     const xCalha = L / 2 - 1.15;
+    // Rodada 19: "Pentear fios" = chicote organizado: do borne o fio vai reto (vertical) ate a canaleta de cima ou de
+    // baixo do trilho, corre por ela ate a canaleta lateral e sobe ate a entrada do eletroduto (quinas suaves, em L).
+    // Ordem do chicote: por grupo (etiqueta do fio, senao a peca do borne), um ao lado do outro, com abracadeiras.
+    const yT = H / 2 - 13;
+    const org = !!desc.penteado;
+    const grupoDe = (f) => f.etiqueta || (f.borne.startsWith('dj:') ? f.borne.split(':')[1] : f.borne.split(':')[0]);
+    const ligadosOrg = org ? desc.fios.filter((f) => f.borne && est.bornes.get(f.borne)).sort((a, b) => grupoDe(a).localeCompare(grupoDe(b)) || a.id.localeCompare(b.id)) : [];
+    const pista = new Map(ligadosOrg.map((f, k) => [f.id, k]));
+    const Y_CANALETA = 6.2, POR_FILA = 4, PASSO_PISTA = 0.3;
+    const gruposLado = new Map(); // 'cima'|'baixo' -> grupo -> [x]
+    let yMin = H / 2 - 4.5;
+    if (desc.canaleta) {
+      // Canaleta para quadro (peca opcional): em cima e embaixo do trilho e na lateral direita, ate a entrada.
+      const xa = -L / 2 + 1.4, xb = L / 2 - 0.8;
+      for (const yc of [yT + Y_CANALETA, yT - Y_CANALETA]) {
+        const cn = canaletaU({ x: xa, y: yc }, { x: xb, y: yc }, 1.9, 0.9, 2.9);
+        est.raiz.add(cn);
+        est.extras.push(cn);
+      }
+      const cv = canaletaU({ x: xCalha - 0.75, y: yT - Y_CANALETA - 0.95 }, { x: xCalha - 0.75, y: H / 2 - 1.2 }, 2.1, 0.9, 2.9);
+      est.raiz.add(cv);
+      est.extras.push(cv);
+    }
     desc.fios.forEach((f, i) => {
       const ox = ((i % 3) - 1) * 0.36, oz = ((Math.floor(i / 3) % 3) - 1) * 0.36;
       const yLib = -5.5 - (i % 6) * 0.55;
       const A = v(L / 2 - 6.4 + ox * 0.6, H / 2 - 0.3, 4.2 + oz), B = v(xCalha + ox, H / 2 - 4.5, 4.2 + oz), C = v(xCalha + ox, yLib, 4.2 + oz);
+      const bOrg = org && f.borne && pista.has(f.id) ? est.bornes.get(f.borne) : null;
+      if (bOrg) {
+        const k = pista.get(f.id);
+        const bx = bOrg.pos.x / CM, by = bOrg.pos.y / CM;
+        const lado = by > yT ? 'cima' : 'baixo';
+        const yC = yT + (lado === 'cima' ? Y_CANALETA : -Y_CANALETA);
+        const yL = yC + ((k % POR_FILA) - (POR_FILA - 1) / 2) * PASSO_PISTA;
+        const z = 2.6 + (Math.floor(k / POR_FILA) % 3) * 0.34;
+        const xV = xCalha - 0.25 - (k % POR_FILA) * PASSO_PISTA - Math.floor(k / POR_FILA) * 0.06;
+        const sinal = by > yL ? 1 : -1;
+        const fimY = yL + sinal * Math.min(1.1, Math.abs(by - yL) * 0.5);
+        const pts = [v(L / 2 - 6.4 + (k % POR_FILA) * 0.3, H / 2 - 0.3, z), v(xV, H / 2 - 4.5, z), v(xV, yL, z), v(bx, yL, z), v(bx, fimY, z)];
+        const tubo = new THREE.Mesh(new THREE.TubeGeometry(caminhoComQuinas(pts, 0.9 * CM), 64, raiosFio(f.secaoMm2).ext * CM, 7, false), materialFio(f.cor));
+        est.raiz.add(tubo);
+        est.extras.push(tubo);
+        yMin = Math.min(yMin, yL);
+        const g = gruposLado.get(lado) ?? new Map();
+        g.set(grupoDe(f), [...(g.get(grupoDe(f)) ?? []), bx]);
+        gruposLado.set(lado, g);
+        desenharFio(est, f, { de: pts[4], dirDe: new THREE.Vector3(0, sinal, 0), ate: bOrg.pos.clone(), dirAte: bOrg.dir.clone() }, anterior);
+        return;
+      }
       const calha = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([A, A.clone().lerp(B, 0.5).add(v(0.6, 0.6, 0)), B, C]), 24, raiosFio(f.secaoMm2).ext * CM, 7, false), materialFio(f.cor));
       est.raiz.add(calha);
       est.extras.push(calha);
@@ -543,6 +679,26 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       }
       desenharFio(est, f, { de: C, dirDe: new THREE.Vector3(-0.35, -1, 0).normalize(), ate, dirAte, descanso: descanso ?? ate }, anterior);
     });
+    // Abracadeiras (nylon): na descida lateral a cada ~6 cm e uma por grupo nas canaletas de cima/baixo.
+    if (ligadosOrg.length) {
+      const { matNylon: mn } = materiaisOrg();
+      const largV = Math.min(POR_FILA, ligadosOrg.length) * PASSO_PISTA + 0.35;
+      for (let y = H / 2 - 7; y > yMin + 1.2; y -= 6) {
+        const ab = new THREE.Mesh(new THREE.BoxGeometry(largV * CM, 0.0022, 0.012), mn);
+        ab.position.copy(v(xCalha - 0.25 - (Math.min(POR_FILA, ligadosOrg.length) - 1) * PASSO_PISTA / 2, y, 3.1));
+        est.raiz.add(ab);
+        est.extras.push(ab);
+      }
+      for (const [lado, grupos] of gruposLado) {
+        const yC = yT + (lado === 'cima' ? Y_CANALETA : -Y_CANALETA);
+        for (const xs of grupos.values()) {
+          const ab = new THREE.Mesh(new THREE.BoxGeometry(0.0022, (POR_FILA * PASSO_PISTA + 0.35) * CM, 0.012), mn);
+          ab.position.copy(v(Math.min(...xs) + 1.3, yC, 3.1));
+          est.raiz.add(ab);
+          est.extras.push(ab);
+        }
+      }
+    }
     void n;
     marcarAlvos(est, { tipo: 'quadro', id: QUADRO_ID });
   }
@@ -733,8 +889,21 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         const t = desc.trilho.find((k) => k.componente.id === id);
         // So o miolo (sem as faixas dos bornes de cima e de baixo): os bornes ganham dos componentes.
         const h = y2 - y1;
-        r.push({ tipo: 'componente', id, x1, x2, y1: y1 + h * 0.22, y2: y2 - h * 0.22, x: (x1 + x2) / 2, y: (y1 + y2) / 2, etiqueta: t?.textoEtiqueta ?? '' });
+        r.push({ tipo: 'componente', id, x1, x2, y1: y1 + h * 0.22, y2: y2 - h * 0.22, x: (x1 + x2) / 2, y: (y1 + y2) / 2, etiqueta: t?.textoEtiqueta ?? '', ...(reg.cega ? { cega: true } : {}) });
       }
+      // Rodada 19: barramentos e pentes tambem se arrastam (o retangulo da peca na tela).
+      const retangulo = (obj) => {
+        const caixa = new THREE.Box3().setFromObject(obj);
+        let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+        for (let i = 0; i < 8; i++) {
+          const s = paraTela(new THREE.Vector3(i & 1 ? caixa.max.x : caixa.min.x, i & 2 ? caixa.max.y : caixa.min.y, i & 4 ? caixa.max.z : caixa.min.z), larg, alt);
+          x1 = Math.min(x1, s.x + esq); x2 = Math.max(x2, s.x + esq);
+          y1 = Math.min(y1, s.y + topo); y2 = Math.max(y2, s.y + topo);
+        }
+        return { x1, x2, y1, y2, x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+      };
+      for (const [id, reg] of est.barras ?? []) r.push({ tipo: 'barramento', id, ...retangulo(reg.peca) });
+      for (const [id, obj] of est.pentesObj ?? []) r.push({ tipo: 'pente', id, ...retangulo(obj) });
     }
     return r;
   }
@@ -921,6 +1090,25 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     return { x: Math.round((l.x / CM) * 10), y: Math.round((l.y / CM) * 10 - 8.5) };
   }
 
+  /** Rodada 19: destaque (verde) no trilho onde a peca arrastada vai encaixar: { posicao, largura } ou null. */
+  function destaqueTrilho(alvo = null) {
+    const est = estacoes.get(QUADRO);
+    if (!est?.quadro) return;
+    if (!alvo || alvo.posicao == null) {
+      if (est.destaque) est.destaque.visible = false;
+      return;
+    }
+    if (!est.destaque) {
+      est.destaque = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materiaisOrg().matDestaque);
+      est.destaque.renderOrder = 3;
+      est.quadro.userData.referencia.add(est.destaque);
+    }
+    const d = est.destaque;
+    d.visible = true;
+    d.scale.set(alvo.largura * MODULO_DIN_CM * CM - 0.001, 0.1, 0.004);
+    d.position.set((alvo.posicao + alvo.largura / 2) * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 0.3) * CM);
+  }
+
   /** Componente instalado sendo arrastado: vai para a posicao (encaixe) ou segue o dedo na frente do quadro. */
   function moverComponente(id, x, y, posicao = null) {
     const est = estacoes.get(QUADRO);
@@ -974,6 +1162,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     telaDoQuadro,
     moverComponente,
     soltarComponente,
+    destaqueTrilho,
     ligarComponentes,
     get ativo() {
       return ativo;

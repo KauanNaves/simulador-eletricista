@@ -133,6 +133,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     orb.min = Math.max(0.1, d * 0.4);
     orb.max = Math.max(orb.min + 0.05, Math.min(d * 2, distLivre(normal)));
     orb.dist = orb.distAlvo = Math.min(d, orb.max);
+    orb.d0 = orb.dist; // rodada 19: distancia do enquadramento (o toque duplo volta para ela)
+    ultimoToque = null;
     orb.yaw = orb.pitch = orb.yawAlvo = orb.pitchAlvo = 0;
     pan.x = pan.y = pan.xAlvo = pan.yAlvo = 0;
     pan.max = opcoes.panMaxM ?? raio * 0.75;
@@ -395,6 +397,40 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
   // ---------- eventos (so enquanto ativo) ----------
   const ponteiros = new Map(); // pointerId -> { x, y, x0, y0, t0, botao, arrastando }
   let pinca = null; // { d0, dist0 }
+  let ultimoToque = null; // rodada 19: { x, y, t } do ultimo toque de dedo (toque duplo = zoom no ponto)
+  const TOQUE_DUPLO_MS = 320, TOQUE_DUPLO_PX = 34;
+  /** Ponto da tela no plano do alvo: deslocamento (m) nos eixos lado/cima do enquadramento, ou null. */
+  function noPlanoDoAlvo(x, y) {
+    if (!alvo) return null;
+    ray.setFromCamera(paraNdc(x, y), camera);
+    const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(alvo.normal, alvo.centro), p)) return null;
+    const d = p.sub(alvo.centro);
+    return { x: d.dot(alvo.lado), y: d.dot(alvo.cima) };
+  }
+  /**
+   * Rodada 19: aproxima a camera no ponto (x, y) da tela (zoom suave: o ponto vem para o meio). opcoes: { fator (0,55:
+   * a distancia vezes isto), seAcimaDeFrac (so se a camera estiver mais longe que esta fracao do enquadramento) }.
+   * Devolve se aproximou.
+   */
+  function aproximar(x, y, { fator = 0.55, seAcimaDeFrac = 0 } = {}) {
+    if (!ativo || transicao || !alvo) return false;
+    if (seAcimaDeFrac && orb.distAlvo <= (orb.d0 ?? orb.dist) * seAcimaDeFrac) return false;
+    const p = noPlanoDoAlvo(x, y);
+    if (p) {
+      pan.xAlvo = THREE.MathUtils.clamp(p.x, -pan.max, pan.max);
+      pan.yAlvo = THREE.MathUtils.clamp(p.y, -pan.max, pan.max);
+    }
+    orb.distAlvo = THREE.MathUtils.clamp(orb.distAlvo * fator, orb.min, orb.max);
+    return true;
+  }
+  /** Toque duplo: perto do enquadramento aproxima no ponto; ja aproximado, volta ao enquadramento. */
+  function toqueDuplo(x, y) {
+    if ((orb.distAlvo ?? 0) < (orb.d0 ?? orb.dist) * 0.7) {
+      orb.distAlvo = THREE.MathUtils.clamp(orb.d0 ?? orb.dist, orb.min, orb.max);
+      pan.xAlvo = pan.yAlvo = 0;
+    } else aproximar(x, y, { fator: 0.55 });
+  }
   function aoDescer(e) {
     if (!ativo || transicao) return;
     e.preventDefault();
@@ -484,7 +520,16 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     }
     if (p.pan) return;
     const curto = performance.now() - p.t0 < 600;
-    if (!p.arrastando && curto && ponteiros.size === 0) emitir('toque', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: p.botao, evento: e });
+    if (!p.arrastando && curto && ponteiros.size === 0) {
+      // Rodada 19: dois toques rapidos no mesmo lugar (dedo) = zoom no ponto; o 2o toque nao vira acao.
+      const agora = performance.now();
+      const duplo = e.pointerType !== 'mouse' && ultimoToque && agora - ultimoToque.t < TOQUE_DUPLO_MS && Math.hypot(e.clientX - ultimoToque.x, e.clientY - ultimoToque.y) < TOQUE_DUPLO_PX;
+      ultimoToque = duplo ? null : { x: e.clientX, y: e.clientY, t: agora };
+      if (duplo) {
+        toqueDuplo(e.clientX, e.clientY);
+        emitir('toqueDuplo', { x: e.clientX, y: e.clientY, evento: e });
+      } else emitir('toque', { x: e.clientX, y: e.clientY, hit: escolher(e.clientX, e.clientY), botao: p.botao, evento: e });
+    }
     if (e.pointerType !== 'mouse' && ponteiros.size === 0 && !gizmoAnim.tipo) ponteiro.visto = gizmo ? ponteiro.visto : false;
   }
   /** Arrasta o alvo na tela (px): o ponto sob os dedos acompanha o movimento. */
@@ -557,12 +602,14 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       return nomeFerramenta;
     },
     /** Estado para debug/QA: distancia, orbita (graus), limites. */
-    estado: () => ({ ativo, transicao: !!transicao, distM: orb.dist, yawGraus: orb.yaw / GRAUS, pitchGraus: orb.pitch / GRAUS, minM: orb.min, maxM: orb.max, panM: { x: pan.x, y: pan.y }, ferramenta: nomeFerramenta }),
+    estado: () => ({ ativo, transicao: !!transicao, distM: orb.dist, distAlvoM: orb.distAlvo, d0M: orb.d0 ?? null, yawGraus: orb.yaw / GRAUS, pitchGraus: orb.pitch / GRAUS, minM: orb.min, maxM: orb.max, panM: { x: pan.x, y: pan.y }, ferramenta: nomeFerramenta }),
     /** Arrasta o alvo por codigo (m, ja limitado): { x, y } nos eixos lado/cima do enquadramento. */
     deslocar(xM = 0, yM = 0) {
       pan.xAlvo = THREE.MathUtils.clamp(xM, -pan.max, pan.max);
       pan.yAlvo = THREE.MathUtils.clamp(yM, -pan.max, pan.max);
     },
+    aproximar,
+    toqueDuplo,
     /** Orbita/zoom por codigo (QA): graus e metros, ja limitados. */
     orbitar(yawGraus = 0, pitchGraus = 0, distM = null) {
       orb.yawAlvo = THREE.MathUtils.clamp(yawGraus * GRAUS, -orb.limite, orb.limite);

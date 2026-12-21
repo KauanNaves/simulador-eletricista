@@ -204,13 +204,52 @@ describe('banheiro montado so pelo caminho toque -> acao', () => {
   });
 });
 
-import { botoesRabicho as botoesRab } from '../src/ui/closeLogica.js';
-describe('botoes do rabicho (rodada 13)', () => {
-  it('Rabicho com a bitola/cor da barra, comprimento e Tirar rabicho; some com o modulo parafusado', () => {
+import { botoesRabicho as botoesRab, sugestaoRabicho, acaoPrincipal, trilhoComBuraco, ocupacaoTrilho as ocupTrilho, inventarioQuadro as invQ, CATEGORIAS_QUADRO_LIVRE as CATS } from '../src/ui/closeLogica.js';
+describe('botoes do rabicho (rodada 13; seletor na rodada 19)', () => {
+  it('Rabicho abre o seletor e Tirar rabicho; some com o modulo parafusado', () => {
     const d = { onde: 'cx-p1', fixado: false, fios: [{ id: 'F3@cx-p1#1', rabicho: true }] };
-    expect(botoesRab(d, { livre: true, fio: { secaoMm2: 2.5, cor: 'azul-claro' }, comprimentoCm: 15 }).map((b) => b.texto)).toEqual(['Rabicho 2,5 azul-claro', '15 cm', 'Tirar rabicho']);
-    expect(botoesRab({ ...d, fios: [] }, { livre: true }).map((b) => b.texto)).toEqual(['Rabicho 1,5 preto', '20 cm']);
+    expect(botoesRab(d, { livre: true }).map((b) => b.id)).toEqual(['rabicho', 'remover-rabicho']);
+    expect(botoesRab({ ...d, fios: [] }, { livre: true }).map((b) => b.id)).toEqual(['rabicho']);
     expect(botoesRab({ ...d, fixado: true }, { livre: true })).toEqual([]);
     expect(botoesRab(d, { livre: false })).toEqual([]);
+  });
+  it('sugestao: a bitola e a cor da ponta na mao; senao a ultima escolha; senao o fio da barra; senao 1,5 preto', () => {
+    const d = { fios: [{ id: 'F4@quadro', circuitoId: 'F4', secaoMm2: 2.5, cor: 'vermelho' }] };
+    expect(sugestaoRabicho(d, { selecionado: 'F4@quadro', ultima: { secaoMm2: 6, cor: 'preto' } })).toEqual({ secaoMm2: 2.5, cor: 'vermelho', origem: 'ponta', fioId: 'F4' });
+    expect(sugestaoRabicho(d, { ultima: { secaoMm2: 6, cor: 'azul-claro' }, fioDaBarra: { secaoMm2: 10, cor: 'preto' } })).toMatchObject({ secaoMm2: 6, cor: 'azul-claro', origem: 'ultima' });
+    expect(sugestaoRabicho(d, { fioDaBarra: { secaoMm2: 10, cor: 'preto' } })).toMatchObject({ secaoMm2: 10, origem: 'barra' });
+    expect(sugestaoRabicho(d, { fioDaBarra: { secaoMm2: 16, cor: 'preto' } })).toMatchObject({ secaoMm2: 1.5, cor: 'preto', origem: 'padrao' });
+  });
+});
+
+describe('organizar o quadro e celular (rodada 19)', () => {
+  it('inventario Organizar: tampa cega (1 modulo) e canaleta; trilho com buraco; ocupacao com a tampa cega', () => {
+    expect(CATS.map((c) => c.id)).toContain('organizar');
+    const itens = invQ(regras, { categoria: 'organizar' });
+    expect(itens.map((i) => i.chave)).toEqual(['cega', 'canaleta']);
+    expect(itens[0]).toMatchObject({ largura: 1, preco: regras.livre.precos.tampaCega });
+    expect(trilhoComBuraco({ trilho: [{ posicao: 0, largura: 2 }, { posicao: 2, largura: 1 }] })).toBe(false);
+    expect(trilhoComBuraco({ trilho: [{ posicao: 0, largura: 2 }, { posicao: 4, largura: 1 }] })).toBe(true);
+    expect(trilhoComBuraco({ trilho: [{ posicao: 0, largura: 2 }], cegas: [{ posicao: 3 }] })).toBe(true);
+    const trilho = [{ posicao: 0, componente: { id: 'Q1', tipo: 'disjuntor', polos: 2 } }];
+    expect(ocupTrilho(trilho, null, [{ id: 'T1', posicao: 4 }])).toEqual([{ de: 0, ate: 2, componenteId: 'Q1' }, { de: 4, ate: 5, componenteId: 'T1' }]);
+    expect(ocupTrilho(trilho, 'T1', [{ id: 'T1', posicao: 4 }])).toHaveLength(1);
+  });
+  it('arrastar barramento e pente com a Mao; o toque so explica', () => {
+    expect(gestoDoPressionar({ tipo: 'barramento', id: 'B1' }, { ferramenta: 'mao' })).toEqual({ tipo: 'arrastarBarramento', id: 'B1' });
+    expect(gestoDoPressionar({ tipo: 'pente', id: 'P1' }, { ferramenta: 'mao' })).toEqual({ tipo: 'arrastarPente', id: 'P1' });
+    expect(acaoDoToque({ tipo: 'pente', id: 'P1' }, { ferramenta: 'mao' }).texto).toMatch(/vão junto/);
+    // O borne (com ponta na mao) ganha do barramento.
+    const c = [{ tipo: 'barramento', id: 'B1', x1: 0, x2: 100, y1: 0, y2: 20, x: 50, y: 10 }, { tipo: 'borne', id: 'barra-neutro-B1:3', x: 40, y: 12 }];
+    expect(escolherAlvo(c, 41, 12, { ferramenta: 'mao', selecionado: 'F1@quadro' }).tipo).toBe('borne');
+    expect(escolherAlvo(c, 41, 12, { ferramenta: 'mao' }).tipo).toBe('barramento');
+  });
+  it('acao principal da barra do celular: o proximo passo, ou Peças com inventario', () => {
+    const b = [{ id: 'rabicho', texto: 'Rabicho…', ativo: true }, { id: 'fechar-tampa', texto: 'Fechar tampa', ativo: true }];
+    expect(acaoPrincipal(b, { temItens: true, pedeItens: true }).id).toBe('pecas');
+    expect(acaoPrincipal(b, { temItens: true }).id).toBe('fechar-tampa');
+    expect(acaoPrincipal([{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }], {}).id).toBe('remover-emenda');
+    expect(acaoPrincipal([], { temItens: true }).id).toBe('pecas');
+    expect(acaoPrincipal([], {})).toBe(null);
   });
 });

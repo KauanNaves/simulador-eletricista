@@ -77,7 +77,7 @@ export const CATEGORIAS_QUADRO = Object.freeze([
  * filtro: { categoria: 'disjuntor'|'dr'|'idr'|'dps', polos: 1|2, curva: 'B'|'C' }.
  */
 /** Rodada 16 (Livre): o QDC vem vazio; o inventario do close tambem tem barramentos avulsos e o pente cortavel. */
-export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente' }]);
+export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente' }, { id: 'organizar', nome: 'Organizar' }]);
 const real2 = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C', penteFases = 1, pentePolos = 4 } = {}) {
   const cat = regras.montagem.catalogo.quadro;
@@ -86,6 +86,14 @@ export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, c
   if (categoria === 'barramento') {
     const P = regras.livre.precos.barramento;
     return ['neutro', 'terra'].flatMap((tipo) => [8, 12].map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })));
+  }
+  if (categoria === 'organizar') {
+    // Rodada 19: tampa cega (reserva de 1 modulo, vai no trilho como um disjuntor) e a canaleta (toque instala).
+    const P = regras.livre.precos;
+    return [
+      { chave: 'cega', cega: true, componente: { tipo: 'cega' }, nome: 'Tampa cega (reserva)', preco: P.tampaCega, precoTexto: real2(P.tampaCega), largura: 1 },
+      { chave: 'canaleta', canaleta: true, nome: 'Canaleta para quadro', preco: P.canaleta.preco, precoTexto: real2(P.canaleta.preco) },
+    ];
   }
   if (categoria === 'pente') {
     const preco = Math.round(regras.livre.precos.pentePorPolo[penteFases] * pentePolos * 100) / 100;
@@ -116,7 +124,7 @@ export function nomeComponente(c) {
 // Prioridade por ferramenta (menor primeiro). Tipos de candidato: ponta (fio solto), fio (fio ligado, meio da curva),
 // borne, parafuso, componente (retangulo na tela).
 const PRIORIDADE = {
-  mao: { borne: 0, alavanca: 1, ponta: 1, fio: 2, componente: 3, emenda: 4 },
+  mao: { borne: 0, alavanca: 1, ponta: 1, fio: 2, componente: 3, emenda: 4, pente: 4, barramento: 5 },
   desencapador: { ponta: 0, fio: 1 },
   chave: { parafuso: 0, alavanca: 0 },
   etiqueta: { componente: 0, emenda: 0, ponta: 1, fio: 1 },
@@ -167,7 +175,8 @@ export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tamp
     if (alvo.tipo === 'ponta') return alvo.id === selecionado ? { tipo: 'deselecionar' } : { tipo: 'selecionar', fio: alvo.id };
     if (alvo.tipo === 'fio') return { tipo: 'desligar', fio: alvo.id };
     if (alvo.tipo === 'borne') return selecionado ? { tipo: 'ligar', fio: selecionado, borne: alvo.id } : { tipo: 'nada' };
-    if (alvo.tipo === 'componente') return { tipo: 'aviso', texto: 'Arraste para mudar de lugar; solte fora do trilho para tirar.' };
+    if (alvo.tipo === 'componente') return { tipo: 'aviso', texto: 'Arraste para mudar de lugar (os fios vão junto); solte fora do trilho para tirar.' };
+    if (alvo.tipo === 'barramento' || alvo.tipo === 'pente') return { tipo: 'aviso', texto: `Arraste o ${alvo.tipo} para mudar de lugar (os fios ligados vão junto).` };
   }
   if (ferramenta === 'desencapador') {
     if (alvo.tipo === 'ponta') return { tipo: 'selecionar', fio: alvo.id, aviso: 'Segure na ponta para descascar.' };
@@ -193,6 +202,8 @@ export function gestoDoPressionar(alvo, { ferramenta = 'mao', tampa = false } = 
   if (tampa && alvo.tipo !== 'componente') return { tipo: 'toque' };
   if (ferramenta === 'mao' && alvo.tipo === 'ponta') return { tipo: 'arrastarFio', fio: alvo.id };
   if (ferramenta === 'mao' && alvo.tipo === 'componente') return tampa ? { tipo: 'toque' } : { tipo: 'arrastarComponente', componenteId: alvo.id };
+  if (ferramenta === 'mao' && alvo.tipo === 'barramento') return { tipo: 'arrastarBarramento', id: alvo.id };
+  if (ferramenta === 'mao' && alvo.tipo === 'pente') return { tipo: 'arrastarPente', id: alvo.id };
   if (ferramenta === 'desencapador' && alvo.tipo === 'ponta') return { tipo: 'decape', fio: alvo.id };
   if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aperto', borne: alvo.id };
   // Emenda torcida: segurar a Mao torce (e depois passa a fita).
@@ -240,9 +251,20 @@ export function encaixeNoTrilho(centros, x, y, largura, ocupados = [], raioPx = 
   return melhor;
 }
 
-/** Ocupacao do trilho [{ de, ate, componenteId }] tirando `excluir` (componente que esta sendo arrastado). */
-export function ocupacaoTrilho(trilho, excluir = null) {
-  return trilho.filter((t) => t.componente.id !== excluir).map((t) => ({ de: t.posicao, ate: t.posicao + larguraComponente(t.componente), componenteId: t.componente.id }));
+/** Ocupacao do trilho [{ de, ate, componenteId }] tirando `excluir` (componente que esta sendo arrastado). Rodada 19: + tampas cegas. */
+export function ocupacaoTrilho(trilho, excluir = null, cegas = []) {
+  return [...trilho.filter((t) => t.componente.id !== excluir).map((t) => ({ de: t.posicao, ate: t.posicao + larguraComponente(t.componente), componenteId: t.componente.id })),
+    ...(cegas ?? []).filter((c) => c.id !== excluir).map((c) => ({ de: c.posicao, ate: c.posicao + 1, componenteId: c.id }))];
+}
+/** O trilho tem buraco (espaco vazio entre pecas, ou antes da primeira)? "Organizar trilho" so faz sentido assim. */
+export function trilhoComBuraco(desc) {
+  const pecas = [...(desc.trilho ?? []).map((t) => ({ de: t.posicao, ate: t.posicao + t.largura })), ...(desc.cegas ?? []).map((c) => ({ de: c.posicao, ate: c.posicao + 1 }))].sort((a, b) => a.de - b.de);
+  let fim = 0;
+  for (const p of pecas) {
+    if (p.de > fim) return true;
+    fim = p.ate;
+  }
+  return false;
 }
 
 export const MODULOS_TRILHO = QUADRO_PADRAO.modulosDin;
@@ -345,7 +367,14 @@ export function botoesDoLugar(desc) {
   if (desc.onde === QUADRO) {
     // Rodada 16 (Livre): tirar o ultimo barramento / pente colocado (Ctrl+Z tambem desfaz).
     const pecas = desc.tampa ? [] : [...(desc.barramentos?.length ? [{ id: 'remover-barramento', texto: 'Tirar barramento', ativo: true }] : []), ...(desc.pentes?.length ? [{ id: 'remover-pente', texto: 'Tirar pente', ativo: true }] : [])];
-    return [...pecas, { id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
+    // Rodada 19 (Livre): organizar o trilho (com buraco), pentear os fios (com fio ligado) e tirar a canaleta.
+    const livre = desc.barramentos !== undefined && !desc.tampa;
+    const org = livre ? [
+      ...(trilhoComBuraco(desc) ? [{ id: 'organizar-trilho', texto: 'Organizar trilho', ativo: true }] : []),
+      ...(desc.fios.some((f) => f.borne) ? [{ id: 'pentear', texto: desc.penteado ? 'Soltar fios' : 'Pentear fios', ativo: true }] : []),
+      ...(desc.canaleta ? [{ id: 'remover-canaleta', texto: 'Tirar canaleta', ativo: true }] : []),
+    ] : [];
+    return [...org, ...pecas, { id: desc.tampa ? 'abrir-tampa' : 'fechar-tampa', texto: desc.tampa ? 'Abrir tampa' : 'Fechar tampa', ativo: desc.trilho.length > 0 }];
   }
   if (desc.padrao) return [];
   const tirar = desc.emendas?.length && !desc.fixado ? [{ id: 'remover-emenda', texto: 'Tirar emenda', ativo: true }] : [];
@@ -361,15 +390,40 @@ export function botoesDoLugar(desc) {
  * cor do fio escolhido na barra; sem fio na barra, 1,5 mm² preto), o comprimento troca de 5 em 5 cm e "Tirar rabicho"
  * tira o ultimo. Nao aparece com o modulo parafusado nem com a tampa do quadro fechada.
  */
-export function botoesRabicho(desc, { livre = false, fio = null, comprimentoCm = 20 } = {}) {
+export function botoesRabicho(desc, { livre = false } = {}) {
   if (!livre || desc.fixado || desc.padrao || (desc.onde === QUADRO && desc.tampa)) return [];
-  const f = fio ?? { secaoMm2: 1.5, cor: 'preto' };
   const tem = (desc.fios ?? []).some((k) => k.rabicho);
-  return [
-    { id: 'rabicho', texto: `Rabicho ${String(f.secaoMm2).replace('.', ',')} ${f.cor}`, ativo: true },
-    { id: 'rabicho-cm', texto: `${comprimentoCm} cm`, ativo: true },
-    ...(tem ? [{ id: 'remover-rabicho', texto: 'Tirar rabicho', ativo: true }] : []),
-  ];
+  // Rodada 19: "Rabicho" abre o seletor (bitola, cor e comprimento); o fio da barra deixou de mandar.
+  return [{ id: 'rabicho', texto: 'Rabicho…', ativo: true }, ...(tem ? [{ id: 'remover-rabicho', texto: 'Tirar rabicho', ativo: true }] : [])];
+}
+
+/**
+ * Rodada 19: escolha inicial do seletor do rabicho. Com uma ponta na mao: a mesma bitola e cor do fio de onde a
+ * derivacao sai (sugestao); senao a ultima escolha; senao o fio da barra (se for fio); senao 1,5 mm² preto.
+ * bitolas: as do seletor (regras.livre.organizar.rabicho.bitolasMm2). Devolve { secaoMm2, cor, origem: 'ponta'|'ultima'|'barra'|'padrao', fioId? }.
+ */
+export function sugestaoRabicho(desc, { selecionado = null, ultima = null, fioDaBarra = null, bitolas = [1.5, 2.5, 4, 6, 10], cores = null } = {}) {
+  const valida = (f) => f && bitolas.includes(Number(f.secaoMm2)) && (!cores || cores.includes(f.cor));
+  const ponta = selecionado && (desc.fios ?? []).find((f) => f.id === selecionado);
+  if (valida(ponta)) return { secaoMm2: Number(ponta.secaoMm2), cor: ponta.cor, origem: 'ponta', fioId: ponta.circuitoId };
+  if (valida(ultima)) return { secaoMm2: Number(ultima.secaoMm2), cor: ultima.cor, origem: 'ultima' };
+  if (valida(fioDaBarra)) return { secaoMm2: Number(fioDaBarra.secaoMm2), cor: fioDaBarra.cor, origem: 'barra' };
+  return { secaoMm2: 1.5, cor: 'preto', origem: 'padrao' };
+}
+
+/**
+ * Rodada 19 (celular): a barra de baixo do close mostra so a acao principal e "Mais" (o resto vai no "Mais").
+ * Principal: a do proximo passo (parafusar, espelho, fechar tampa...) ou "Peças" quando ha inventario; null sem nada.
+ */
+const PRIORIDADE_ACAO = ['fixar', 'espelho', 'soltar-modulo', 'fechar-tampa', 'abrir-tampa', 'rabicho'];
+export function acaoPrincipal(botoes = [], { temItens = false, pedeItens = false } = {}) {
+  if (temItens && pedeItens) return { id: 'pecas', texto: 'Peças', ativo: true };
+  for (const id of PRIORIDADE_ACAO) {
+    const b = botoes.find((k) => k.id === id && k.ativo);
+    if (b) return b;
+  }
+  if (temItens) return { id: 'pecas', texto: 'Peças', ativo: true };
+  return botoes.find((k) => k.ativo) ?? null;
 }
 
 /** Pode parafusar? Nao, se ainda ha borne vazio e ponta solta (a pendencia da etapa 7): devolve o motivo ou null. */
