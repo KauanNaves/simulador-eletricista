@@ -1128,11 +1128,13 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     let info = null;
     if (pontaId && !ui.medicao) {
       const cands = m3d.naTela(ui.onde);
-      const ponta = cands.find((c) => (c.tipo === 'ponta' || c.tipo === 'fio') && c.id === pontaId);
+      const r = cena.renderer?.domElement?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      // A ponta pode ter ficado atras da camera (zoom bem perto): conta do meio da tela, com a cor do fio.
+      const fio = (estado().livre?.fios ?? []).find((f) => f.id === fioDaPontaId(pontaId));
+      const ponta = cands.find((c) => (c.tipo === 'ponta' || c.tipo === 'fio') && c.id === pontaId) ?? (fio ? { x: r.left + r.width / 2, y: r.top + r.height / 2, cor: fio.cor } : null);
       if (ponta) {
         const de = arrastando && ui.ponteiro ? { ...ponta, x: ui.ponteiro.x, y: ui.ponteiro.y } : ponta;
         const b = bornePrevisto(cands.filter((c) => c.tipo === 'borne' && !motivoNaoLigar(c.id, pontaId)), de);
-        const r = cena.renderer?.domElement?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
         const s = b ? setaNaBorda({ x: b.x, y: b.y, larg: r.width, alt: r.height, esq: r.left, topo: r.top, margem: 30 }) : null;
         if (s) info = { ...s, texto: b.rotulo ?? '', borne: b.id };
       }
