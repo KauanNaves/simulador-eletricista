@@ -162,6 +162,14 @@ export function inspecionarLivre(estado, fase, regras) {
     }
   }
 
+  // ---------- rodada 19: fios organizados no quadro (so dica de boa pratica; nada trava) ----------
+  if (estado.livre?.quadro && m.quadro.ligacoes.length >= 2) {
+    const can = !!m.quadro.canaleta, pent = !!m.quadro.penteado;
+    if (!can && !pent) add('acabamento', 'Quadro: organize os fios (boa prática) — leve cada fio reto do borne até uma canaleta lateral e penteie o chicote ("Pentear fios" no close; a Canaleta para quadro fica no Material). Fica mais fácil de achar e mexer no circuito.');
+    else if (!pent) add('acabamento', 'Quadro: a canaleta está instalada, mas os fios estão soltos — toque em "Pentear fios" no close para correr os fios por ela.');
+    else if (!can) add('acabamento', 'Quadro: fios penteados ✓ — uma Canaleta para quadro (Material) protege o chicote e fecha o acabamento.');
+  }
+
   // ---------- conduites: curvas entre caixas (NBR 5410: no maximo 3 de 90 graus ou equivalente) ----------
   for (const el of estado.instalacao.eletrodutos) {
     const c = curvasDoEletroduto(el);

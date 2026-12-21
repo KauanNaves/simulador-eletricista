@@ -208,6 +208,7 @@
     "cores": ["preto", "vermelho", "azul-claro", "verde-amarelo", "branco"],
     "sobraFioPorPontaM": 0.2,
     "medicao": { "descricao": "Rodada 15: multimetro (V~, continuidade/ohm, alicate A), detector de tensao por aproximacao e testador de tomada de 3 LEDs (F-N, F-T, N-T). Precos de ferramenta: aparecem no Material mas NAO entram no orcamento da obra (sao do eletricista, nao ficam na casa). A validar pelo Kauan (VALIDACAO.md).", "limiteEnergizadoV": 5, "bipOhm": 50, "limiteDetectorV": 50, "limiteLedV": 50, "precos": { "multimetro": 89, "detector": 35, "testador": 29 } },
+    "organizar": { "descricao": "Rodada 19: organizar o quadro e jogar no celular. lupa: circulo ampliado acima do dedo ao arrastar uma ponta perto dos bornes/furos (zoom x, diametro e distancia acima do dedo em px CSS, ativa a ate distanciaBornePx de um borne). zoomBorne: tocar num borne com a camera longe aproxima ate distM (so se estiver mais longe que acimaDeM). A validar (VALIDACAO.md 151-152).", "lupa": { "zoom": 2.5, "diametroPx": 124, "acimaDoDedoPx": 96, "distanciaBornePx": 60 }, "zoomBorne": { "acimaDeFrac": 0.8, "fator": 0.72 }, "toqueDuploMs": 320, "toqueDuploFator": 0.55, "rabicho": { "bitolasMm2": [1.5, 2.5, 4, 6, 10], "passoCm": 5 } },
     "rabicho": { "descricao": "Rodada 13: pedaco curto de fio com as duas pontas na mesma caixa (do conector ao bocal/modulo). Preco por metro = precos.fioPorM (o mesmo do fio). A validar pelo Kauan.", "comprimentoMinCm": 10, "comprimentoMaxCm": 30, "comprimentoPadraoCm": 20, "precoPorM": "precos.fioPorM" },
     "precos": {
       "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
@@ -218,6 +219,8 @@
       "lampadas": { "descricao": "Rodada 16: preco da lampada por tipo e potencia (sem potencia: incandescente 100 W, o padrao de antes). A validar (VALIDACAO.md 132).", "incandescente100": 12, "incandescente60": 9, "led9": 10, "led12": 13, "led15": 17, "led18": 39 },
       "modulos": { "descricao": "Rodada 16 (arsenal): modulos so do Livre (preco do modulo; suporte e espelho somam a parte). A validar (VALIDACAO.md 129-133).", "interruptor-intermediario": 32, "tomada-dupla": 24, "interruptor-tomada": 26, "interruptor-duplo": 22, "cego": 4, "pulsador": 14, "campainha": 38 },
       "barramento": { "descricao": "Rodada 16: barramento avulso (o QDC vem vazio). Preco por tipo e numero de furos. A validar pelo Kauan (VALIDACAO.md 126).", "neutro": { "8": 14, "12": 19 }, "terra": { "8": 14, "12": 19 } },
+      "canaleta": { "descricao": "Rodada 19: canaleta (calha com tampa) para quadro de 12/24 modulos: os fios correm por ela ate o eletroduto. Opcional; conta como boa pratica na Inspecao. A validar (VALIDACAO.md 148).", "preco": 18 },
+      "tampaCega": 1.5,
       "pentePorPolo": { "descricao": "Rodada 16: pente/barramento de fase cortavel (2 a 12 polos), preco por polo. A validar (VALIDACAO.md 127).", "1": 2.5, "2": 3.8 }
     },
     "quadros": [
