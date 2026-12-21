@@ -198,7 +198,7 @@ export function criarCloseUi(raiz, cb) {
     caixaItens.hidden = itens.hidden;
     if (!itens.hidden) indicarRolagem();
     const acaoBotao = (id) => {
-      if (compacto && id !== 'rabicho') abrirMais(false);
+      if (compacto) abrirMais(false);
       cb.aoBotao(id);
     };
     trocar(acoes, { b: vm.botoes ?? [], c: compacto, d: compacto && vm.podeDesfazer }, () => [

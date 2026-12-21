@@ -637,13 +637,17 @@ export function organizarTrilho(estado) {
   if (pecas.every((k) => nova.get(k.id) === k.posicao)) return estado;
   const q = montagemDe(estado).quadro;
   const n = q.modulosDin ?? QUADRO_PADRAO.modulosDin;
-  const desloc = (mod) => {
-    const k = pecas.find((x) => mod >= x.posicao && mod < x.posicao + x.largura) ?? pecas.find((x) => x.posicao >= mod);
-    return k ? nova.get(k.id) - k.posicao : 0;
+  // O pente anda com a primeira peca que esta embaixo dele (sem peca embaixo: fica onde esta).
+  const desloc = (pe) => {
+    for (let mod = pe.posicao; mod < pe.posicao + pe.polos; mod++) {
+      const k = pecas.find((x) => mod >= x.posicao && mod < x.posicao + x.largura);
+      if (k) return nova.get(k.id) - k.posicao;
+    }
+    return 0;
   };
   const pentes = [];
   for (const pe of [...(q.pentes ?? [])].sort((a, b) => a.posicao - b.posicao)) {
-    let pos = Math.max(0, Math.min(n - pe.polos, pe.posicao + desloc(pe.posicao)));
+    let pos = Math.max(0, Math.min(n - pe.polos, pe.posicao + desloc(pe)));
     if (pentes.some((o) => pos < o.posicao + o.polos && o.posicao < pos + pe.polos)) pos = pe.posicao; // nao encavala: fica
     pentes.push({ ...pe, posicao: pos });
   }

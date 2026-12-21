@@ -1097,6 +1097,7 @@ html.toque .cl-rab-op, html.toque .cl-rab-cor { min-height: 44px; min-width: 44p
 .close-ui.compacto > .cl-ferramentas { position: absolute; left: max(6px, env(safe-area-inset-left)); top: calc(max(6px, env(safe-area-inset-top)) + 52px); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 4px; pointer-events: auto; }
 .close-ui.compacto .cl-ferramenta { width: 48px; height: 44px; min-height: 44px; padding: 0; font-size: 0.55rem; background: rgba(21, 23, 27, 0.82); }
 .close-ui.compacto .cl-ferramenta > span { display: none; }
+.close-ui.compacto .cl-ferramenta.ativa { background: var(--amarelo); color: #17140a; }
 .close-ui.compacto .cl-ferramenta.ativa > span { display: block; font-size: 0.52rem; }
 .close-ui.compacto .cl-barra { left: auto; right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); padding: 0; background: none; border: 0; display: block; pointer-events: none; }
 .close-ui.compacto .cl-barra > .cl-linha, .close-ui.compacto .cl-barra > .cl-linha-filtros { display: none; }
