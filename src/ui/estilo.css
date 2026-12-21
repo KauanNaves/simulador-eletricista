@@ -1009,3 +1009,62 @@ html.em-close #hud.livre > .hud-menu-botao { display: none !important; }
 .cl-marca.sonda.preta > span { background: #141416; }
 .cl-marca.medivel::before { border-color: rgba(255, 210, 63, 0.9); }
 @media (max-width: 560px) { .med-painel { width: 140px; top: 22%; right: 8px; } .med-lcd { font-size: 18px; } }
+
+/* ---------- caderno do eletricista (rodada 18): ajuda H ao lado da mira e painel lateral C ---------- */
+.cad-ajuda { position: absolute; z-index: 14; left: calc(50% + 36px); top: calc(50% - 30px); width: min(300px, calc(100% - 24px)); padding: 9px 11px 8px; border-radius: 10px;
+  background: var(--painel); border: 1px solid var(--borda); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 0.8rem; line-height: 1.35; pointer-events: auto; }
+.cad-ajuda[hidden], .cad-painel[hidden], .cad-total[hidden] { display: none; }
+.cad-ajuda.no-ponteiro { position: fixed; z-index: 40; }
+.cad-ajuda-topo { display: flex; align-items: flex-start; gap: 6px; }
+.cad-ajuda-titulo { flex: 1; font-weight: 700; color: var(--amarelo); font-size: 0.84rem; }
+.cad-ajuda-fechar { appearance: none; border: 0; background: transparent; color: var(--texto-2); font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0 2px; }
+.cad-ajuda-linhas { margin: 4px 0 6px; padding-left: 14px; display: grid; gap: 2px; }
+.cad-ajuda-mais { appearance: none; border: 0; background: transparent; color: var(--texto); font: inherit; font-size: 0.76rem; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0; }
+.cad-painel { position: absolute; z-index: 15; top: 12px; right: 12px; bottom: 12px; width: min(360px, calc(100% - 24px)); display: flex; flex-direction: column;
+  border-radius: 14px; border: 1px solid var(--borda); background: var(--painel-solido); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); overflow: hidden; font-size: 0.84rem; }
+.cad-corpo { flex: 1; overflow-y: auto; padding: 8px 12px 12px; overscroll-behavior: contain; touch-action: pan-y; }
+.cad-busca, .cad-painel input[type="text"], .cad-painel input[type="number"], .cad-painel select { font: inherit; color: var(--texto); background: #101216; border: 1px solid var(--borda); border-radius: 7px; padding: 5px 7px; min-width: 0; }
+.cad-busca { width: 100%; margin-bottom: 8px; }
+.cad-indice { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cad-indice-item, .cad-voltar { appearance: none; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.03); color: var(--texto); font: inherit; cursor: pointer; }
+.cad-voltar { width: auto; border: 0; background: transparent; color: var(--texto-2); padding: 2px 0 6px; }
+.cad-indice-item:hover, .cad-indice-item:focus-visible { border-color: rgba(242, 183, 5, 0.6); outline: none; }
+.cad-pagina h3 { margin: 0 0 6px; font-size: 1rem; color: var(--amarelo); }
+.cad-pagina h4 { margin: 10px 0 4px; font-size: 0.72rem; font-family: var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); font-weight: 600; }
+.cad-pagina p { margin: 0 0 5px; line-height: 1.4; }
+.cad-tabela { border-collapse: collapse; font-family: var(--mono); font-size: 0.78rem; margin: 2px 0 6px; }
+.cad-tabela th, .cad-tabela td { padding: 2px 12px 2px 0; text-align: left; border-bottom: 1px solid var(--borda); }
+.cad-vazio, .cad-nota { color: var(--texto-2); font-size: 0.78rem; margin: 6px 0; }
+.cad-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.cad-filtros { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; font-size: 0.74rem; color: var(--texto-2); }
+.cad-filtro { appearance: none; border: 1px solid var(--borda); background: transparent; color: var(--texto); font: inherit; font-size: 0.74rem; padding: 3px 8px; border-radius: 999px; cursor: pointer; }
+.cad-filtro:hover, .cad-filtro:focus-visible { border-color: var(--amarelo); outline: none; }
+.cad-linhas { display: grid; gap: 6px; }
+.cad-linha { border: 1px solid var(--borda); border-radius: 9px; padding: 6px 8px; background: rgba(255, 255, 255, 0.025); }
+.cad-linha.aberta { border-color: rgba(242, 183, 5, 0.45); }
+.cad-linha-topo { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.cad-somar { width: 18px; height: 18px; accent-color: var(--amarelo); margin: 0; }
+.cad-linha-nome { appearance: none; border: 0; background: transparent; color: var(--texto); font: inherit; text-align: left; cursor: pointer; padding: 0; display: grid; min-width: 0; }
+.cad-linha-nome span { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cad-linha-nome small { color: var(--texto-2); font-size: 0.72rem; }
+.cad-linha-res { text-align: right; font-family: var(--mono); font-size: 0.74rem; color: var(--texto-2); white-space: nowrap; }
+.cad-linha-res b { color: var(--texto); font-weight: 600; }
+.cad-inst { margin-top: 4px; font-size: 0.74rem; color: #9fd8a4; }
+.cad-inst.alerta, .cad-aviso { color: #ffb26b; font-size: 0.74rem; margin-top: 3px; }
+.cad-editor { margin-top: 8px; display: grid; gap: 6px; }
+.cad-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cad-campos label { display: grid; gap: 2px; font-size: 0.7rem; color: var(--texto-2); }
+.cad-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cad-itens li { display: grid; grid-template-columns: 48px auto 1fr 70px auto auto; gap: 4px; align-items: center; }
+.cad-x { color: var(--texto-2); font-size: 0.74rem; }
+.cad-apagar { appearance: none; border: 0; background: transparent; color: var(--texto-2); font-size: 1rem; cursor: pointer; padding: 0 4px; }
+.cad-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cad-add select { flex: 1; }
+.cad-total { border-top: 1px solid var(--borda); padding: 8px 12px 10px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 3px; font-size: 0.8rem; }
+.cad-total-fases { font-family: var(--mono); font-size: 0.74rem; color: var(--texto-2); }
+.cad-total-fases.alerta { color: #ffb26b; }
+html.toque .cad-painel { top: var(--g-topo); right: var(--g-dir); bottom: var(--g-baixo); left: var(--g-esq); width: auto; }
+html.toque .cad-fechar { min-height: 44px; min-width: 96px; }
+html.toque .cad-painel :is(input, select, button) { min-height: 40px; }
+html.toque .cad-ajuda { left: 50%; top: auto; bottom: calc(var(--g-baixo) + 120px); transform: translateX(-50%); }
+@media (max-width: 560px) { .cad-ajuda { left: 50%; top: auto; bottom: 90px; transform: translateX(-50%); } }

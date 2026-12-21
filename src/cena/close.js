@@ -509,6 +509,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     e.stopImmediatePropagation();
     if (e.type === 'keydown' && e.code === 'Escape' && !e.repeat) {
       e.preventDefault();
+      // Rodada 18: o Esc fecha antes o que estiver aberto por cima (caderno, cartao da ajuda).
+      if (api.interceptarEsc?.()) return;
       sair();
       return;
     }
@@ -534,7 +536,7 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
     }
   }
 
-  return {
+  const api = {
     entrar,
     sair,
     atualizar,
@@ -584,5 +586,8 @@ export function criarClose({ cena, camera, renderer, controles, obstaculos = nul
       ouvintes.get(ev).add(fn);
       return () => ouvintes.get(ev)?.delete(fn);
     },
+    /** Rodada 18: () => bool. Com Esc no close, se devolver true o close fica (fechou o caderno/cartao). */
+    interceptarEsc: null,
   };
+  return api;
 }

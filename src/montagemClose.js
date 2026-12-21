@@ -31,7 +31,7 @@ const LIMIAR_ARRASTO_PX = 8;
 const MEDICAO = new Set(['multimetro', 'detector']);
 
 /** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
-export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null, medicao = null }) {
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null, medicao = null, ajuda = null }) {
   const close = cena.close;
   const m3d = cena.montagem3d;
   const ui = {
@@ -385,6 +385,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   }
 
   window.addEventListener('pointermove', (e) => {
+    ui.ponteiro = { x: e.clientX, y: e.clientY }; // rodada 18: a ajuda H pega o que esta sob o mouse
     const a = ui.arrastoInv;
     if (a && e.pointerId === a.pointerId) {
       if (!a.movido && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) > LIMIAR_ARRASTO_PX) a.movido = true;
@@ -623,12 +624,40 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const n = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
     if (n) return ferramenta(FERRAMENTAS[Number(n[1]) - 1].id);
     if (e.code === 'KeyR' && ui.medicao === 'multimetro') return void medicao.proximoModo();
+    // Rodada 18: H = ajuda do que esta sob o mouse; C = caderno.
+    if (e.code === 'KeyH' && ajuda && !e.ctrlKey && !e.metaKey) return void ajuda.aoH(itemSobPonteiro(), ui.ponteiro);
+    if (e.code === 'KeyC' && ajuda && !e.ctrlKey && !e.metaKey) return void ajuda.aoC();
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       return desfazer();
     }
     if (e.code === 'Backspace' || e.code === 'Delete') return desfazer();
   });
+
+  // ---------- ajuda H (rodada 18) ----------
+  /** O item sob o ponteiro no close (borne, ponta/fio, componente, emenda) ou o proprio lugar (caixa/quadro/padrao). */
+  function itemSobPonteiro(p = ui.ponteiro) {
+    const lugar = ui.onde === QUADRO ? { tipo: 'quadro' } : ui.onde === 'padrao' ? { tipo: 'padrao' } : { tipo: 'caixa', id: ui.onde };
+    if (!p || !ui.onde) return lugar;
+    const ordem = { borne: 0, alavanca: 0, parafuso: 0, ponta: 1, fio: 2, emenda: 3, componente: 4 };
+    let melhor = null;
+    let nota = Infinity;
+    for (const c of m3d.naTela(ui.onde)) {
+      const k = ordem[c.tipo];
+      if (k == null) continue;
+      const d = c.x1 != null ? Math.hypot(Math.max(c.x1 - p.x, 0, p.x - c.x2), Math.max(c.y1 - p.y, 0, p.y - c.y2)) : Math.hypot(c.x - p.x, c.y - p.y);
+      if (d > raioPx() * 1.3) continue;
+      if (d + k * 3 < nota) {
+        nota = d + k * 3;
+        melhor = c;
+      }
+    }
+    if (!melhor) return lugar;
+    if (melhor.tipo === 'componente') return { tipo: 'componente', id: melhor.id };
+    if (melhor.tipo === 'ponta' || melhor.tipo === 'fio') return { tipo: 'fio', id: melhor.id };
+    if (melhor.tipo === 'emenda') return { tipo: 'emenda', id: melhor.id };
+    return { tipo: 'borne', id: melhor.id };
+  }
 
   // ---------- medicao (rodada 15) ----------
   /** Ponto de medicao de um alvo do close: borne (o proprio no) ou ponta/fio (o borne onde esta, ou a ponta solta). */
@@ -892,5 +921,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     /** e2e: dica de um item como se o mouse estivesse em cima ({ tipo: 'fio', id }). */
     dicaDe: (item) => dicaDoItem(item),
     passarMouse: (item) => mostrarDicaItem(item, 4000),
+    /** Rodada 18: o item da ajuda H sob (x, y) (ou sob o ultimo ponteiro). */
+    itemSob: (x, y) => itemSobPonteiro(x != null ? { x, y } : ui.ponteiro),
   };
 }

@@ -25,6 +25,9 @@ import { criarEditorEtiqueta } from './ui/etiquetaUi.js';
 import { criarMedicaoUi } from './ui/medicaoUi.js';
 import { etiquetarItem, etiquetaDe } from './jogo/etiquetas.js';
 import { curvasDe, comprimentoM } from './jogo/tracado.js';
+import { criarAjudaUi, criarCadernoUi } from './ui/cadernoUi.js';
+import { ajudaDoItem } from './jogo/guia.js';
+import { circuitosDoQuadro, normalizarCaderno, criarCaderno } from './jogo/calculadora.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 
@@ -71,6 +74,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     [['Clique dir.'], 'tira o que está na mira (no conduíte: desfaz o último ponto)'],
     [['Ctrl', 'Z'], 'desfaz'],
     ['F', 'inspeção (NBR 5410)'],
+    ['H', 'informação do que está na mira (no close: sob o mouse) · no toque: segure o dedo na tela'],
+    ['C', 'caderno: guia (disjuntores, fios, norma) e calculadora de circuitos'],
     ['M', 'planta baixa'],
     ['Esc', 'fecha painel / solta o mouse'],
   ]);
@@ -84,6 +89,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       { id: 'lanterna', texto: 'Lanterna (liga/desliga)', tecla: 'L', acao: () => alternarLanterna() },
       { id: 'inspecao', texto: 'Inspeção (NBR 5410)', tecla: 'F', acao: () => abrirInspecao() },
       { id: 'planta', texto: 'Planta baixa', tecla: 'M', acao: () => alternarPlanta() },
+      { id: 'caderno', texto: 'Caderno (guia e calculadora)', tecla: 'C', acao: () => caderno.abrir() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
       // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
       { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
@@ -121,6 +127,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       if (troca) {
         if (tipo === fornecimentoDe(jogo.estado)) return;
         jogo.aplicar(definirFornecimento, tipo);
+        caderno.definir(normalizarCaderno(caderno.caderno, regras, tipo)); // tensao e fase das linhas no fornecimento novo
         salvarDepois();
         interacao.avisar(`Fornecimento: ${nome}. A energia foi reiniciada (o quadro ficou desligado).`, 4200);
       } else {
@@ -132,8 +139,36 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       interacao.redesenhar();
     },
   });
+  // Rodada 18: caderno do eletricista. Cartao H (nao pausa) e painel C (guia + calculadora), salvo com a casa.
+  const ajuda = criarAjudaUi(raizHud, { aoMais: (pagina) => abrirCaderno(pagina) });
+  const caderno = criarCadernoUi(raizHud, {
+    regras,
+    fornecimento: () => fornecimentoDe(jogo.estado),
+    circuitos: () => circuitosDoQuadro(jogo.estado, fase, regras),
+    aoAbrir: (v) => {
+      if (v) ajuda.fechar();
+      aoPainel(v);
+    },
+    aoMudar: () => salvarDepois(),
+  });
+  function abrirCaderno(pagina) {
+    ajuda.fechar();
+    caderno.abrir(pagina ? { pagina } : {});
+  }
+  const chaveItem = (it) => (it ? `${it.tipo}:${it.id ?? ''}` : null);
+  /** H: mostra (ou fecha) o cartao do item. pos: { x, y } no close (perto do ponteiro). */
+  function mostrarAjuda(item, pos = null) {
+    const k = chaveItem(item);
+    if (ajuda.aberto && ajuda.chave === k) return void ajuda.fechar();
+    const c = item ? ajudaDoItem(jogo.estado, faseAgora(), regras, item) : null;
+    if (!c) {
+      ajuda.fechar();
+      return void interacao.avisar(toque ? 'Mire num disjuntor, fio, tomada, caixa ou conduíte e segure o dedo.' : 'H: mire num disjuntor, fio, tomada, caixa ou conduíte.', 1600);
+    }
+    ajuda.mostrar(c, { chave: k, ...(pos ? { x: pos.x, y: pos.y } : {}) });
+  }
   function painelAberto() {
-    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto;
+    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto || caderno.aberto;
   }
   function aoPainel(aberto) {
     if (aberto) cena.controles.soltar();
@@ -159,7 +194,19 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora, fioDaBarra: () => {
     const it = interacao.itemDaBarra?.();
     return it?.tipo === 'fio' ? it.dados : null;
-  }, medicao: medicaoUi });
+  }, medicao: medicaoUi, ajuda: { aoH: (item, pos) => mostrarAjuda(item, pos), aoC: () => (caderno.aberto ? caderno.fechar() : abrirCaderno(ajuda.aberto ? ajuda.pagina : null)) } });
+  // No close, o Esc fecha antes o cartao e o caderno.
+  cena.close.interceptarEsc = () => caderno.fechar() || ajuda.fechar();
+  // O cartao some quando a mira sai do item (no mundo) ou ao entrar/sair do close.
+  let closeAntes = false;
+  cena.aoQuadro(() => {
+    const noClose = cena.close.ativo || cena.close.emTransicao;
+    if (noClose !== closeAntes) {
+      closeAntes = noClose;
+      ajuda.fechar();
+    }
+    if (ajuda.aberto && !noClose && chaveItem(interacao.alvoAjuda()) !== ajuda.chave) ajuda.fechar();
+  });
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {
@@ -177,6 +224,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   function recomecar() {
     apagarLivre(storage, fase.id);
     jogo.aplicar(() => criarEstadoLivre(fase));
+    caderno.definir(criarCaderno());
     interacao.avisar('Casa limpa: comece de novo.', 2000);
     escolhaForn.abrir();
   }
@@ -191,7 +239,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         e.preventDefault();
         return;
       }
-      if (editorEtiqueta.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo()) {
+      if (editorEtiqueta.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo()) {
         e.preventDefault();
         aoPainel(false);
       }
@@ -211,8 +259,14 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       hudLivre.abrirMaterial(true);
       return;
     }
+    if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && (caderno.aberto || !painelAberto())) {
+      if (caderno.aberto) caderno.fechar();
+      else abrirCaderno(ajuda.aberto ? ajuda.pagina : null);
+      return;
+    }
     if (painelAberto()) return;
-    if (e.code === 'KeyF') abrirInspecao();
+    if (e.code === 'KeyH') mostrarAjuda(interacao.alvoAjuda());
+    else if (e.code === 'KeyF') abrirInspecao();
     else if (e.code === 'KeyM') alternarPlanta();
     else if (e.code === 'KeyL') alternarLanterna();
   };
@@ -239,7 +293,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       canvas: cena.renderer.domElement,
       controles: cena.controles,
       semTopo: true,
-      acoes: { ...interacao, material: () => hudLivre.abrirMaterial(true), lanterna: () => alternarLanterna(), alternarPlanta, alternarPedido: () => {} },
+      acoes: { ...interacao, ajuda: () => !painelAberto() && mostrarAjuda(interacao.alvoAjuda()), material: () => hudLivre.abrirMaterial(true), lanterna: () => alternarLanterna(), alternarPlanta, alternarPedido: () => {} },
       contexto: () => ({ iniciado: iniciado && vivo, vista: jogo.estado.vista, pedidoAberto: false, painel: painelAberto(), close: cena.close.ativo || cena.close.emTransicao }),
     });
     interacao.aoVm((vm) => vivo && toque.render(vm));
@@ -249,7 +303,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
 
   // ---------- save ----------
   function salvarAgora() {
-    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra });
+    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno });
   }
   jogo.assinar((novo, ant) => {
     if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento) salvarDepois();
@@ -282,6 +336,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       try {
         jogo.aplicar(() => save.estado);
         if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));
+        caderno.definir(normalizarCaderno(save.caderno, regras, fornecimentoDe(jogo.estado)));
         interacao.ui.slot = 0;
       } catch (erro) {
         console.warn('Save do Livre ignorado:', erro);
@@ -296,6 +351,16 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       if (aviso) interacao.avisar(aviso, 6000);
     } else interacao.avisar(aviso ?? (jogo.estado.livre?.quadro ? (toque ? 'Livre: escolha na barra, mire e toque em Usar. Material abre o menu.' : 'Livre: clique na tela para olhar. Tab abre o Material; 1–9 escolhe.')
       : 'Casa do zero: a energia vem do padrão de entrada, na fachada. Comece pelo quadro (Material).'), aviso ? 6000 : 4800);
+    if (primeiraVez) {
+      // Rodada 18: uma unica dica do caderno, so na primeira partida (depois, so na Ajuda).
+      const t0 = performance.now();
+      const tDica = setInterval(() => {
+        if (!vivo) return clearInterval(tDica);
+        if (performance.now() - t0 < 6500 || painelAberto() || interacao.vm()?.mensagem) return;
+        clearInterval(tDica);
+        interacao.avisar(toque ? 'Segure o dedo na tela: informação do que está na mira · ☰ → Caderno' : 'H: informação do que está na mira · C: caderno', 5000);
+      }, 1000);
+    }
     if (primeiraVez && !toque) {
       rodape.hidden = false;
       setTimeout(() => (rodape.hidden = true), 9000);
@@ -337,6 +402,9 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     interacao,
     hud: hudLivre,
     menu,
+    // Rodada 18: caderno (C) e ajuda (H).
+    caderno: { aberto: () => caderno.aberto, abrir: (o) => caderno.abrir(o), fechar: () => caderno.fechar(), dados: () => caderno.caderno, total: () => caderno.total(), aba: () => caderno.aba, pagina: () => caderno.pagina },
+    ajuda: { aberta: () => ajuda.aberto, texto: () => ajuda.texto(), mostrar: (item) => mostrarAjuda(item ?? interacao.alvoAjuda()), fechar: () => ajuda.fechar(), alvo: () => interacao.alvoAjuda() },
     livre3d,
     estado: () => jogo.estado,
     faseAgora,
