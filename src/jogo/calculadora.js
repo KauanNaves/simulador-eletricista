@@ -25,7 +25,10 @@ export const secoesTabela = (regras) => Object.keys(regras.capacidadeConducaoA).
 export const capacidadeA = (regras, secao) => regras.capacidadeConducaoA[String(secao)] ?? null;
 /** Disjuntores comerciais dos circuitos (validados) e do geral (mais os que o jogo vende, ate 63 A). */
 export const disjuntoresCircuito = (regras) => [...regras.disjuntoresComerciaisA].sort((a, b) => a - b);
-export const disjuntoresGeral = (regras) => [...new Set([...regras.disjuntoresComerciaisA, ...(regras.livre?.disjuntoresA ?? [])])].sort((a, b) => a - b);
+export const disjuntoresGeral = (regras) => {
+  const c = regras.disjuntoresComerciaisA;
+  return [...new Set([...c, ...(regras.livre?.disjuntoresA ?? []).filter((a) => a > Math.max(...c))])].sort((a, b) => a - b);
+};
 
 /** Fator de agrupamento (NBR 5410 tab. 42) para n circuitos no mesmo eletroduto. */
 export function fatorAgrupamento(regras, n = 1) {

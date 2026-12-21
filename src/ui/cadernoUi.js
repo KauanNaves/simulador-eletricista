@@ -191,9 +191,9 @@ export function criarCadernoUi(raiz, { regras, fornecimento = () => 'bi127', cir
       const n = novaLinha(caderno, regras, forn(), { tipo: 'iluminacao' });
       if (n === caderno) return;
       const l = n.linhas.at(-1);
-      mudar(adicionarItem(n, regras, l.id, { atalho: 'lampada' }));
+      abertas.clear(); // so a linha nova fica aberta (a lista nao cresce na tela)
       abertas.add(l.id);
-      render();
+      mudar(adicionarItem(n, regras, l.id, { atalho: 'lampada' }));
     } }, '+ Circuito');
     const imp = h('button', { type: 'button', class: 'botao secundario pequeno cad-importar', title: 'Cria linhas com o que está ligado em cada disjuntor', onclick: () => {
       const r = importarDoQuadro(caderno, regras, forn(), circuitos());
@@ -213,11 +213,11 @@ export function criarCadernoUi(raiz, { regras, fornecimento = () => 'bi127', cir
     }
     const t = calcularTotal(caderno, regras, forn());
     rodape.hidden = false;
-    rodape.replaceChildren(
+    rodape.replaceChildren(...[
       h('div', { class: 'cad-total-linha', 'data-total': '' }, h('b', {}, `Marcadas: ${t.linhas}`), ` · ${num(t.potenciaW, 0)} W · ${num(t.correnteA)} A${t.geralA ? ` → geral 2P ${t.geralA} A` : ''}`),
       t.fases ? h('div', { class: `cad-total-fases${t.desequilibrioAlto ? ' alerta' : ''}` }, `F1 ${num(t.fases.F1.potenciaW, 0)} W (${num(t.fases.F1.correnteA)} A) · F2 ${num(t.fases.F2.potenciaW, 0)} W (${num(t.fases.F2.correnteA)} A) · desequilíbrio ${num(t.desequilibrioPct, 0)} %`) : null,
       ...t.avisos.map((a) => h('div', { class: 'cad-aviso' }, `⚠ ${a}`)),
-      h('div', { class: 'cad-nota' }, 'Só sugestão: nada aqui trava o jogo. Sem fator de demanda.'));
+      h('div', { class: 'cad-nota' }, 'Só sugestão: nada aqui trava o jogo. Sem fator de demanda.')].filter(Boolean));
   }
   function render() {
     if (el.hidden) return;
