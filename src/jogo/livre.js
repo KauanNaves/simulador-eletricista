@@ -924,9 +924,12 @@ export function energizar(estado, fase, regras) {
   return comEnergia(estado, (en) => {
     const componentes = { ...en.componentes };
     let padrao = en.padrao ?? 'ligado';
+    // Rodada 18: por que cada protecao desarmou (a ajuda H mostra): { motivo, entre, correnteA, residualMa }.
+    const motivos = { ...(en.motivos ?? {}) };
     for (const d of r.desarmes) {
       if (d.protecaoId === PADRAO_LIVRE) padrao = 'desarmado';
       else componentes[d.protecaoId] = 'desarmado';
+      motivos[d.protecaoId] = { motivo: d.motivo, entre: d.entre ?? null, correnteA: d.correnteA ?? null, residualMa: d.residualMa ?? null };
     }
     const queimados = { ...(en.queimados ?? {}) };
     for (const q of queimas) queimados[q.pontoId] = { tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV };
@@ -938,7 +941,7 @@ export function energizar(estado, fase, regras) {
       const d = r.desarmes[r.desarmes.length - 1];
       ultimo = { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) };
     }
-    return { ...en, padrao, componentes, queimados, eventos: (en.eventos ?? 0) + r.desarmes.length + queimas.length, ultimo };
+    return { ...en, padrao, componentes, queimados, motivos, eventos: (en.eventos ?? 0) + r.desarmes.length + queimas.length, ultimo };
   });
 }
 
