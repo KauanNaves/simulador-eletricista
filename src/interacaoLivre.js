@@ -7,10 +7,9 @@
 //   perto (close) | desencapador/chave/etiqueta -> close com a ferramenta | marreta -> abre a parede (caixa 4x2) |
 //   remover -> tira o que esta na mira. E = montar de perto. Ctrl+Z desfaz. Tab/I material, F inspecao.
 import {
-  catalogoLivre, colocarPonto, colocarComponente, passarFio, removerPontoLivre, removerEletrodutoLivre, removerComponenteLivre,
+  catalogoLivre, colocarPonto, colocarComponente, passarFio,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
-  BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, removerQuadroLivre, geralDoQuadro,
-  removerFio, resolverLivre, pressionarPulsador,
+  BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, geralDoQuadro, resolverLivre, pressionarPulsador,
 } from './jogo/livre.js';
 import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
@@ -18,12 +17,14 @@ import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
 import { montagemDe, QUADRO, colocarEmenda } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
-import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda, fioDaPonta } from './jogo/etiquetas.js';
+import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda } from './jogo/etiquetas.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 import { alvosDoItem, tirarDanificado, reporDanos, nomeDaPeca, textoDano, fraseDano, danoDe, precoDaPeca } from './jogo/danos.js';
+import { planoDeRemocao } from './jogo/remover.js';
 import { RAIO_JOGADOR_CM } from './cena/controles.js';
 
 const LIMITE_DESFAZER = 60;
+const CONFIRMA_MS = 4000; // Remover: tempo para o 2o clique quando sai mais de uma coisa
 const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta', multimetro: 'multimetro', detector: 'detector' };
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -297,49 +298,36 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     avisar(preco ? `${nome}: peça nova no lugar (R$ ${preco}).` : `Saiu: ${nome}. ${k.startsWith('cx-') ? 'A caixa e os fios ficaram: escolha a peça nova no Material e mire na caixa.' : 'Agora ponha outro.'}`, 4200);
   }
 
+  /** Rodada 24: o item exato na mira do Remover (barramento, pente e tampa cega inclusive). */
+  const itemARemover = () => (alvo?.peca && !alvo.fioPonta ? { ...alvo.peca } : itemMirado());
+  const NOMES_PECA = { barramento: 'Barramento', pente: 'Pente', cega: 'Tampa cega' };
+  function nomeARemover(item, plano) {
+    if (NOMES_PECA[item.tipo]) return `${NOMES_PECA[item.tipo]} ${item.id}`;
+    if (item.tipo === 'componente') return nomeDaPeca(estado(), item.id, regras);
+    if (item.tipo === 'caixa' && plano.tipo === 'caixa') return 'Caixa vazia';
+    if (item.tipo === 'caixa') return nomeItem(estado(), item).split(' · ')[0];
+    return dicaComEtiqueta(estado(), item);
+  }
+  const confirmando = (plano) => ui.confirmaRemocao?.chave === plano.chave && performance.now() < ui.confirmaRemocao.ate;
   function removerMirado() {
     if (!alvo) return avisar('Mire no que quer tirar.', 1400);
     const queimada = danoMirado();
     if (queimada) return removerQueimado(queimada);
     if (alvo.acionar === PADRAO_LIVRE || alvo.tipo === 'padrao') return avisar('O padrão de entrada é da concessionária: não sai.', 1600);
-    if (alvo.acionar) {
-      if (obra(removerComponenteLivre, alvo.acionar)) {
-        som?.tocar('encaixe');
-        avisar(`${alvo.acionar} tirado do quadro.`, 1400);
-      }
-      return;
+    // Rodada 24 (pedido do Kauan): sai SO o item apontado. O que leva outras coisas junto pede um 2o clique no mesmo item.
+    const item = itemARemover();
+    const plano = planoDeRemocao(estado(), item);
+    if (!plano) return avisar('Aqui não tem o que tirar.', 1200);
+    const nome = nomeARemover(item, plano);
+    if (plano.leva && !confirmando(plano)) {
+      ui.confirmaRemocao = { chave: plano.chave, ate: performance.now() + CONFIRMA_MS };
+      som?.tocar('encaixe', { volume: 0.2 });
+      return avisar(`${nome}: sai junto com ${plano.leva}. ${tx('Clique', 'Toque')} de novo para tirar tudo.`, CONFIRMA_MS);
     }
-    if (alvo.fioPonta) {
-      // Rodada 13 (pedido do Kauan): o fio sai sozinho, inteiro (as duas pontas, as ligacoes e a etiqueta).
-      const nome = dicaComEtiqueta(estado(), { tipo: 'fio', id: alvo.fioPonta });
-      if (obra(removerFio, fioDaPonta(alvo.fioPonta))) {
-        som?.tocar('encaixe');
-        avisar(`${nome} removido (as duas pontas). Ctrl+Z desfaz.`, 2000);
-      }
-      return;
-    }
-    if (alvo.tipo === 'eletroduto') {
-      const n = estado().livre.fios.filter((f) => f.eletrodutos.includes(alvo.id)).length;
-      if (obra(removerEletrodutoLivre, alvo.id)) avisar(`Eletroduto ${alvo.id} removido${n ? ` (com ${n} fio${n > 1 ? 's' : ''})` : ''}.`, 1600);
-      return;
-    }
-    const no = noMirado();
-    if (no === QUADRO_ID && estado().livre?.quadro) {
-      if (obra(removerQuadroLivre)) {
-        som?.tocar('encaixe');
-        avisar('Quadro removido (com os disjuntores, os conduítes que chegam nele e os fios). Ctrl+Z desfaz.', 2400);
-      }
-      return;
-    }
-    if (no && no !== QUADRO_ID && no !== PADRAO_ID) {
-      const p = pontoDaCaixa(no);
-      if (p && obra(removerPontoLivre, p.id)) {
-        som?.tocar('encaixe');
-        avisar(`${NOME_PONTO[p.tipo] ?? 'Caixa'} removid${p.tipo === 'caixa' ? 'a' : 'o'}.`, 1400);
-      }
-      return;
-    }
-    avisar('Aqui não tem o que tirar.', 1200);
+    ui.confirmaRemocao = null;
+    if (!obra(plano.aplicar)) return;
+    som?.tocar('encaixe');
+    avisar(`Saiu: ${nome}${plano.leva ? ` (com ${plano.leva})` : ''}.${plano.fica ? ` ${plano.fica[0].toUpperCase()}${plano.fica.slice(1)}.` : ''} Ctrl+Z desfaz.`, 2400);
   }
 
   function colocarItemPonto(it) {
@@ -705,12 +693,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     }
     if (f === 'remover') {
       if (alvo?.acionar === PADRAO_LIVRE || alvo?.tipo === 'padrao') return { texto: 'O padrão de entrada é da concessionária' };
-      if (alvo?.acionar) return { texto: `${clique}: tira ${alvo.acionar} do quadro`, erro: true };
-      if (alvo?.fioPonta) return { texto: `Remover: ${dicaComEtiqueta(estado(), { tipo: 'fio', id: alvo.fioPonta })}`, erro: true };
-      if (noMirado() === QUADRO_ID && estado().livre?.quadro) return { texto: `${clique}: tira o quadro (e o que está nele)`, erro: true };
-      if (alvo?.tipo === 'eletroduto') return { texto: `${clique}: tira o eletroduto ${alvo.id}`, erro: true };
-      const no = noMirado();
-      if (no && no !== QUADRO_ID) return { texto: `${clique}: tira a caixa (e o que liga nela)`, erro: true };
+      const item = itemARemover();
+      const plano = planoDeRemocao(estado(), item);
+      if (plano) return { texto: `Remover: ${nomeARemover(item, plano)}${plano.leva ? ` — leva junto ${plano.leva}` : plano.fica ? ` — ${plano.fica}` : ''}`, erro: true };
       return { texto: 'Remover: mire no que quer tirar' };
     }
     if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
@@ -743,7 +728,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const d = dicaBase(it, en);
     const item = itemMirado();
     if (!item || it?.dados?.ferramenta === 'etiqueta') return d;
-    if (item.tipo === 'fio' && d.texto.startsWith('Remover: ')) return d;
+    if (d.texto.startsWith('Remover: ')) return d;
     if (item.tipo === 'fio') return { ...d, texto: `${dicaComEtiqueta(estado(), item)}${d.texto ? ` — ${d.texto}` : ''}` };
     if (item.tipo === 'emenda') return { ...d, texto: `${dicaEmenda(estado(), item.id, regras)}${d.texto ? ` — ${d.texto}` : ''}` };
     const t = etiquetaDe(estado(), item);

@@ -531,7 +531,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
     } else if (id === 'remover-barramento' || id === 'remover-pente') {
       const lista = id === 'remover-barramento' ? d.barramentos : d.pentes;
-      const ultimo = lista?.find((k) => k.dano) ?? lista?.at(-1); // rodada 23: o queimado sai primeiro
+      const ultimo = lista?.find((k) => k.id === ui.pecaTocada) ?? lista?.find((k) => k.dano) ?? lista?.at(-1); // rodada 23: o queimado sai primeiro
       if (ultimo && aplicar(id === 'remover-barramento' ? removerBarramento : removerPente, ultimo.id)) {
         som.tocar('encaixe');
         avisar(`${id === 'remover-barramento' ? 'Barramento' : 'Pente'} ${ultimo.id} tirado${id === 'remover-barramento' ? ' (os fios dele ficam soltos)' : ''}. Ctrl+Z desfaz.`, 2000);
@@ -549,7 +549,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         avisar('Emendas guardadas na caixa (as ligações ficam).', 2000);
       }
     } else if (id === 'remover-emenda') {
-      const ultima = d.emendas?.find((k) => k.dano) ?? d.emendas?.at(-1); // rodada 23: a queimada sai primeiro
+      const ultima = d.emendas?.find((k) => k.id === ui.focoEmenda) ?? d.emendas?.find((k) => k.dano) ?? d.emendas?.at(-1); // rodada 24: a que esta em foco; // rodada 23: a queimada sai primeiro
       if (ultima && aplicar(removerEmenda, ui.onde, ultima.id)) {
         som.tocar('encaixe');
         avisar(`${ultima.tipo === 'conector' ? `Conector ${ultima.vias} vias` : 'Emenda torcida'} tirado da caixa (os fios ficam soltos).`, 2000);
@@ -740,6 +740,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const alvo = escolherAlvo(m3d.naTela(ui.onde), x, y, { ...ctx, raioPx: raioPx() });
     const g = gestoDoPressionar(alvo, ctx);
     if (!g) return;
+    // Rodada 24: 'Tirar barramento' e 'Tirar pente' agem na peca tocada por ultimo, nao na ultima colocada.
+    if (g.tipo === 'arrastarBarramento' || g.tipo === 'arrastarPente') ui.pecaTocada = g.id;
     close.arrastar.iniciar(m3d.alca, { som: false });
     ui.gesto = { ...g, alvo, x0: x, y0: y, t0: t ?? performance.now(), tPerf: performance.now(), movido: false, cliques: 0, snap: null, posicao: null };
     if (g.tipo === 'decape') selecionar(g.fio);

@@ -1030,6 +1030,33 @@ async function rabichoNoBocal(g, tag) {
   ok(await tem(), `${tag} remover fio: Ctrl+Z devolve o fio`);
   await sim((id) => window.sim.removerFio(id), extra);
   ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} rabicho: a lâmpada continua acesa`);
+  // Rodada 24: Remover tira so o item apontado. Bocal na mira: sai o bocal; caixa, conduites, fios e emendas ficam.
+  const conta = () => sim((cx) => { const e = window.sim.estado(); const c = e.montagem.caixas[cx]; return { modulo: !!c?.modulo, emendas: c?.emendas?.length ?? 0, fios: e.livre.fios.length, conduites: e.instalacao.eletrodutos.length, caixa: e.instalacao.caixas.some((k) => k.id === cx) }; }, cxL);
+  const c0 = await conta();
+  const mira = async () => { await g.olharPara(L.posicao, L.normal, 90); return sim(() => window.sim.dica()); };
+  const dMod = await mira();
+  await g.clicar();
+  const c1 = await conta();
+  ok(c0.modulo && !c1.modulo && c1.caixa && c1.fios === c0.fios && c1.conduites === c0.conduites && c1.emendas === c0.emendas, `${tag} remover: "${dMod}" tira só a peça (${JSON.stringify(c1)})`);
+  // Apontando o conduite com fio dentro (pelo estado: so o plano e a confirmacao): o 1o clique avisa e nao tira nada.
+  const el = await sim((cx) => { const k = window.sim.estado().instalacao.eletrodutos.find((x) => x.de === cx || x.ate === cx); return { id: k.id, caminho: k.caminho }; }, cxL);
+  const naParede = el.caminho.map((p, i) => [p, el.caminho[i + 1]]).find(([p, q]) => q && Math.abs(p.y - q.y) > 40 && p.normal);
+  if (naParede) {
+    const [p, q] = naParede;
+    await g.olharPara({ x: (p.x + q.x) / 2, y: 170, z: (p.z + q.z) / 2 }, p.normal, 90);
+    const alvoEl = await sim(() => window.sim.alvo());
+    if (alvoEl?.tipo === 'eletroduto') {
+      const antes = await conta();
+      await g.clicar();
+      ok(JSON.stringify(await conta()) === JSON.stringify(antes) && /sai junto com .*de novo para tirar tudo/.test(await sim(() => document.querySelector('.livre-dica')?.textContent ?? '')), `${tag} remover: conduíte com fio pede confirmação`);
+      await g.clicar();
+      ok((await conta()).conduites === antes.conduites - 1, `${tag} remover: o 2º clique tira o conduíte e os fios dele`);
+      await page.keyboard.press('Control+z');
+    } else nota(`remover: conduíte fora da mira (${JSON.stringify(alvoEl?.tipo)}); confirmação coberta em testes/remover.test.js`);
+  }
+  await page.keyboard.press('Control+z');
+  ok((await conta()).modulo, `${tag} remover: Ctrl+Z devolve a peça`);
+  ok((await sim(() => window.sim.energia().luzes)).includes(cxL.slice(3)), `${tag} remover: e a lâmpada volta a acender`);
 }
 
 /** Rodada 15: testador (correta / sem neutro), multimetro V~ e continuidade no close do quadro, detector no bocal. */

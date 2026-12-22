@@ -750,7 +750,10 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     // Emenda (rodada 12, conector ou torcida dentro da caixa): userData.emendaId ('<caixa>/<emenda>') num ancestral.
     let emenda = null;
     for (let o = h.object; o && emenda == null; o = o.parent) emenda = o.userData?.emendaId ?? null;
-    return { ...alvoBase, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance, acionar, fioPonta, emenda };
+    // Rodada 24: barramento, pente ou tampa cega do quadro ({ tipo, id }).
+    let peca = null;
+    for (let o = h.object; o && peca == null; o = o.parent) peca = o.userData?.pecaQuadro ?? null;
+    return { ...alvoBase, pos: { x: h.point.x / CM, y: h.point.y / CM, z: h.point.z / CM }, normal, distanciaM: h.distance, acionar, fioPonta, emenda, peca };
   }
 
   // Eletroduto aquecendo: vermelho-alaranjado pulsando.

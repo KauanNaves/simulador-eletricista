@@ -639,6 +639,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         if (reg) reg.peca.parent?.remove(reg.peca);
         const peca = tampaCega();
         peca.userData.componenteId = c.id;
+        peca.userData.pecaQuadro = { tipo: 'cega', id: c.id }; // rodada 24: a mira sabe em que peca do quadro bateu
         encaixarNoQuadro(qd, peca, c.posicao);
         reg = { peca, chave, posicao: c.posicao, largura: 1, cega: true };
         est.componentes.set(c.id, reg);
@@ -661,7 +662,10 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       pente.position.set(((x1 + x2) / 2) / 1000, (4.45 * CM), (TRILHO_ALTURA_CM + 2.4) * CM);
       qd.userData.referencia.add(pente);
       est.extras.push(pente);
-      if (livreQ && desc.pentes?.[i]) est.pentesObj.set(desc.pentes[i].id, pente);
+      if (livreQ && desc.pentes?.[i]) {
+        pente.userData.pecaQuadro = { tipo: 'pente', id: desc.pentes[i].id };
+        est.pentesObj.set(desc.pentes[i].id, pente);
+      }
     });
     // Barramentos: no Livre os do QDC somem (vem vazio) e entram os avulsos do jogador, na posicao escolhida.
     qd.userData.barraNeutro.visible = !livreQ;
@@ -674,6 +678,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       if (!reg || reg.chave !== chaveB || (reg.peca.userData.derretida && !b.dano)) {
         if (reg) reg.peca.parent?.remove(reg.peca);
         const peca = barramento({ tipo: b.tipo, furos: b.furos });
+        peca.userData.pecaQuadro = { tipo: 'barramento', id: b.id };
         peca.position.set((b.pos.x / 10) * CM, (b.pos.y / 10 + 0.85) * CM, -0.7 * CM);
         qd.userData.referencia.add(peca);
         reg = { peca, chave: chaveB };

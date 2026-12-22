@@ -488,3 +488,11 @@ Coloque uma porta para que o jogador não fique tão preso, deixe a opção de a
   Save: mesma versão, só com chaves novas e `energia.desligados` (opcional).
 - **Sem 3D**: o aparelho é só simulado (decisão do Kauan: nada físico no cômodo). O que está ligado aparece no menu e na dica da mira.
 - **e2e**: `SO_R23=1 node testes/e2e/livre.e2e.mjs pc|toque`. Dev: `sim.aparelhos.plugar('p3', 'geladeira')`.
+
+## Rodada 24: Remover tira só o item apontado
+- `planoDeRemocao(estado, item)` (`src/jogo/remover.js`): fio, emenda, disjuntor/DR, barramento, pente, tampa cega e módulo saem
+  sozinhos. Na caixa com módulo sai o módulo; caixa, conduítes, fios e emendas ficam.
+- O que não sai sozinho (conduíte com fio, caixa já sem módulo mas com ligações, quadro com peças) devolve `leva`: o 1º clique
+  avisa o que vai junto e o 2º, no mesmo item em até 4 s, tira.
+- A mira identifica as peças do quadro por `userData.pecaQuadro`. No close, "Tirar emenda" age no conector em foco; "Tirar
+  barramento" e "Tirar pente", na peça tocada por último.
