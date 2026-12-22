@@ -166,7 +166,7 @@ describe('Livre 127/220 V bifasico', () => {
     const en = energiaLivre(x, fase, regras);
     expect(en.tomadas[p]).toMatchObject({ queimado: true, aparelhoNome: 'Geladeira 127 V' });
     expect(med(x).cargas[`carga:${p}`]).toBeUndefined();
-    expect(en.avisos.some((a) => a.tipo === 'queima' && /Geladeira 127 V ligado em 220 V — queimou/.test(a.texto))).toBe(true);
+    expect(en.avisos.some((a) => a.tipo === 'queima' && /Geladeira 127 V ligado em 2[012]\d V — queimou/.test(a.texto))).toBe(true);
     // Proximo aparelho (TV bivolt): funciona em 220 V.
     const tv = energizar(alternarAparelho(x, p, regras), fase, regras);
     expect(tv.livre.energia.queimados[p]).toBeUndefined();

@@ -10,7 +10,7 @@
 //   condutores: [{ id, a, b, izA?, ohm?, ideal?, aberto? }], // ideal: mesma peca de metal (barramento, pente): junta os nos
 //   chaves: [{ id, a, b, fechada, ohm? }],                 // contatos (disjuntor, DR, interruptor); a = entrada
 //   cargas: [{ id, a, b, potenciaW, tensaoNominalV?, fp?, fatorPartida? }],
-//     // tensaoNominalV: 127 | 220 (impedancia constante: P = V²/R) | 'bivolt' (fonte eletronica: potencia constante)
+//     // tensaoNominalV: 127 | 220 (impedancia constante: P = V²/R) | 'bivolt' ou classe 'eletronico' (potencia constante)
 //   protecoes: [{ id, chaves: [ids], correnteA?, curva?, capacidadeA?, sensibilidadeMa? }],
 // }
 // opcoes: { desarmadas, tensaoNominalV (padrao: maior fixo), tensaoAcesaFrac (0,85), maxIteracoes (16), tensoesBivolt
@@ -192,10 +192,13 @@ export function resolverRede(rede, opcoes = {}) {
   const metal = [...r.condutores.filter((c) => !c.ideal && !c.aberto), ...r.chaves].map((e) => ({ id: e.id, a: uf.achar(e.a), b: uf.achar(e.b), g: 1 / Math.max(OHM_MIN, Number(e.ohm) || 0), h: 0 }));
   const idsChaves = new Set(r.chaves.map((c) => c.id));
   const cargas = r.cargas.map((c) => {
-    const eletronica = c.tensaoNominalV === 'bivolt';
+    const ehBivolt = c.tensaoNominalV === 'bivolt';
+    const eletronica = ehBivolt || c.classe === 'eletronico';
     const vn = Number(c.tensaoNominalV) > 0 ? Number(c.tensaoNominalV) : Vn;
     const fp = c.fp > 0 && c.fp <= 1 ? c.fp : 1;
-    return { c, a: uf.achar(c.a), b: uf.achar(c.b), eletronica, vn, P: (Number(c.potenciaW) || 0) * (c.fatorPartida > 1 ? c.fatorPartida : 1), tan: Math.sqrt(1 - fp * fp) / fp, vRef: eletronica ? maisPerto(Vn) : vn };
+    // Fonte de uma tensao so (cooktop de inducao): segura a potencia de 85 a 120 % da nominal.
+    const lim = ehBivolt ? faixa : { minV: vn * fracAcesa, maxV: vn * 1.2 };
+    return { c, a: uf.achar(c.a), b: uf.achar(c.b), eletronica, ehBivolt, lim, vn, P: (Number(c.potenciaW) || 0) * (c.fatorPartida > 1 ? c.fatorPartida : 1), tan: Math.sqrt(1 - fp * fp) / fp, vRef: ehBivolt ? maisPerto(Vn) : vn };
   });
   const temEletronica = cargas.some((k) => k.eletronica && k.P > 0);
 
@@ -209,7 +212,7 @@ export function resolverRede(rede, opcoes = {}) {
       let muda = 0;
       for (const k of cargas) {
         if (!k.eletronica || !V.has(k.a) || !V.has(k.b)) continue;
-        const alvo = Math.min(faixa.maxV, Math.max(faixa.minV, abs(subtrair(V.get(k.a), V.get(k.b)))));
+        const alvo = Math.min(k.lim.maxV, Math.max(k.lim.minV, abs(subtrair(V.get(k.a), V.get(k.b)))));
         muda = Math.max(muda, Math.abs(alvo - k.vRef));
         k.vRef = it < 5 ? alvo : (alvo + k.vRef) / 2; // amortece (duas fontes em serie com o neutro interrompido)
       }
@@ -281,12 +284,12 @@ export function resolverRede(rede, opcoes = {}) {
     const i = cx(d.re * g - d.im * h, d.re * h + d.im * g);
     sai(k.a, i);
     sai(k.b, cx(-i.re, -i.im));
-    const nominalV = k.eletronica ? maisPerto(v > 1 ? v : Vn) : k.vn;
-    const min = (k.eletronica ? Math.min(...bivolt) : k.vn) * fracAcesa;
+    const nominalV = k.ehBivolt ? maisPerto(v > 1 ? v : Vn) : k.vn;
+    const min = (k.ehBivolt ? Math.min(...bivolt) : k.vn) * fracAcesa;
     res.cargas[k.c.id] = {
       tensaoV: v, correnteA: abs(i), va: va ? abs(va) : null, vb: vb ? abs(vb) : null, nominalV,
-      ligada: v >= min, potenciaW: g * v * v, brilho: k.eletronica ? (v >= min ? 1 : Math.min(1, (v / Math.min(...bivolt)) ** 2)) : Math.min(1, (v / k.vn) ** 2),
-      sobretensao: v > (k.eletronica ? Math.max(...bivolt) : k.vn) * fracQueima, fraca: v > 1 && v < min, partindo: k.c.fatorPartida > 1,
+      ligada: v >= min, potenciaW: g * v * v, brilho: k.ehBivolt ? (v >= min ? 1 : Math.min(1, (v / Math.min(...bivolt)) ** 2)) : Math.min(1, (v / k.vn) ** 2),
+      sobretensao: v > (k.ehBivolt ? Math.max(...bivolt) : k.vn) * fracQueima, fraca: v > 1 && v < min, partindo: k.c.fatorPartida > 1,
     };
   }
   for (const n of Object.keys(fixos)) res.correnteFixos[n] = abs(saida.get(uf.achar(n)) ?? cx());

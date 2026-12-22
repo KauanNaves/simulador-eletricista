@@ -241,6 +241,10 @@ describe('fisica no tempo (casa)', () => {
     expect(comMotor('B', 12)[0].livre.energia.componentes[q]).toBe('desarmado');
     expect(comMotor('C', 12)[0].livre.energia.componentes[q]).toBe('ligado');
   });
+  it('classe eletronico de uma tensao so mantem a potencia', () => {
+    const r = resolverRede({ fixos: { 'REDE:F': 127, 'REDE:N': 0 }, chaves: [{ id: 'q', a: 'REDE:F', b: 'X', fechada: true, ohm: 0.5 }], cargas: [{ id: 'I', a: 'X', b: 'REDE:N', potenciaW: 1270, tensaoNominalV: 127, classe: 'eletronico' }] });
+    expect(r.cargas.I.potenciaW).toBeCloseTo(1270, 0); // fonte eletronica de uma tensao so tambem segura a potencia
+  });
   it('save: a termica vai junto; sem ela, tudo a temperatura ambiente', () => {
     const loja = new Map();
     const st = { getItem: (k) => loja.get(k) ?? null, setItem: (k, v) => loja.set(k, v) };

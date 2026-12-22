@@ -48,7 +48,7 @@ export function medirContinuidade(med, noA, noB, opcoes) {
   const chaves = (rede.chaves ?? []).map((c) => ({ ...c, fechada: !!med.chaves?.[c.id]?.fechada }));
   const Vn = med.opcoes?.tensaoNominalV ?? Math.max(1, ...Object.values(rede.fixos ?? { x: 220 }).map(Math.abs));
   // Fonte eletronica (bivolt) lida como a resistencia da potencia dela na tensao da rede (o multimetro poe ~1 V).
-  const cargas = (rede.cargas ?? []).map((c) => ({ ...c, fatorPartida: 1, tensaoNominalV: Number(c.tensaoNominalV) > 0 ? c.tensaoNominalV : med.cargas?.[c.id]?.nominalV }));
+  const cargas = (rede.cargas ?? []).map((c) => ({ ...c, fatorPartida: 1, classe: 'resistivo', tensaoNominalV: Number(c.tensaoNominalV) > 0 ? c.tensaoNominalV : med.cargas?.[c.id]?.nominalV }));
   const r = resolverRede({ fixos: { [noA]: 1, [noB]: 0 }, condutores: rede.condutores ?? [], chaves, cargas, protecoes: [] }, { tensaoNominalV: Vn, maxIteracoes: 1 });
   if (r.curtoIdeal) return fim(0); // a mesma peca de metal
   // Rodada 23: o fio e o contato tem resistencia; o visor so mostra decimos (um fio bom le 0,0).

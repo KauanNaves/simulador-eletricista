@@ -14,7 +14,10 @@ cada valor novo vira item no `VALIDACAO.md`. Nada de Date.now()/Math.random() na
 `{ id, nome, categoria, potenciaW, tensaoV: 127|220|'bivolt', fp (0..1, padrão 1), partida: { fator, segundos } | null,
 classe: 'resistivo'|'motor'|'eletronico', plugue: 10|20, terra: bool, preco }`
 - Campos ausentes têm padrão (fp 1, sem partida): A não depende de C ter terminado.
-- `energia.aparelhos[pontoId]` continua guardando o id (saves antigos valem).
+- `energia.aparelhos[chave]` guarda o id (saves antigos valem). Chave: `p3` (a tomada; na dupla, a de cima), `p3#2` (a de
+  baixo da dupla), `p3/1` (1ª tomada do benjamim/extensão ligado em `p3`). A carga na rede é `carga:<chave>` e
+  `energia.queimados` usa a mesma chave; `energia.desligados[chave]` = na tomada, mas desligado no botão. `pontoDaChave`
+  (`src/jogo/aparelhos.js`) devolve o ponto.
 
 ## Estado físico (A cria, B consome)
 `energia.termica = { fios: { [fioId]: tempC }, bornes: { [borneId]: tempC }, protecoes: { [id]: aquecimento 0..1 } }`
@@ -37,7 +40,7 @@ e o material novo entra no custo. Ctrl+Z não desfaz dano.
 - Ouvir na partida: `ouvintesFisica.add((eventos, estado) => ...)` em `partidaLivre.js` (`sim.fisica.ao` no debug; `sim.fisica.avancar(s)`
   adianta o tempo num e2e). O tique que só muda temperatura usa `jogo.trocarEmSilencio`: **não** chama os ouvintes de `assinar`.
 - Dados: `desarme` `{ motivo, entre, correnteA, residualMa, magnetico, partida, lugares }`; fio `{ tempC, correnteA }`; borne
-  `{ tempC, correnteA, onde }`; `protecao-danificada` causa `curto` ou `borne-queimado`; `carga-queimada` (alvo = pontoId)
-  `{ tensaoV, nominalV, aparelhoId }`. No disparo de um curto, fio e borne trazem só `tempC`.
+  `{ tempC, correnteA, onde }`; `protecao-danificada` causa `curto` ou `borne-queimado`; `carga-queimada` (alvo = chave da tomada)
+  `{ tensaoV, nominalV, pontoId, aparelhoId }`. No disparo de um curto, fio e borne trazem só `tempC`.
 - `livre.danos[fioId].tipo === 'fio-rompido'` já abre o circuito em `redeDoLivre`. Peça trocada: chame `esquecerFisica(estado, alvo)`
   (`livre.js`), porque o módulo novo na mesma caixa tem os mesmos ids de borne.

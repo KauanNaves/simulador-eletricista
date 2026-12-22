@@ -385,7 +385,7 @@ describe('arsenal: aparelhos na tomada', () => {
       x = alternarAparelho(x, r.pontoId, regras);
       const t = energiaLivre(x, fase, regras).tomadas[r.pontoId];
       vistos.push(t.aparelho ? `${t.aparelhoId}:${t.potenciaW}` : 'nenhum');
-      if (t.aparelhoId === 'micro-ondas') expect(resolverLivre(x, fase, regras).cargas[`carga:${r.pontoId}`].correnteA * 220).toBeCloseTo(1194, 0);
+      if (t.aparelhoId === 'micro-ondas') expect(resolverLivre(x, fase, regras).cargas[`carga:${r.pontoId}`]).toMatchObject({ ligada: true, partindo: true }); // rodada 23: comeca partindo;
       if (t.aparelhoId === 'ar') expect(inspecionarLivre(x, fase, regras).some((k) => /pede tomada de 20 A/.test(k.texto))).toBe(true);
     }
     expect(vistos).toEqual(['geladeira:150', 'tv:100', 'ferro:1000', 'micro-ondas:1200', 'ar:1000', 'nenhum']);

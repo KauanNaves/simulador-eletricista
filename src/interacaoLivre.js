@@ -27,7 +27,7 @@ const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'et
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {} }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {}, aoTomada = null }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -217,7 +217,18 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     avisar(r.aberta ? 'Porta aberta.' : 'Porta fechada.', 900);
   }
 
-  /** Mao: aciona disjuntor / interruptor / aparelho; senao entra no close da caixa ou do quadro. */
+  /**
+   * Rodada 23: a tomada na mira ({ ponto, chave }) ou null. Na dupla vale a metade mirada; no conjunto interruptor +
+   * tomada, a parte de cima e do interruptor.
+   */
+  function tomadaMirada(no, mod, p) {
+    const baixo = Number.isFinite(alvo?.pos?.y) && alvo.pos.y < p.posicao.y;
+    if (mod?.tipo === 'tomada') return { ponto: p, chave: p.id };
+    if (mod?.tipo === 'tomada-dupla') return { ponto: p, chave: baixo ? `${p.id}#2` : p.id };
+    return mod?.tipo === 'interruptor-tomada' && alvo?.pos?.y < p.posicao.y + 0.6 ? { ponto: p, chave: p.id } : null;
+  }
+
+  /** Mao: aciona disjuntor / interruptor, abre o menu de aparelhos da tomada; senao entra no close da caixa ou do quadro. */
   function usarMao() {
     if (porta) return alternarPortaMirada();
     if (alvo?.acionar) {
@@ -243,23 +254,22 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         setTimeout(() => jogo.aplicar(pressionarPulsador, p.id, false), 1200);
         return;
       }
+      const tomada = aoTomada && tomadaMirada(no, mod, p);
+      if (tomada) return void aoTomada(tomada.ponto.id, tomada.chave);
       if (mod?.tipo === 'campainha') return avisar('Campainha: toca quando recebe tensão — aperte o botão de campainha.', 1800);
       if (mod?.tipo.startsWith('interruptor')) {
         jogo.aplicar(alternarInterruptorLivre, p.id);
         som?.tocar('interruptor');
         return;
       }
-      if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla' || mod?.tipo === 'chuveiro') {
+      if (mod?.tipo === 'chuveiro') {
         const ev0 = estado().livre?.energia?.eventos ?? 0;
-        jogo.aplicar(alternarAparelho, p.id, regras);
+        jogo.aplicar(alternarAparelho, p.id);
         const en = energiaLivre(estado(), fase, regras);
         if ((estado().livre?.energia?.eventos ?? 0) > ev0) return void som?.tocar('interruptor'); // queimou/desarmou: o aviso do evento fica
-        const t = en.tomadas[p.id];
-        const ligado = mod.tipo !== 'chuveiro' ? t?.aparelho : en.chuveiros[p.id]?.aparelho;
+        const c = en.chuveiros[p.id];
         som?.tocar('interruptor');
-        // Rodada 16: cada clique troca o aparelho (geladeira, TV, ferro, micro-ondas, ar) e depois tira da tomada.
-        const fraco = mod.tipo !== 'chuveiro' ? t?.fraco : en.chuveiros[p.id]?.morno;
-        avisar(mod.tipo !== 'chuveiro' ? (ligado ? `${t.aparelhoNome ?? 'Aparelho'} (${t.potenciaW ?? 600} W) na tomada${fraco ? ` — fraco: só ${Math.round(t.tensaoV)} V` : ''} — ${tx('clique', 'Usar')} de novo troca.` : 'Tomada sem aparelho.') : (ligado ? (fraco ? 'Chuveiro ligado, mas morno (tensão abaixo da dele).' : 'Chuveiro ligado.') : 'Chuveiro desligado.'), 1800);
+        avisar(c?.aparelho ? (c.morno ? 'Chuveiro ligado, mas morno (tensão abaixo da dele).' : 'Chuveiro ligado.') : 'Chuveiro desligado.', 1600);
         return;
       }
       entrarClose(no);
@@ -521,7 +531,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (u?.motivo === 'queima') {
         // Rodada 17: tensao errada (127 V ligado em 220 V): faisca, estalo e o aparelho para.
         som?.tocar('faisca');
-        const q = energiaLivre(novo, fase, regras).avisos.find((a) => a.tipo === 'queima' && a.pontoId === u.pontoId);
+        const q = energiaLivre(novo, fase, regras).avisos.find((a) => a.tipo === 'queima' && a.chave === u.pontoId);
         avisar(q?.texto ?? `Queimou: ligado em ${u.tensaoV} V (ele é de ${u.nominalV} V).`, 4200);
       } else {
         som?.tocar('disjuntorDesarma');
@@ -655,14 +665,16 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       if (no && no !== QUADRO_ID) {
         const mod = moduloDe(no);
         const p = pontoDaCaixa(no);
-        if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
-        if (mod?.tipo === 'tomada' || mod?.tipo === 'tomada-dupla') {
-          const t = en.tomadas[p.id];
-          // Rodada 17: marcacao da tensao do circuito (127 V / 220 V) e o aparelho (fraco / queimado).
-          const marca = t?.marcacaoV ? ` ${t.marcacaoV} V` : '';
-          const ap = t?.queimado ? ` · ${t.aparelhoNome} queimado` : t?.aparelho ? ` · ${t.aparelhoNome ?? 'aparelho'}${t.fraco ? ' (fraco)' : ' ligado'}` : '';
-          return { texto: `Tomada${marca} · ${t?.tensaoV > 60 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${ap} — ${clique.toLowerCase()} troca o aparelho`, led: { ponto: p, ligado: t?.tensaoV > 60 } };
+        const tomada = tomadaMirada(no, mod, p);
+        if (tomada) {
+          // Rodada 17: marcacao da tensao do circuito (127 V / 220 V). Rodada 23: o que esta na tomada mirada.
+          const t = (en.tomadas[p.id]?.itens ?? []).find((k) => k.chave === tomada.chave);
+          const a = t?.aparelho;
+          const ap = !a ? '' : ` · ${a.nome}${a.adaptador ? ` (${t.bocas.filter((k) => k.aparelho).length} de ${a.bocas})` : a.queimado ? ' queimado' : !a.botao ? ' desligado' : a.fraco ? ' (fraco)' : a.ligada ? ' ligado' : ''}`;
+          const qual = mod.tipo === 'tomada-dupla' ? ` ${t?.nome.toLowerCase()}` : '';
+          return { texto: `Tomada${qual}${t?.marcacaoV ? ` ${t.marcacaoV} V` : ''} · ${t?.tensaoV > 60 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${ap} — ${clique.toLowerCase()} ${a ? 'mostra o aparelho' : 'escolhe um aparelho'}`, led: { ponto: p, ligado: t?.tensaoV > 60 } };
         }
+        if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
         if (mod?.tipo === 'chuveiro') {
           const c = en.chuveiros[p.id];
           return { texto: `Chuveiro ${c?.tensaoV ?? 220} V ${c?.queimado ? 'queimado (tensão errada)' : c?.ligado ? 'funcionando' : c?.morno ? 'morno (tensão baixa)' : 'sem energia'} — ${clique.toLowerCase()} liga/desliga` };

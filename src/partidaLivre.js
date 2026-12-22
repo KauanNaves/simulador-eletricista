@@ -6,6 +6,8 @@ import { avancarFisica } from './jogo/fisica.js';
 import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
   PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre, definirFornecimento, fornecimentoDe, dadosFornecimento, FORNECIMENTOS } from './jogo/livre.js';
+import { criarAparelhosUi } from './ui/aparelhosUi.js';
+import { plugarAparelho, tirarAparelho, ligarAparelho, aparelhoDaTomada, adaptadorDe } from './jogo/aparelhos.js';
 import { criarEscolhaFornecimento } from './ui/fornecimentoUi.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import * as montagem from './jogo/montagem.js';
@@ -187,12 +189,48 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     ajuda.mostrar(c, { chave: k, ...(pos ? { x: pos.x, y: pos.y } : {}) });
   }
   function painelAberto() {
-    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto || caderno.aberto;
+    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto || caderno.aberto || aparelhos.aberto;
   }
   function aoPainel(aberto) {
     if (aberto) cena.controles.soltar();
     cena.controles.ativo = jogo.estado.vista === 'primeira-pessoa' && !painelAberto();
   }
+
+  // Rodada 23: menu da tomada (a Mao na tomada abre). Plugar/tirar nao e obra: Ctrl+Z nao mexe nisso.
+  const aparelhos = criarAparelhosUi(raizHud, {
+    regras,
+    storage,
+    fornecimento: () => fornecimentoDe(jogo.estado),
+    dados: (pontoId) => energiaLivre(jogo.estado, fase, regras).tomadas[pontoId]?.itens ?? null,
+    aoAbrir: (v) => aoPainel(v),
+    aoFechar: (voltar) => voltar && !toque && !cena.close.ativo && cena.controles.travar(),
+    acoes: {
+      plugar(chave, id) {
+        const r = plugarAparelho(jogo.estado, chave, id, regras);
+        if (r.erro) return r.erro;
+        const antes = jogo.estado.livre.energia.eventos ?? 0;
+        jogo.aplicar((e) => plugarAparelho(e, chave, id, regras).estado);
+        som?.tocar('encaixe');
+        salvarDepois();
+        // Queimou ou desarmou: o aviso do evento fica na tela.
+        if ((jogo.estado.livre.energia.eventos ?? 0) === antes) {
+          const ap = aparelhoDaTomada(jogo.estado, chave, regras);
+          interacao.avisar(adaptadorDe(regras, id) ? `${ap.nome} na tomada.` : `${ap.nome} (${ap.potenciaW} W) na tomada.`, 1800);
+        }
+        return null;
+      },
+      tirar(chave) {
+        jogo.aplicar(tirarAparelho, chave);
+        som?.tocar('encaixe');
+        salvarDepois();
+      },
+      ligar(chave, v) {
+        jogo.aplicar(ligarAparelho, chave, v);
+        som?.tocar('interruptor');
+        salvarDepois();
+      },
+    },
+  });
 
   let montagemClose = null;
   // Visor da medicao (rodada 15): o mesmo painel no mundo e no close; trocar o modo tira as pontas de prova.
@@ -204,6 +242,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     painelAberto,
     montagem: () => montagemClose,
     etiquetas: editorEtiqueta,
+    aoTomada: (pontoId, chave) => aparelhos.abrir(pontoId, chave),
     aoPorta: () => salvarDepois(), // rodada 22: porta aberta/fechada fica salva com a casa
   });
   function alternarLanterna(v = !livre3d.lanterna) {
@@ -261,7 +300,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         e.preventDefault();
         return;
       }
-      if (editorEtiqueta.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo() || tut?.fecharFim()) {
+      if (editorEtiqueta.fechar() || aparelhos.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo() || tut?.fecharFim()) {
         e.preventDefault();
         aoPainel(false);
       }
@@ -567,6 +606,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     escolhaFornecimento: { aberta: () => escolhaForn.aberto, abrir: (troca = false) => escolhaForn.abrir({ troca, atual: fornecimentoDe(jogo.estado) }) },
     interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),
     aparelho: (pontoId) => jogo.aplicar(alternarAparelho, pontoId),
+    // Rodada 23: menu da tomada e plugar por codigo (chaves de src/jogo/aparelhos.js: 'p3', 'p3#2', 'p3/1').
+    aparelhos: { aberto: () => aparelhos.aberto, abrir: (pontoId, chave) => aparelhos.abrir(pontoId, chave), fechar: () => aparelhos.fechar(), plugar: (chave, id) => { let r = null; jogo.aplicar((e) => (r = plugarAparelho(e, chave, id, regras)).estado); return r.erro ?? 'ok'; }, tirar: (chave) => jogo.aplicar(tirarAparelho, chave), ligar: (chave, v) => jogo.aplicar(ligarAparelho, chave, v) },
     padrao: () => jogo.aplicar(alternarComponente, PADRAO_LIVRE),
     energia: () => energiaLivre(jogo.estado, fase, regras),
     circuitos: () => circuitosLivres(jogo.estado, fase, regras),

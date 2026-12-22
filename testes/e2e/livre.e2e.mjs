@@ -28,6 +28,9 @@
 //         vias e 10 pontas abre puxada (bancada); Guardar/Puxar; vias >= 44 px (toque) / 28 px (pc) e pontas >= 44 px
 //         no enquadramento padrao; foco num conector com os chips dos fios; 2 pontas pelos chips; Guardar na caixa; a
 //         lampada acende. CAPTURAS21=pasta: no maximo 2 (bancada no pc; foco num conector no toque).
+// Rodada 23 (pc e toque, por ultimo; SO_R23=1 roda so ela, SEM_R23=1 pula): menu da tomada na Casa pequena (127/220 V):
+//         a Mao abre o menu, busca e liga a geladeira, plugue de 20 A recusado na tomada de 10 A, tomada dupla com um em
+//         cada, desligar, tirar, Esc / tocar fora. CAPTURAS23=pasta: 2 (menu no pc; aparelhos no comodo).
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
 // Mira: o Playwright nao trava o ponteiro; a mira e forcada (sim.forcarMira) e o clique e sim.clicar()
 // (a mesma acao do mousedown com o mouse travado). Teclas (1-9, Tab, E, Esc) sao reais.
@@ -80,6 +83,13 @@ const foto21 = async (page, nome) => {
   if (!CAPTURAS21) return;
   await page.screenshot({ path: `${CAPTURAS21}/${nome}.png` });
   console.log(`  .. captura ${CAPTURAS21}/${nome}.png`);
+};
+const CAPTURAS23 = process.env.CAPTURAS23 || null; // rodada 23: no maximo 2 (menu da tomada e aparelhos no comodo, no pc)
+if (CAPTURAS23) mkdirSync(CAPTURAS23, { recursive: true });
+const foto23 = async (page, nome) => {
+  if (!CAPTURAS23) return;
+  await page.screenshot({ path: `${CAPTURAS23}/${nome}.png` });
+  console.log(`  .. captura ${CAPTURAS23}/${nome}.png`);
 };
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
@@ -1567,14 +1577,119 @@ async function bancadaNaOctogonal(g, tag) {
   ok(insp1 === 0, `${tag} r21: emendas guardadas → sem o aviso na Inspeção`);
 }
 
+/** Rodada 23: menu da tomada (aparelhos). */
+async function menuDaTomada(g, tag) {
+  const { page, sim, espera, toque } = g;
+  await page.goto(URL_JOGO);
+  await g.esperarSim();
+  await sim(() => { localStorage.clear(); localStorage.setItem('simulador-eletricista:dicas-vistas', '1'); });
+  await page.reload();
+  await g.esperarSim();
+  await g.botao('#botao-livre-pequena');
+  await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 });
+  await g.botao('.livre-fornecimento [data-fornecimento="bi127"]');
+  await sim(() => window.sim.forcarMira(true));
+  const { p10, pD } = await sim(() => {
+    const s = window.sim;
+    s.quadro(12, 200, 150, 326);
+    s.componente({ tipo: 'disjuntor', polos: 2, curva: 'C', correnteA: 40 });
+    s.componente({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 20 });
+    s.barramento('neutro', 8, 64, -110); s.barramento('terra', 8, 64, -140);
+    s.conduite('PD', [], 'QD', 32);
+    const e = ['preto', 'vermelho', 'azul-claro', 'verde-amarelo'].map((c) => s.fio(10, c, 'padrao', 'quadro'));
+    ['F', 'F2', 'N', 'PE'].forEach((b, i) => s.ligarPonta(`${e[i]}@padrao`, `mod:padrao:${b}`));
+    ['dj:Q1:in:1', 'dj:Q1:in:2', 'barra-neutro-B1:8', 'barra-terra-B2:8'].forEach((b, i) => s.ligarPonta(`${e[i]}@quadro`, b));
+    s.rabicho(6, 'preto', 'quadro', 'dj:Q1:out:1', 'dj:Q2:in');
+    let via = 1;
+    const nova = (chave, z, sufixos) => {
+      s.colocar(chave, 7.5, 60, z);
+      const id = s.estado().instalacao.pontos.at(-1).id, cx = `cx-${id}`;
+      s.conduite('QD', [], cx);
+      const f = s.fio(2.5, 'preto', 'quadro', cx), k = s.fio(2.5, 'azul-claro', 'quadro', cx);
+      s.ligarPonta(`${f}@quadro`, 'dj:Q2:out'); s.ligarPonta(`${k}@quadro`, `barra-neutro-B1:${via++}`);
+      s.ligarPonta(`${f}@${cx}`, `mod:${cx}:F${sufixos[0]}`); s.ligarPonta(`${k}@${cx}`, `mod:${cx}:N${sufixos[0]}`);
+      // Dupla: rabichos da tomada de cima para a de baixo (no maximo 2 fios por borne).
+      if (sufixos[1]) for (const [b, cor] of [['F', 'preto'], ['N', 'azul-claro']]) s.rabicho(2.5, cor, cx, `mod:${cx}:${b}1`, `mod:${cx}:${b}2`);
+      return id;
+    };
+    const r = { p10: nova('tomada-10', 415, ['']), pD: nova('tomada-dupla', 540, ['1', '2']) };
+    s.acionar('Q1'); s.acionar('Q2');
+    s.item('ferr:mao', 0); s.ferramenta(1);
+    return r;
+  });
+  const NX = { x: 1, y: 0, z: 0 };
+  const aberto = () => sim(() => window.sim.aparelhos.aberto());
+  const itens = (id) => sim((i) => window.sim.energia().tomadas[i].itens, id);
+  const mirar = (z, y = 60) => g.olharPara({ x: 7.5, y, z }, NX, 75);
+  await mirar(415);
+  const dica = await sim(() => window.sim.dica());
+  ok(/Tomada 127 V · 127 V ✓ — .*escolhe um aparelho/.test(dica), `${tag} r23: dica da tomada vazia ("${dica}")`);
+  await g.usar();
+  const n = await sim(() => document.querySelectorAll('.apar-menu [data-aparelho]').length);
+  ok((await aberto()) && n >= 27, `${tag} r23: Mão na tomada abre o menu com ${n} opções`);
+  if (toque) {
+    const baixos = await sim(() => [...document.querySelectorAll('.apar-menu button, .apar-menu input')].map((b) => [b.textContent, b.getBoundingClientRect()]).filter(([, q]) => q.height > 0 && (q.height < 43.5 || q.width < 43.5)).map(([t, q]) => `${t} ${q.width.toFixed(0)}x${q.height.toFixed(0)}`));
+    ok(!baixos.length, `${tag} r23: alvos do menu com pelo menos 44 px (${baixos.join(' | ')})`);
+  }
+  // Plugue de 20 A na tomada de 10 A: nao entra e o jogo diz por que.
+  await page.fill('.apar-busca', 'secador');
+  await g.botao('.apar-menu [data-aparelho="secador"]');
+  const erro = await sim(() => document.querySelector('.apar-erro')?.textContent ?? '');
+  ok(/plugue de 20 A/.test(erro) && (await aberto()) && !(await itens(p10))[0].aparelho, `${tag} r23: plugue de 20 A recusado ("${erro}")`);
+  await page.fill('.apar-busca', 'gelad');
+  await g.botao('.apar-menu [data-aparelho="geladeira"]');
+  let t = (await itens(p10))[0];
+  ok(!(await aberto()) && t.aparelho?.id === 'geladeira' && t.aparelho.ligada, `${tag} r23: geladeira ligada (${t.aparelho?.correnteA?.toFixed(2)} A) e o menu fechou`);
+  await mirar(415);
+  ok((await sim(() => window.sim.alvo()?.id ?? '')).includes(p10), `${tag} r23: com a geladeira ao lado, a mira continua na tomada`);
+  // Ocupada: desligar, ligar, trocar.
+  await g.usar();
+  await g.botao(`.apar-menu [data-chave="ligar-${p10}"]`);
+  t = (await itens(p10))[0];
+  ok(t.aparelho && !t.aparelho.botao && !t.aparelho.ligada, `${tag} r23: "Desligar" para a geladeira sem tirar da tomada`);
+  await g.botao(`.apar-menu [data-chave="ligar-${p10}"]`);
+  if (toque) await g.tocar({ x: 3, y: 200 }); else await page.keyboard.press('Escape');
+  ok(!(await aberto()), `${tag} r23: ${toque ? 'tocar fora' : 'Esc'} fecha o menu`);
+  // Dupla: a de cima e a de baixo, cada uma com o seu.
+  await mirar(540, 62.4);
+  await g.usar();
+  if (!toque) {
+    await espera(300);
+    await foto23(page, 'menu-pc');
+  }
+  await g.botao('.apar-menu [data-aparelho="tv"]');
+  await mirar(540, 57.6);
+  await g.usar();
+  await g.botao('.apar-menu [data-categoria="sala"]');
+  await g.botao('.apar-menu [data-aparelho="ventilador"]');
+  const d = await itens(pD);
+  ok(d[0].aparelho?.ligada && d[0].aparelho.id === 'tv' && d[1].aparelho?.id === 'ventilador' && d[1].aparelho.ligada, `${tag} r23: tomada dupla com ${d.map((k) => k.aparelho?.id).join(' e ')}`);
+  const v3 = await sim(() => window.sim.info().livre3d.aparelhos);
+  ok(v3.aparelhos === 3 && v3.acesos === 3, `${tag} r23: 3 aparelhos no cômodo, os 3 acesos (${JSON.stringify(v3)})`);
+  await sim(() => window.sim.posicionar(340, 470, 90, -10));
+  if (!toque) {
+    await espera(4500);
+    await foto23(page, 'aparelhos-comodo');
+  }
+  // Tirar.
+  await mirar(415);
+  await g.usar();
+  await g.botao(`.apar-menu [data-chave="tirar-${p10}"]`);
+  ok(!(await itens(p10))[0].aparelho && (await sim(() => window.sim.info().livre3d.aparelhos.aparelhos)) === 2, `${tag} r23: "Tirar" esvazia a tomada e a geladeira some`);
+  await g.botao('.apar-menu .apar-fechar');
+  ok(!(await aberto()), `${tag} r23: ✕ fecha o menu`);
+}
+
 try {
   const g = await abrirContexto(CENARIO === 'toque');
   try {
-    if (process.env.SO_R20 || process.env.SO_R21) nota(process.env.SO_R21 ? 'SO_R21: so a rodada 21' : 'SO_R20: so a rodada 20');
+    if (process.env.SO_R23) nota('SO_R23: so a rodada 23');
+    else if (process.env.SO_R20 || process.env.SO_R21) nota(process.env.SO_R21 ? 'SO_R21: so a rodada 21' : 'SO_R20: so a rodada 20');
     else if (CENARIO === 'pc') await cenarioPc(g).catch((e) => ok(false, `pc: exceção ${e.message.split('\n')[0]}`));
     else await cenarioToque(g).catch((e) => ok(false, `toque: exceção ${e.message.split('\n')[0]}`));
-    if (!process.env.SEM_R20 && !process.env.SO_R21) await casaPequenaEZoom(g, CENARIO).catch((e) => ok(false, `${CENARIO} r20: exceção ${e.message.split('\n')[0]}`));
-    if (!process.env.SEM_R21 && !process.env.SO_R20) await bancadaNaOctogonal(g, CENARIO).catch((e) => ok(false, `${CENARIO} r21: exceção ${e.message.split('\n')[0]}`));
+    if (!process.env.SEM_R20 && !process.env.SO_R21 && !process.env.SO_R23) await casaPequenaEZoom(g, CENARIO).catch((e) => ok(false, `${CENARIO} r20: exceção ${e.message.split('\n')[0]}`));
+    if (!process.env.SEM_R21 && !process.env.SO_R20 && !process.env.SO_R23) await bancadaNaOctogonal(g, CENARIO).catch((e) => ok(false, `${CENARIO} r21: exceção ${e.message.split('\n')[0]}`));
+    if (!process.env.SEM_R23 && !process.env.SO_R20 && !process.env.SO_R21) await menuDaTomada(g, CENARIO).catch((e) => ok(false, `${CENARIO} r23: exceção ${e.message.split('\n')[0]}`));
     ok(!g.erros.length, `${CENARIO}: sem erros na página (${g.erros.slice(0, 3).join(' | ')})`);
   } finally {
     await g.ctx.close();
