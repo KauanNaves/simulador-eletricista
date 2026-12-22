@@ -124,7 +124,7 @@ describe('Livre 127/220 V bifasico', () => {
   });
 
   it('lampada bivolt acende em 127 V; testador mostra 127 V na tomada', () => {
-    const { e, p } = pontoEm(casaBi(), 'luz-teto-led-9', POS.luz, { componente: C10 });
+    const { e, p } = pontoEm(casaBi(), 'luz-teto', POS.luz, { componente: C10 });
     expect(energiaLivre(e, fase, regras).luzes).toEqual([p]);
     const t = pontoEm(e, 'tomada-10', POS.tomada, { componente: C20, polo1: 2 });
     const tt = testarTomada(med(t.e), t.p);

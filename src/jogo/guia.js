@@ -273,7 +273,7 @@ function dadosCaixa(estado, fase, regras, cx, base) {
     }
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       const r = resolverLivre(estado, fase, regras).cargas[`carga:${p.id}`];
-      return { ...base, tipo: 'luz', potenciaW: Number(mod.potenciaW) || regras.livre.cargas.luzW, nominal: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt', tensaoV: r?.tensaoV > 20 ? Math.round(r.tensaoV) : null, ligada: !!r?.ligada, correnteA: r?.correnteA ?? null };
+      return { ...base, tipo: 'luz', potenciaW: Number(mod.potenciaW) || regras.livre.cargas.lampadaW, nominal: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt', tensaoV: r?.tensaoV > 20 ? Math.round(r.tensaoV) : null, ligada: !!r?.ligada, correnteA: r?.correnteA ?? null };
     }
     if (mod.tipo === 'chuveiro') {
       const ch = dadosChuveiro(mod, regras);

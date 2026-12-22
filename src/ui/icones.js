@@ -238,7 +238,7 @@ function iconeLuzTeto(prefixo, rotulo = null, plafon = false) {
   if (plafon) c += `<path d="M12 10h40q-2 12-20 12T12 10Z" fill="${s.lin('plafon', [[0, '#ffffff'], [1, '#ffe9a8']])}" stroke="#d9c27a" stroke-width="0.7"/>`;
   else c += '<path d="M31 10v4M33 10v4" stroke="#1f1f22" stroke-width="1"/>' + bulbo(s, 32, 25.5) + bocal(s, 32, 13.5, 12.5);
   // Rodada 16: potencia escolhida (LED/incandescente) na etiqueta.
-  if (rotulo) c += `<rect x="16" y="46" width="32" height="11" rx="2" fill="${/LED/.test(rotulo) ? '#1f6fb5' : '#9c5a17'}"/>` + texto(32, 54.2, rotulo, { tam: 6.5, cor: '#fff', peso: 800 });
+  if (rotulo) c += `<rect x="16" y="46" width="32" height="11" rx="2" fill="${/LED/.test(rotulo) ? '#1f6fb5' : '#9c5a17'}"/>` + texto(32, 54, rotulo, { tam: rotulo.length > 7 ? 5.6 : 6.5, cor: '#fff', peso: 800 });
   return s.fim(c);
 }
 
@@ -656,15 +656,15 @@ const PONTOS = {
   'espelho-cego': (p) => iconeCombinado('cego', p),
   'botao-campainha': (p) => iconeCombinado('pulsador', p),
   campainha: (p) => iconeCombinado('campainha', p),
-  'luz-teto': iconeLuzTeto,
-  'luz-teto-led-9': (p) => iconeLuzTeto(p, 'LED 9W'),
+  'luz-teto': (p) => iconeLuzTeto(p, 'LED 9W'),
   'luz-teto-led-12': (p) => iconeLuzTeto(p, 'LED 12W'),
   'luz-teto-led-15': (p) => iconeLuzTeto(p, 'LED 15W'),
-  'luz-teto-inc-60': (p) => iconeLuzTeto(p, '60 W'),
+  'luz-teto-inc-60-127': (p) => iconeLuzTeto(p, '60W 127V'),
+  'luz-teto-inc-60-220': (p) => iconeLuzTeto(p, '60W 220V'),
   'plafon-led-18': (p) => iconeLuzTeto(p, 'LED 18W', true),
   // Rodada 17: incandescente de uma tensao so e chuveiro 127/220 (a tensao na etiqueta).
-  'luz-teto-inc-127': (p) => iconeLuzTeto(p, '127 V'),
-  'luz-teto-inc-220': (p) => iconeLuzTeto(p, '220 V'),
+  'luz-teto-inc-127': (p) => iconeLuzTeto(p, '100W 127V'),
+  'luz-teto-inc-220': (p) => iconeLuzTeto(p, '100W 220V'),
   arandela: iconeArandela,
   chuveiro: (p) => iconeChuveiro(p, '220 V'),
   'chuveiro-127': (p) => iconeChuveiro(p, '127 V'),

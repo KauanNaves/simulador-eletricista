@@ -350,11 +350,12 @@ describe('arsenal: campainha', () => {
 });
 
 describe('arsenal: lampadas com potencia', () => {
-  it('a carga na rede e a potencia da lampada (LED 9 W, incandescente 60 W, plafon 18 W; sem potencia = 100 W)', () => {
+  it('a carga na rede e a potencia da lampada (LED 9 W, incandescente 60 W, plafon 18 W; sem potencia = LED 9 W)', () => {
     const { e, q, pI, pL, cxL } = montarLuz();
     const com = (mod) => ({ ...e, montagem: { ...e.montagem, caixas: { ...e.montagem.caixas, [cxL]: { ...e.montagem.caixas[cxL], modulo: mod } } } });
     const carga = (x) => circuitosLivres(ligarTudo(x, q, pI), fase, regras).find((c) => c.componenteId === q).cargaW;
-    expect(carga(e)).toBe(100);
+    expect(carga(e)).toBe(9);
+    expect(carga(com({ tipo: 'bocal' }))).toBe(9); // save antigo, sem potencia
     expect(carga(com({ tipo: 'bocal', potenciaW: 9, lampada: 'led' }))).toBe(9);
     expect(carga(com({ tipo: 'bocal', potenciaW: 60, lampada: 'incandescente' }))).toBe(60);
     const led = ligarTudo(com({ tipo: 'bocal', potenciaW: 9, lampada: 'led' }), q, pI);
@@ -362,7 +363,8 @@ describe('arsenal: lampadas com potencia', () => {
     expect(r.ligada).toBe(true);
     expect(r.correnteA * r.tensaoV).toBeCloseTo(9, 0);
     const cat = catalogoLivre(regras);
-    for (const id of ['ponto:luz-teto-led-9', 'ponto:luz-teto-led-12', 'ponto:luz-teto-led-15', 'ponto:luz-teto-inc-60', 'ponto:plafon-led-18']) expect(cat.find((i) => i.id === id)?.preco).toBeGreaterThan(0);
+    for (const id of ['ponto:luz-teto', 'ponto:luz-teto-led-12', 'ponto:luz-teto-led-15', 'ponto:luz-teto-inc-60-127', 'ponto:luz-teto-inc-60-220', 'ponto:plafon-led-18']) expect(cat.find((i) => i.id === id)?.preco).toBeGreaterThan(0);
+    for (const i of cat.filter((k) => k.dados?.modulo?.lampada === 'incandescente')) expect([127, 220]).toContain(i.dados.modulo.tensaoV); // nao existe incandescente bivolt
   });
 });
 

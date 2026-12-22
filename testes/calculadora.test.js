@@ -140,12 +140,12 @@ describe('calculadora: importar do quadro', () => {
     const { e, q } = montarLuz();
     const circs = circuitosDoQuadro(e, fase, regras);
     expect(circs).toHaveLength(1);
-    expect(circs[0]).toMatchObject({ componenteId: q, secaoMm2: 1.5, cargas: [{ tipo: 'luz', potenciaW: 100 }] });
+    expect(circs[0]).toMatchObject({ componenteId: q, secaoMm2: 1.5, cargas: [{ tipo: 'luz', potenciaW: 9 }] });
     let r = importarDoQuadro(criarCaderno(), regras, MONO, circs);
     expect(r).toMatchObject({ criadas: 1, atualizadas: 0 });
     const l = r.caderno.linhas[0];
     expect(l).toMatchObject({ tipo: 'iluminacao', tensaoV: 220, fase: 'F', somar: true, origem: { componenteId: q, instalado: { correnteA: 10, secaoMm2: 1.5, curva: 'C' } } });
-    expect(calcularLinha(l, regras).potenciaW).toBe(100);
+    expect(calcularLinha(l, regras).potenciaW).toBe(9);
     const cmp = compararInstalado(l, regras);
     expect(cmp).toMatchObject({ ok: true, disjuntor: '1P C10', secaoMm2: 1.5 });
     // O jogador edita (desmarca e poe mais carga); importar de novo atualiza a mesma linha e mantem o "somar".

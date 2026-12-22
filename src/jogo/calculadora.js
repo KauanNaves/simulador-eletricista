@@ -280,7 +280,7 @@ export function circuitosDoQuadro(estado, fase, regras) {
     for (const pid of c.pontos) {
       const mod = m.caixas[idCaixa(pid)]?.modulo;
       if (!mod) continue;
-      if (mod.tipo === 'bocal' || mod.tipo === 'plafon') cargas.push({ tipo: 'luz', nome: 'Lâmpada', potenciaW: Number(mod.potenciaW) || regras.livre.cargas.luzW });
+      if (mod.tipo === 'bocal' || mod.tipo === 'plafon') cargas.push({ tipo: 'luz', nome: 'Lâmpada', potenciaW: Number(mod.potenciaW) || regras.livre.cargas.lampadaW });
       else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') cargas.push({ tipo: 'tomada', nome: `Tomada ${mod.correnteA ?? 10} A`, potenciaW: regras.livre.cargas.tugVA, tomadaA: Number(mod.correnteA) || 10 });
       else if (mod.tipo === 'chuveiro') {
         const ch = dadosChuveiro(mod, regras);

@@ -271,7 +271,7 @@ poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` iten
   `pressionarPulsador`) e `campainha` (cigarra, carga de 8 W F–N; `energiaLivre().campainhas` e `som.tocar('campainha')`
   quando passa a ter tensão).
 - **Lâmpadas com potência**: `modulo.potenciaW` (+ `lampada: 'led'|'incandescente'`) nos pontos LED 9/12/15 W,
-  incandescente 60 W e plafon LED 18 W. Sem potência = **100 W** (a de antes, agora chamada "incandescente 100 W").
+  incandescente 60 W e plafon LED 18 W. Sem potência (saves antigos) = **LED 9 W** (rodada 25): incandescente só em 127 V ou 220 V.
 - **Aparelhos** (trocado pelo menu na rodada 23): a Mão na tomada passa por geladeira 150 W, TV 100 W, ferro 1000 W, micro-ondas 1200 W e ar-condicionado
   1000 W e volta a "sem aparelho" (`alternarAparelho(estado, id, regras)`, `aparelhoDaTomada`). `true` dos saves antigos
   = genérico de 600 VA. Ar-condicionado em tomada 10 A / circuito compartilhado: Inspeção.

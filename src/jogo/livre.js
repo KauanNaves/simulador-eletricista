@@ -111,17 +111,17 @@ export const PONTOS_LIVRES = Object.freeze({
   // Rodada 16 (arsenal): campainha = botao pulsador (4x2) + cigarra (4x2), que toca quando tem tensao.
   'botao-campainha': { nome: 'Botão de campainha (pulsador)', tipo: 'interruptor', caixa: '4x2', modulo: { tipo: 'pulsador' }, onde: 'parede' },
   campainha: { nome: 'Campainha (cigarra)', tipo: 'campainha', caixa: '4x2', modulo: { tipo: 'campainha' }, onde: 'parede' },
-  'luz-teto': { nome: 'Lâmpada no teto (incandescente 100 W)', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal' }, onde: 'laje' },
+  'luz-teto': { nome: 'Lâmpada LED 9 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 9, lampada: 'led' }, onde: 'laje' },
   // Rodada 16 (arsenal): lampada com potencia escolhida (a carga da rede e a potencia dela). Sem potencia = 100 W.
-  'luz-teto-led-9': { nome: 'Lâmpada LED 9 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 9, lampada: 'led' }, onde: 'laje' },
   'luz-teto-led-12': { nome: 'Lâmpada LED 12 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 12, lampada: 'led' }, onde: 'laje' },
   'luz-teto-led-15': { nome: 'Lâmpada LED 15 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 15, lampada: 'led' }, onde: 'laje' },
-  'luz-teto-inc-60': { nome: 'Lâmpada incandescente 60 W no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 60, lampada: 'incandescente' }, onde: 'laje' },
   'plafon-led-18': { nome: 'Plafon LED 18 W', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'plafon', potenciaW: 18, lampada: 'led' }, onde: 'laje' },
-  // Rodada 17 (127/220 V): incandescente de uma tensao so (as outras lampadas sao bivolt).
+  // Incandescente e sempre de uma tensao so; LED e plafon sao bivolt (nao existe incandescente bivolt).
+  'luz-teto-inc-60-127': { nome: 'Lâmpada incandescente 60 W 127 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 60, lampada: 'incandescente', tensaoV: 127 }, onde: 'laje' },
+  'luz-teto-inc-60-220': { nome: 'Lâmpada incandescente 60 W 220 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 60, lampada: 'incandescente', tensaoV: 220 }, onde: 'laje' },
   'luz-teto-inc-127': { nome: 'Lâmpada incandescente 100 W 127 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 100, lampada: 'incandescente', tensaoV: 127 }, onde: 'laje' },
   'luz-teto-inc-220': { nome: 'Lâmpada incandescente 100 W 220 V no teto', tipo: 'luz', caixa: 'octogonal', modulo: { tipo: 'bocal', potenciaW: 100, lampada: 'incandescente', tensaoV: 220 }, onde: 'laje' },
-  arandela: { nome: 'Arandela (lâmpada na parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal' }, onde: 'parede' },
+  arandela: { nome: 'Arandela LED 9 W (parede)', tipo: 'luz', caixa: '4x2', modulo: { tipo: 'bocal', potenciaW: 9, lampada: 'led' }, onde: 'parede' },
   // Rodada 17: chuveiro 220 V (o de antes: 5500 W; no bifasico liga em F1 + F2, sem neutro) ou 127 V (5400 W, F + N).
   chuveiro: { nome: 'Chuveiro 220 V (5500 W)', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro' }, onde: 'parede' },
   'chuveiro-127': { nome: 'Chuveiro 127 V (5400 W)', tipo: 'chuveiro', caixa: '4x2', modulo: { tipo: 'chuveiro', tensaoV: 127 }, onde: 'parede' },
@@ -166,7 +166,7 @@ export function precoPonto(p, regras) {
   const ac = (t) => (temEspelho(m.tipo) && m.tipo !== 'chuveiro' ? (cat.acabamento.suporte[t] ?? 0) + (cat.acabamento.espelho[t] ?? 0) : 0);
   let mod = 0;
   if (m.tipo === 'tomada') mod = cat.modulos.tomada.precoPorCorrente[m.correnteA] ?? 0;
-  else if (m.tipo === 'bocal' || m.tipo === 'plafon') mod = (cat.modulos[m.tipo]?.preco ?? 0) + (regras.livre?.precos?.lampadas?.[`${m.lampada ?? 'incandescente'}${m.potenciaW ?? 100}`] ?? regras.livre?.precos?.lampada ?? 0);
+  else if (m.tipo === 'bocal' || m.tipo === 'plafon') mod = (cat.modulos[m.tipo]?.preco ?? 0) + (regras.livre?.precos?.lampadas?.[`${m.lampada ?? 'led'}${m.potenciaW ?? 9}`] ?? regras.livre?.precos?.lampada ?? 0);
   else if (m.tipo === 'chuveiro') mod = (cat.modulos.chuveiro.preco ?? 0) + (regras.livre?.precos?.chuveiro ?? 0);
   else mod = regras.livre?.precos?.modulos?.[m.tipo] ?? cat.modulos[m.tipo]?.preco ?? 0;
   return caixa + mod + ac(p.caixa === '4x4' ? '4x4' : '4x2');
@@ -887,7 +887,7 @@ export function redeDoLivre(estado, fase, regras) {
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
     } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       // Rodada 17: lampada bivolt (sem tensao no modulo) ou incandescente de 127 / 220 V.
-      if (!queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW, tensaoNominalV: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt' });
+      if (!queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.lampadaW, tensaoNominalV: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt' });
     }
     if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) {
       // Chuveiro 220 V no bifasico: os dois fios dele vao em F1 e F2 (o borne "N" do conector recebe a F2).
@@ -1115,7 +1115,7 @@ function calcularEnergia(estado, fase, regras, r) {
   const queimados = en.queimados ?? {};
   const nomeDoPonto = (p, mod, chave = p.id) => {
     if (mod.tipo === 'chuveiro') return `Chuveiro ${dadosChuveiro(mod, regras).tensaoV} V`;
-    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return `Lâmpada ${mod.potenciaW ?? L.cargas.luzW} W ${Number(mod.tensaoV) > 0 ? `${mod.tensaoV} V` : 'bivolt'}`;
+    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return `Lâmpada ${mod.potenciaW ?? L.cargas.lampadaW} W ${Number(mod.tensaoV) > 0 ? `${mod.tensaoV} V` : 'bivolt'}`;
     return aparelhoDaTomada(estado, chave, regras)?.nome ?? 'Aparelho';
   };
   const luzesFracas = [];
@@ -1288,7 +1288,7 @@ export function circuitosLivres(estado, fase, regras) {
   const cargaDe = (p) => {
     const mod = m.caixas[idCaixa(p.id)]?.modulo;
     if (!mod) return 0;
-    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.luzW;
+    if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.lampadaW;
     if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') return regras.livre.cargas.tugVA;
     if (mod.tipo === 'chuveiro') return dadosChuveiro(mod, regras).potenciaW;
     return 0;

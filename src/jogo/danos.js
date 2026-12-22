@@ -63,7 +63,7 @@ export function precoDaPeca(estado, alvo, regras) {
     const mod = moduloDe(estado, idCaixa(alvo.slice(6)));
     if (mod?.tipo === 'chuveiro') return D.precoResistencia;
     const L = regras.livre.precos;
-    return L.lampadas?.[`${mod?.lampada ?? 'incandescente'}${mod?.potenciaW ?? 100}`] ?? L.lampada ?? 0;
+    return L.lampadas?.[`${mod?.lampada ?? 'led'}${mod?.potenciaW ?? 9}`] ?? L.lampada ?? 0;
   }
   if (alvo.startsWith('cx-')) {
     const caixa = (estado.instalacao.caixas ?? []).find((c) => c.id === alvo)?.tipo;

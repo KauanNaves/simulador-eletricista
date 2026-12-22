@@ -77,9 +77,9 @@ describe('guia: ajuda (H)', () => {
     expect(dj).toMatchObject({ tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10, estado: 'ligado' });
     const f = dadosDoItem(e, fase, regras, { tipo: 'fio', id: `${fF}@quadro` });
     expect(f).toMatchObject({ tipo: 'fio', secaoMm2: 1.5, funcao: 'fase' });
-    expect(f.correnteA).toBeCloseTo(100 / 220, 2);
+    expect(f.correnteA).toBeCloseTo(9 / 220, 2);
     expect(ajudaDoItem(e, fase, regras, { tipo: 'borne', id: `dj:${q}:out` }).titulo).toContain('Disjuntor 1P C10');
-    expect(dadosDoItem(e, fase, regras, { tipo: 'caixa', id: cxL })).toMatchObject({ tipo: 'luz', potenciaW: 100, ligada: true, tensaoV: 220 });
+    expect(dadosDoItem(e, fase, regras, { tipo: 'caixa', id: cxL })).toMatchObject({ tipo: 'luz', potenciaW: 9, ligada: true, tensaoV: 220 });
     expect(dadosDoItem(e, fase, regras, { tipo: 'quadro' })).toMatchObject({ tipo: 'quadro', geral: 'Q1' });
     expect(dadosDoItem(e, fase, regras, { tipo: 'eletroduto', id: 'E2' })).toMatchObject({ tipo: 'conduite', circuitos: 1 });
     // Curto de proposito: fase no neutro do bocal.

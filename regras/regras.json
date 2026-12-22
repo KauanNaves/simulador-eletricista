@@ -194,7 +194,7 @@
   },
   "livre": {
     "descricao": "Modo Livre (sandbox, rodada 6): cargas da energia ao vivo, catalogo e precos extras. A validar pelo Kauan (VALIDACAO.md, secao Modo Livre).",
-    "cargas": { "luzW": 100, "tugVA": 600, "chuveiroW": 5500, "chuveiro127W": 5400, "campainhaW": 8 },
+    "cargas": { "luzW": 100, "lampadaW": 9, "tugVA": 600, "chuveiroW": 5500, "chuveiro127W": 5400, "campainhaW": 8 },
     "aparelhos": {
       "descricao": "Rodada 23: arsenal de aparelhos do menu da tomada. potenciaW eletrica; tensaoV nominal (127, 220 ou bivolt; na casa 220 V monofasica os de 127 viram 220); fp fator de potencia; partida { fator x corrente nominal, segundos } ou null; plugue 10 ou 20 A (o de 20 A nao entra na tomada de 10 A); terra: plugue de 3 pinos; preco so informativo (nao entra no orcamento da obra); pedeTomada20: pede circuito proprio. adaptadores: benjamim e extensao (tomadas de 10 A). O generico de 600 VA (saves antigos) continua valendo. Os 5 primeiros da lista sao o rodizio antigo. A validar (VALIDACAO.md 133, 136, 190-197).",
       "rodizio": ["geladeira", "tv", "ferro", "micro-ondas", "ar"],
@@ -262,11 +262,11 @@
     "rabicho": { "descricao": "Rodada 13: pedaco curto de fio com as duas pontas na mesma caixa (do conector ao bocal/modulo). Preco por metro = precos.fioPorM (o mesmo do fio). A validar pelo Kauan.", "comprimentoMinCm": 10, "comprimentoMaxCm": 30, "comprimentoPadraoCm": 20, "precoPorM": "precos.fioPorM" },
     "precos": {
       "disjuntorExtra": { "1": { "B": { "6": 19, "63": 45 }, "C": { "6": 16, "63": 42 } }, "2": { "B": { "6": 64, "63": 120 }, "C": { "6": 58, "63": 110 } } },
-      "lampada": 12,
+      "lampada": 10,
       "chuveiro": 95,
       "conector": { "2": 1.6, "3": 2.2, "5": 3.4 },
       "fitaPorEmenda": 0.4,
-      "lampadas": { "descricao": "Rodada 16: preco da lampada por tipo e potencia (sem potencia: incandescente 100 W, o padrao de antes). A validar (VALIDACAO.md 132).", "incandescente100": 12, "incandescente60": 9, "led9": 10, "led12": 13, "led15": 17, "led18": 39 },
+      "lampadas": { "descricao": "Rodada 16: preco da lampada por tipo e potencia (sem potencia: LED 9 W, o padrao desde a rodada 25). A validar (VALIDACAO.md 132).", "incandescente100": 12, "incandescente60": 9, "led9": 10, "led12": 13, "led15": 17, "led18": 39 },
       "modulos": { "descricao": "Rodada 16 (arsenal): modulos so do Livre (preco do modulo; suporte e espelho somam a parte). A validar (VALIDACAO.md 129-133).", "interruptor-intermediario": 32, "tomada-dupla": 24, "interruptor-tomada": 26, "interruptor-duplo": 22, "cego": 4, "pulsador": 14, "campainha": 38 },
       "barramento": { "descricao": "Rodada 16: barramento avulso (o QDC vem vazio). Preco por tipo e numero de furos. A validar pelo Kauan (VALIDACAO.md 126).", "neutro": { "8": 14, "12": 19 }, "terra": { "8": 14, "12": 19 } },
       "canaleta": { "descricao": "Rodada 19: canaleta (calha com tampa) para quadro de 12/24 modulos: os fios correm por ela ate o eletroduto. Opcional; conta como boa pratica na Inspecao. A validar (VALIDACAO.md 148).", "preco": 18 },

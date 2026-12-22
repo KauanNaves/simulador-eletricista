@@ -82,7 +82,7 @@ describe('modo Livre: modelo', () => {
     expect(energiaLivre(alternarInterruptorLivre(ligado, pI), fase, regras).luzes).toEqual([]);
     const c = circuitosLivres(ligado, fase, regras);
     expect(c).toHaveLength(1);
-    expect(c[0]).toMatchObject({ componenteId: q, cargaW: 100, secaoMinMm2: 1.5, dr: false });
+    expect(c[0]).toMatchObject({ componenteId: q, cargaW: 9, secaoMinMm2: 1.5, dr: false });
     expect(c[0].pontos.sort()).toEqual([pI, pL].sort());
   });
 
