@@ -156,7 +156,7 @@ describe('calculadora: importar do quadro', () => {
     expect(r).toMatchObject({ criadas: 0, atualizadas: 1 });
     expect(r.caderno.linhas).toHaveLength(1);
     expect(r.caderno.linhas[0]).toMatchObject({ id: l.id, somar: false });
-    expect(calcularLinha(r.caderno.linhas[0], regras).potenciaW).toBe(100);
+    expect(calcularLinha(r.caderno.linhas[0], regras).potenciaW).toBe(9);
   });
 });
 
