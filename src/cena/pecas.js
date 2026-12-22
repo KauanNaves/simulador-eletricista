@@ -1147,7 +1147,7 @@ export function criarAnilha(texto, raioFioCm = 0.18) {
  * bornes[nome].dir). decapeMm > 0 deixa cobre exposto no fim. Nao vai para o cache: userData.atualizar(novos)
  * refaz a geometria (libera a antiga).
  */
-export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte = new THREE.Vector3(0, 0, 1), cor = 'preto', secaoMm2 = 2.5, decapeMm = 0, folga = 0.35, etiqueta = '' } = {}) {
+export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte = new THREE.Vector3(0, 0, 1), cor = 'preto', secaoMm2 = 2.5, decapeMm = 0, folga = 0.35, etiqueta = '', dano = null } = {}) {
   const g = new THREE.Group();
   g.name = 'fioCurvo';
   const iso = new THREE.Mesh(undefined, materialFio(cor));
@@ -1158,6 +1158,12 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
   alvoPonta.name = 'alvo-ponta';
   g.add(iso, cobre, alvoPonta);
   const params = { de: de.clone(), ate: ate.clone(), dirDe: dirDe.clone().normalize(), dirAte: dirAte.clone().normalize(), cor, secaoMm2, decapeMm, folga, etiqueta };
+  // Rodada 23: capa derretida: cobre a mostra por dentro da isolacao murcha (dano: 'fio-isolacao' | 'fio-rompido').
+  const cobreNu = dano ? new THREE.Mesh(undefined, M().cobre) : null;
+  if (dano) {
+    iso.material = materialChamuscado(materialFio(cor));
+    g.add(cobreNu);
+  }
   // Anilha (rodada 11): marcador do fio perto da ponta, com o texto da etiqueta (luva + plaquinha que olha a camera).
   let anilha = null;
   function construirAnilha(dec) {
@@ -1181,7 +1187,13 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
     const k = dist * params.folga + 0.01;
     const curva = new THREE.CubicBezierCurve3(params.de, params.de.clone().addScaledVector(params.dirDe, k), fim.clone().addScaledVector(params.dirAte, k), fim);
     iso.geometry?.dispose();
-    iso.geometry = new THREE.TubeGeometry(curva, Math.max(12, Math.ceil(dist / 0.01)), ext * CM, 8, false);
+    const partes = dano ? Math.min(110, Math.max(24, Math.ceil(dist / 0.0025))) : Math.max(12, Math.ceil(dist / 0.01));
+    iso.geometry = new THREE.TubeGeometry(curva, partes, ext * CM, 8, false);
+    if (dano) {
+      cobreNu.geometry?.dispose();
+      cobreNu.geometry = new THREE.TubeGeometry(curva, partes, rc * CM, 8, false);
+      derreterTubo(iso.geometry, cobreNu.geometry, curva, partes, dano === 'fio-rompido');
+    }
     // No tubo u corre ao longo e v em volta (no cilindro e o contrario): troca para a listra ficar longitudinal.
     const uv = iso.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i) * 20);
@@ -1205,12 +1217,13 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
     params,
     atualizar(novos = {}) {
       for (const [k, v] of Object.entries(novos)) params[k] = v?.isVector3 ? v.clone() : v;
-      if (novos.cor !== undefined) iso.material = materialFio(params.cor);
+      if (novos.cor !== undefined && !dano) iso.material = materialFio(params.cor);
       construir();
     },
     descartar() {
       iso.geometry?.dispose();
       cobre.geometry?.dispose();
+      cobreNu?.geometry?.dispose();
       anilha?.userData.luva.geometry.dispose();
     },
   };
@@ -1321,6 +1334,152 @@ export function acenderLampada(peca, acesa = true) {
   partes.vidro?.traverse((o) => o.isMesh && (o.material = acesa ? m.vidroAceso : m.vidroApagado));
   if (partes.halo) partes.halo.visible = acesa;
   peca.userData.estado = { ...peca.userData.estado, acesa };
+}
+
+// ---------------- danos (rodada 23) ----------------
+const matsChamuscados = new Map();
+/** O material da peca com cor por vertice (a fuligem escurece onde queimou). Um por material original. */
+function materialChamuscado(m) {
+  let r = matsChamuscados.get(m);
+  if (!r) {
+    r = m.clone();
+    r.vertexColors = true;
+    if ('roughness' in r) r.roughness = 0.95;
+    if ('metalness' in r) r.metalness *= 0.35;
+    if ('envMapIntensity' in r) r.envMapIntensity = 0.12;
+    matsChamuscados.set(m, r);
+  }
+  return r;
+}
+const ruido = (a, b, c = 0) => {
+  const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+const entre01 = (x) => Math.max(0, Math.min(1, x));
+/** Isolacao murcha em dois trechos perto da ponta (cobre a mostra), com bolhas nas beiras; rompido: o cobre falta. */
+function derreterTubo(iso, nu, curva, partes, rompido) {
+  const comp = curva.getLength();
+  const cores = new Float32Array(iso.attributes.position.count * 3);
+  const p = new THREE.Vector3(), q = new THREE.Vector3();
+  const trechos = [[0.022, 0.011], [0.062, 0.008]];
+  for (let i = 0; i <= partes; i++) {
+    const s = (1 - i / partes) * comp; // m ate a ponta
+    curva.getPointAt(i / partes, p);
+    const d = Math.min(...trechos.map(([c, meia]) => Math.abs(s - c) - meia)); // < 0: dentro do trecho sem capa
+    const perto = 1 - entre01(d / 0.035);
+    for (let j = 0; j <= 8; j++) {
+      const k = i * 9 + j;
+      const n = ruido(i, j % 8);
+      const f = d < 0 ? 0.25 : d < 0.005 ? 1.3 + n * 0.55 : 1 + (n - 0.4) * 0.35 * perto;
+      q.fromBufferAttribute(iso.attributes.position, k).sub(p).multiplyScalar(f);
+      if (d >= 0 && d < 0.005) q.y -= 0.0007 * n; // escorreu
+      iso.attributes.position.setXYZ(k, p.x + q.x, p.y + q.y, p.z + q.z);
+      const claro = 1 - 0.93 * perto;
+      cores.set([claro, claro * 0.94, claro * 0.88], k * 3);
+      if (!rompido) continue;
+      const vao = Math.abs(s - 0.022) < 0.0045;
+      q.fromBufferAttribute(nu.attributes.position, k).sub(p).multiplyScalar(vao ? 0.001 : Math.abs(s - 0.022) < 0.007 ? 1.7 : 1);
+      nu.attributes.position.setXYZ(k, p.x + q.x, p.y + q.y, p.z + q.z);
+    }
+  }
+  iso.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+  iso.computeVertexNormals();
+}
+let matFuligem = null;
+/** Mancha de fuligem (plano, m): na frente da peca e na parede por cima do eletroduto. */
+export function manchaFuligem(largura, altura) {
+  if (!matFuligem) {
+    const t = temDom ? texCanvas('fuligem', 128, 128, (ctx) => {
+      for (let i = 0; i < 46; i++) {
+        const a = ruido(i, 1) * PI * 2, d = ruido(i, 2) ** 1.6 * 40, r = 12 + ruido(i, 3) * 18;
+        const x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(14,9,6,0.42)');
+        g.addColorStop(1, 'rgba(14,9,6,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+      }
+    }) : null;
+    matFuligem = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  }
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(largura, altura), matFuligem);
+  o.name = 'fuligem';
+  return o;
+}
+/**
+ * Derrete a peca perto dos bornes queimados (nomes; vazio = todos): o plastico afunda e escurece, com pingos e fuligem na
+ * frente. So esta instancia (a geometria do cache fica inteira). Uma vez por peca.
+ */
+export function derreterPeca(peca, nomes = []) {
+  if (peca.userData.derretida) return;
+  peca.userData.derretida = true;
+  const todos = Object.values(peca.userData.bornes);
+  const quentes = nomes.map((n) => peca.userData.bornes[n]).filter(Boolean);
+  const pontos = (quentes.length ? quentes : todos).map((b) => b.pos);
+  if (!pontos.length) return;
+  peca.updateMatrixWorld(true);
+  const inv = peca.matrixWorld.clone().invert();
+  const p = new THREE.Vector3(), alvoP = new THREE.Vector3(), rel = new THREE.Matrix4(), relInv = new THREE.Matrix4();
+  const caixa = new THREE.Box3();
+  const RAIO = 0.058;
+  const malhas = [];
+  peca.traverse((o) => o.isMesh && o.geometry?.attributes.position && o.material?.isMeshStandardMaterial && !o.material.transparent && malhas.push(o));
+  for (const o of malhas) {
+    rel.multiplyMatrices(inv, o.matrixWorld);
+    relInv.copy(rel).invert();
+    const g = o.geometry.clone();
+    const pos = g.attributes.position;
+    const cores = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(rel);
+      caixa.expandByPoint(p);
+      let d = Infinity;
+      for (const b of pontos) {
+        const k = p.distanceTo(b);
+        if (k < d) [d, alvoP.x, alvoP.y, alvoP.z] = [k, b.x, b.y, b.z];
+      }
+      const f = entre01(1 - d / RAIO); // 1 no borne, 0 longe
+      const n = ruido(Math.round(p.x * 2e4), Math.round(p.y * 2e4), Math.round(p.z * 2e4));
+      const claro = 1 - 0.92 * entre01(f * 1.7);
+      cores.set([claro, claro * (1 - 0.1 * f), claro * (1 - 0.2 * f)], i * 3);
+      if (f > 0) {
+        p.lerp(alvoP, 0.16 * f * (0.5 + n)); // murcha para o borne
+        p.y -= 0.0035 * f * n; // escorre
+        p.applyMatrix4(relInv);
+        pos.setXYZ(i, p.x, p.y, p.z);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+    g.computeVertexNormals();
+    o.geometry = g;
+    o.material = materialChamuscado(o.material);
+  }
+  // Pingos de plastico e fuligem na frente (a que se ve no mundo).
+  const mat = M().fita;
+  const frente = caixa.max.z;
+  const din = peca.userData.larguraModulos > 0;
+  pontos.forEach((b, i) => {
+    for (let k = 0; k < 5; k++) {
+      const r = 0.0014 + ruido(i, k) * 0.0016;
+      const gota = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 5), mat);
+      gota.scale.set(1, 1.3 + ruido(k, i) * 1.5, 0.6);
+      const lado = Math.sign(b.y) || 1;
+      if (din) gota.position.set(b.x + (ruido(k, 7, i) - 0.5) * 0.012, b.y - lado * (0.001 + ruido(k, 8, i) * 0.016), PROF_CORPO * CM);
+      else gota.position.set(b.x + (ruido(k, 7, i) - 0.5) * 0.013, b.y - ruido(k, 8, i) * 0.011, b.z + Math.sign(b.dir?.z || -1) * 0.0008);
+      peca.add(gota);
+    }
+  });
+  const meio = pontos.reduce((s, b) => s.add(b), new THREE.Vector3()).divideScalar(pontos.length);
+  const m1 = manchaFuligem(din ? 0.03 * peca.userData.larguraModulos : 0.062, din ? 0.05 : 0.07);
+  m1.position.set(meio.x, din ? meio.y * 0.85 : meio.y * 0.5, din ? PROF_CORPO * CM + 0.0006 : frente + 0.003);
+  peca.add(m1);
+}
+/** Lampada queimada: vidro preto por dentro, sem halo (acenderLampada desfaz). */
+export function queimarLampada(peca) {
+  const m = M();
+  m.vidroQueimado ??= new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 0.35, transparent: true, opacity: 0.93 });
+  peca.userData.partes.vidro?.traverse((o) => o.isMesh && (o.material = m.vidroQueimado));
+  if (peca.userData.partes.halo) peca.userData.partes.halo.visible = false;
 }
 
 /** Texto da etiqueta do disjuntor/DR/DPS (ex.: 'LIGHT', 'C1 Luz'). Vazio limpa. */

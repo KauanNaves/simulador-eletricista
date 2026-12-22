@@ -246,6 +246,12 @@ export function alvosDoItem(estado, item) {
     default: return [];
   }
 }
+/** Aparelhos queimados que estao nas tomadas da caixa mirada: ['ap:tv']. */
+export function aparelhosQueimadosEm(estado, item) {
+  if (item?.tipo !== 'caixa') return [];
+  const en = estado.livre?.energia ?? {};
+  return [...new Set(Object.entries(en.aparelhos ?? {}).filter(([k]) => idCaixa(pontoDaChave(k)) === item.id && en.queimados?.[k]).map(([, id]) => `ap:${id}`))].filter((k) => danosDe(estado)[k]);
+}
 /** Remover no que esta queimado: tira so a peca estragada (a caixa, o conduite e o resto ficam). */
 export function tirarDanificado(estado, alvo) {
   if (alvo === PADRAO || alvo.startsWith('carga:') || alvo.startsWith('ap:')) return trocarPeca(estado, alvo);

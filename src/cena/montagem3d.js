@@ -16,7 +16,7 @@ import {
   quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, definirEtiqueta,
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
-  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento,
+  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento, derreterPeca,
 } from './pecas.js';
 import REGRAS from '../../regras/regras.json';
 
@@ -271,7 +271,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
 
   /** Fio: cria (ou reaproveita a ponta anterior para animar a curva ate o novo destino). */
   function desenharFio(est, f, { de, dirDe, ate, dirAte, descanso = ate }, anterior) {
-    const params = { de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), cor: f.cor, secaoMm2: f.secaoMm2, decapeMm: f.decapeMm, etiqueta: f.etiqueta || '' };
+    const params = { de, dirDe, ate: ate.clone(), dirAte: dirAte.clone(), cor: f.cor, secaoMm2: f.secaoMm2, decapeMm: f.decapeMm, etiqueta: f.etiqueta || '', dano: f.dano?.tipo ?? null };
     const ant = anterior?.get(f.id);
     const mudou = ant && (ant.ate.distanceTo(ate) > 0.001 || ant.dirAte.angleTo(dirAte) > 0.05);
     const obj = fioCurvo({ ...params, ...(mudou ? { ate: ant.ate.clone(), dirAte: ant.dirAte.clone() } : {}) });
@@ -329,7 +329,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const novos = new Set();
     // Modulo: reaproveita a peca enquanto for o mesmo tipo.
     const chave = chaveModulo(desc.modulo);
-    if (chave !== est.chaveMod) {
+    if (chave !== est.chaveMod || (est.modulo?.userData.derretida && !desc.dano)) {
       if (est.modulo) est.raiz.remove(est.modulo);
       est.modulo = desc.modulo ? criarModulo(desc.modulo) : null;
       est.chaveMod = chave;
@@ -429,6 +429,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       }
       aplicarApertos(est, desc.bornes.map((b) => ({ ...b, nomeLocal: b.nome })), mapa, novos);
     }
+    if (est.modulo && desc.dano) derreterPeca(est.modulo, desc.dano.bornes); // rodada 23
     // Emendas (rodada 12): conector de alavanca / emenda torcida. Puxadas para fora da caixa enquanto monta; dentro
     // dela depois de parafusar o modulo. Cada via vira um borne da estacao (o fio faz a curva ate ela).
     est.emendas ??= new Map();
@@ -437,7 +438,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     ems.forEach((em, k) => {
       const chaveEm = `${em.tipo}:${em.vias}`;
       let reg = est.emendas.get(em.id);
-      if (!reg || reg.chave !== chaveEm) {
+      if (!reg || reg.chave !== chaveEm || (reg.peca.userData.derretida && !em.dano)) {
         if (reg) est.raiz.remove(reg.peca);
         const peca = em.tipo === 'conector' ? conectorAlavanca({ vias: em.vias }) : emendaTorcida();
         peca.userData.emendaId = `${desc.onde}/${em.id}`;
@@ -462,6 +463,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       reg.peca.position.copy(pAntes);
       const dela = desc.bornes.filter((b) => b.emenda === em.id);
       for (const b of dela) if (mapaE[String(b.via)]) est.bornes.set(b.id, { ...mapaE[String(b.via)], desc: b });
+      if (em.dano) derreterPeca(reg.peca, em.dano.bornes);
       if (em.tipo === 'conector') aplicarApertos(est, dela.map((b) => ({ ...b, nomeLocal: String(b.via) })), mapaE, novos);
     });
     for (const [id, reg] of [...est.emendas]) {
@@ -615,7 +617,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       const id = t.componente.id;
       const chave = chaveComponente(t.componente) + '@' + t.posicao;
       let reg = est.componentes.get(id);
-      if (!reg || reg.chave !== chave) {
+      if (!reg || reg.chave !== chave || (reg.peca.userData.derretida && !t.dano)) {
         if (reg) reg.peca.parent?.remove(reg.peca);
         const peca = criarComponente(t.componente);
         peca.userData.componenteId = id;
@@ -626,6 +628,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         if (est.desc) tween(peca, { pos: peca.position.clone(), quat: peca.quaternion.clone() }, { de: { pos: peca.position.clone().add(v(0, 0, 3.2)), quat: peca.quaternion.clone() }, dur: 0.3 });
       }
       definirEtiqueta(reg.peca, t.textoEtiqueta);
+      if (t.dano) derreterPeca(reg.peca, t.dano.bornes); // rodada 23
       ficam.add(id);
     }
     // Rodada 19: tampas cegas (reserva) entram como componentes sem bornes (arrastaveis igual).
@@ -668,7 +671,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     for (const b of livreQ ? desc.barramentos ?? [] : []) {
       const chaveB = `${b.tipo}:${b.furos}:${b.pos.x}:${b.pos.y}`;
       let reg = est.barras.get(b.id);
-      if (!reg || reg.chave !== chaveB) {
+      if (!reg || reg.chave !== chaveB || (reg.peca.userData.derretida && !b.dano)) {
         if (reg) reg.peca.parent?.remove(reg.peca);
         const peca = barramento({ tipo: b.tipo, furos: b.furos });
         peca.position.set((b.pos.x / 10) * CM, (b.pos.y / 10 + 0.85) * CM, -0.7 * CM);
@@ -676,6 +679,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         reg = { peca, chave: chaveB };
         est.barras.set(b.id, reg);
       }
+      if (b.dano) derreterPeca(reg.peca, b.dano.bornes);
       vivasB.add(b.id);
     }
     for (const [id, reg] of [...est.barras]) {

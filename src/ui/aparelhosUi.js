@@ -8,6 +8,7 @@ import { itensDoMenu, correnteNominal } from '../jogo/aparelhos.js';
 const CHAVE_RECENTES = 'simulador-eletricista:aparelhos-recentes';
 const MAX_RECENTES = 6;
 const num = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: v < 10 ? 1 : 0 });
+const reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
 const volts = (t) => (t === 'bivolt' ? 'bivolt' : `${t} V`);
 
 /**
@@ -15,7 +16,7 @@ const volts = (t) => (t === 'bivolt' ? 'bivolt' : `${t} V`);
  * dados(pontoId) → itens de energiaLivre().tomadas[pontoId] (uma entrada por tomada) ou null. fornecimento() → id.
  * Devolve { abrir(pontoId, chave?), fechar(), atualizar(), aberto }.
  */
-export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, storage = null, aoAbrir = () => {}, aoFechar = () => {} }) {
+export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, dano = () => null, storage = null, aoAbrir = () => {}, aoFechar = () => {} }) {
   let ponto = null;
   let sel = null; // chave da tomada da parede em foco
   let escolhendo = null; // chave que vai receber o aparelho (null = mostra o que esta ligado)
@@ -60,6 +61,7 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
   }
   function escolher(ap) {
     const chave = escolhendo;
+    if (!ap.adaptador && dano(ap.id)) acoes.novo(ap.id); // rodada 23: o seu queimou; escolher de novo compra outro
     erro = acoes.plugar(chave, ap.id) ?? '';
     if (erro) return void desenhar();
     if (!ap.adaptador) lembrar(ap.id);
@@ -72,15 +74,16 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
   /** Cartao de um aparelho no menu; `tomada`: { tensaoV, tomadaA } onde ele vai entrar. */
   function cartao(ap, tomada) {
     const difere = !ap.adaptador && ap.tensaoV !== 'bivolt' && tomada.marcacaoV && Number(ap.tensaoV) !== tomada.marcacaoV;
+    const queimou = ap.adaptador ? null : dano(ap.id);
     const naoEntra = (ap.plugue ?? 10) > tomada.tomadaA;
     return h('button', {
-      type: 'button', class: `livre-card apar-card${naoEntra ? ' nao-entra' : ''}`, 'data-aparelho': ap.id, 'data-chave': `ap-${ap.id}`,
-      'aria-label': ap.adaptador ? `${ap.nomeBase}, até ${ap.correnteMaxA} A` : `${ap.nomeBase}, ${ap.potenciaW} W, ${volts(ap.tensaoV)}, plugue de ${ap.plugue ?? 10} A`,
+      type: 'button', class: `livre-card apar-card${naoEntra ? ' nao-entra' : ''}${queimou ? ' queimado' : ''}`, 'data-aparelho': ap.id, 'data-chave': `ap-${ap.id}`,
+      'aria-label': ap.adaptador ? `${ap.nomeBase}, até ${ap.correnteMaxA} A` : `${ap.nomeBase}, ${ap.potenciaW} W, ${volts(ap.tensaoV)}, plugue de ${ap.plugue ?? 10} A${queimou ? `, queimado: novo por ${reais(queimou.preco)}` : ''}`,
       onclick: () => escolher(ap),
     }, icone(ap.id), h('span', { class: 'livre-card-nome' }, ap.nomeBase),
     h('span', { class: 'apar-dados' }, ap.adaptador ? `até ${ap.correnteMaxA} A` : `${num(ap.potenciaW)} W · ${num(correnteNominal(ap, tomada.marcacaoV))} A`),
     h('span', { class: 'apar-selos' }, ap.adaptador ? null : h('b', { class: `apar-tensao${difere ? ' difere' : ''}` }, volts(ap.tensaoV)),
-      ap.plugue === 20 ? h('b', { class: 'apar-plugue' }, 'plugue 20 A') : null));
+      ap.plugue === 20 ? h('b', { class: 'apar-plugue' }, 'plugue 20 A') : null, queimou ? h('b', { class: 'apar-queimado' }, `queimado · novo ${reais(queimou.preco)}`) : null));
   }
 
   function telaEscolha(tomada) {
@@ -109,7 +112,7 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
   /** Linha do aparelho ligado: estado e botoes. */
   function linha(ap, chave, tomada) {
     const estado = ap.adaptador ? `${num(tomada.correnteA)} A de ${Math.min(ap.correnteMaxA, tomada.tomadaA)} A`
-      : ap.queimado ? 'Queimado: recebeu tensão errada. Troque.'
+      : ap.queimado ? `Queimado. ${dano(ap.id)?.texto ?? 'Recebeu tensão errada.'}`
         : !ap.botao ? 'Desligado'
           : ap.ligada ? `Ligado · ${num(ap.correnteA)} A`
             : ap.fraco ? `Fraco: só ${num(ap.tensaoAgoraV)} V` : 'Sem energia na tomada';
@@ -120,7 +123,8 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
         h('span', { class: `apar-estado ${classe}` }, estado)),
       h('div', { class: 'apar-botoes' },
         ap.adaptador || ap.queimado ? null : botao(ap.botao ? 'Desligar' : 'Ligar', `ligar-${chave}`, () => (acoes.ligar(chave, !ap.botao), desenhar()), ap.botao ? 'secundario' : ''),
-        botao('Trocar', `trocar-${chave}`, () => comecar(chave)),
+        ap.queimado ? botao(`Trocar por um novo${dano(ap.id) ? ` (${reais(dano(ap.id).preco)})` : ''}`, `novo-${chave}`, () => (acoes.novo(ap.id), desenhar()), '') : null,
+        botao(ap.queimado ? 'Outro aparelho' : 'Trocar', `trocar-${chave}`, () => comecar(chave)),
         botao('Tirar', `tirar-${chave}`, () => (acoes.tirar(chave), desenhar()))));
   }
   function comecar(chave) {

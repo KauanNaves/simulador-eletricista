@@ -61,12 +61,14 @@ describe('evento -> dano -> rede', () => {
     expect(estadoComponente(dois, 'Q2')).toBe('desarmado');
     expect(dois.livre.energia.ultimo).toMatchObject({ motivo: 'curto' });
     // Religar nao resolve.
-    expect(estadoComponente(energizar(alternarComponente(dois, 'Q2'), fase, regras), 'Q2')).toBe('desarmado');
+    let x = dois;
+    for (const id of ['PADRAO', 'Q1', 'Q2']) if (estadoComponente(x, id) !== 'ligado') x = alternarComponente(x, id);
+    expect(estadoComponente(energizar(x, fase, regras), 'Q2')).toBe('desarmado');
     expect(fraseDano(um, fF, regras)).toMatch(/2,5 mm² com 38 A .*Disjuntor de 40 A não protege esse fio/);
   });
   it('fio rompido abre o circuito; borne queimado perde a peca e o contato', () => {
     const { e, fF, cx } = circuito('tomada-20');
-    const v = (x) => R(x).nos[`mod:${cx}:F`];
+    const v = (x) => R(x).nos[`mod:${cx}:F`] ?? null;
     expect(v(e)).toBeCloseTo(220, 0);
     expect(v(com(e, ev('fio-rompido', fF)))).toBeNull();
     const b = com(e, ev('borne-queimado', `mod:${cx}:F`, 'mau-contato', { correnteA: 25 }));
@@ -264,14 +266,10 @@ describe('vivendo o erro', () => {
   });
   it('tomada: borne frouxo com o aquecedor ligado ate queimar', () => {
     let { e, p, cx } = circuito('tomada-20', { correnteA: 20, frouxo: true });
-    // 20 A de plugue: os mais fortes do catalogo, em benjamim nao da; vale a corrente maxima do aparelho.
-    const forte = [...regras.livre.aparelhos.lista].sort((a, b) => b.potenciaW - a.potenciaW).map((a) => a.id);
-    e = plugarAparelho(e, p, forte[0], regras).estado;
-    const r = viver(energizar(e, fase, regras), 40);
-    const i = Math.max(0, ...Object.values(resolverLivre(energizar(e, fase, regras), fase, regras).cargas).map((c) => c.correnteA));
-    // 100 mΩ x 9 °C/W: passa de 150 °C a partir de ~11 A.
-    if (i > 12) expect(danoDe(r.e, cx)).toMatchObject({ tipo: 'borne-queimado' });
-    expect(i).toBeGreaterThan(9);
+    e = plugarAparelho(e, p, 'inducao', regras).estado; // 3500 W em 220 V: 16 A x 100 mΩ de contato = 25 W no borne
+    e = viver(energizar(e, fase, regras), 40).e;
+    expect(danoDe(e, cx)).toMatchObject({ tipo: 'borne-queimado', causa: 'mau-contato', dados: { motivo: 'frouxo' } });
+    expect(energiaLivre(e, fase, regras).tomadas[p].ligada).toBe(false);
   });
   it('luz normal: nada queima', () => {
     const { e, q, pI } = montarLuz();

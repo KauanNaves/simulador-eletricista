@@ -31,6 +31,9 @@
 // Rodada 23 (pc e toque, por ultimo; SO_R23=1 roda so ela, SEM_R23=1 pula): menu da tomada na Casa pequena (127/220 V):
 //         a Mao abre o menu, busca e liga a geladeira, plugue de 20 A recusado na tomada de 10 A, tomada dupla com um em
 //         cada, desligar, tirar, Esc / tocar fora. CAPTURAS23=pasta: 2 (menu no pc; aparelhos no comodo).
+// Rodada 23, danos (pc e toque; SO_DANOS=1 roda so ele, SEM_R23=1 pula): chuveiro com fio de 1,5 mm² num C40: o tempo
+//         adiantado (sim.fisica.avancar) derrete os fios, sai o aviso com o porque, o Ctrl+Z nao conserta, Remover tira so
+//         o queimado, fio de 6 mm² novo e volta a funcionar. CAPTURAS_DANOS=pasta: 2 (fio derretido e disjuntor queimado).
 // Capturas da rodada 11 (no maximo 3): CAPTURAS11=docs/capturas/rodada11 node testes/e2e/livre.e2e.mjs pc ...
 // Mira: o Playwright nao trava o ponteiro; a mira e forcada (sim.forcarMira) e o clique e sim.clicar()
 // (a mesma acao do mousedown com o mouse travado). Teclas (1-9, Tab, E, Esc) sao reais.
@@ -91,6 +94,8 @@ const foto23 = async (page, nome) => {
   await page.screenshot({ path: `${CAPTURAS23}/${nome}.png` });
   console.log(`  .. captura ${CAPTURAS23}/${nome}.png`);
 };
+const CAPTURAS_DANOS = process.env.CAPTURAS_DANOS || null; // rodada 23: no maximo 2 (fio derretido e disjuntor queimado, no close)
+if (CAPTURAS_DANOS) mkdirSync(CAPTURAS_DANOS, { recursive: true });
 const MAX_CURVAS = 3;
 if (PASTA) mkdirSync(PASTA, { recursive: true });
 
@@ -1673,16 +1678,113 @@ async function menuDaTomada(g, tag) {
   ok(!(await aberto()), `${tag} r23: ✕ fecha o menu`);
 }
 
+/** Rodada 23: danos (fio fino com disjuntor grande derrete; trocar). */
+async function danosNoFio(g, tag) {
+  const { page, sim, espera, toque } = g;
+  await page.goto(URL_JOGO);
+  await g.esperarSim();
+  await sim(() => { localStorage.clear(); localStorage.setItem('simulador-eletricista:dicas-vistas', '1'); });
+  await page.reload();
+  await g.esperarSim();
+  await g.botao('#botao-livre-pequena');
+  await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 });
+  await g.botao('.livre-fornecimento [data-fornecimento="bi127"]');
+  await sim(() => window.sim.forcarMira(true));
+  const { p, cx, f1, f2 } = await sim(() => {
+    const s = window.sim;
+    s.quadro(12, 200, 150, 326);
+    for (let i = 0; i < 2; i++) s.componente({ tipo: 'disjuntor', polos: 2, curva: 'C', correnteA: 40 });
+    s.conduite('PD', [], 'QD', 32);
+    const e = ['preto', 'vermelho'].map((c) => s.fio(10, c, 'padrao', 'quadro'));
+    ['F', 'F2'].forEach((b, i) => { s.ligarPonta(`${e[i]}@padrao`, `mod:padrao:${b}`); s.ligarPonta(`${e[i]}@quadro`, `dj:Q1:in:${i + 1}`); });
+    s.rabicho(10, 'preto', 'quadro', 'dj:Q1:out:1', 'dj:Q2:in:1');
+    s.rabicho(10, 'vermelho', 'quadro', 'dj:Q1:out:2', 'dj:Q2:in:2');
+    s.colocar('chuveiro', 7.5, 120, 415);
+    const id = s.estado().instalacao.pontos.at(-1).id, c = `cx-${id}`;
+    s.conduite('QD', [], c, 32);
+    const f = [s.fio(1.5, 'preto', 'quadro', c), s.fio(1.5, 'vermelho', 'quadro', c)];
+    ['F', 'N'].forEach((b, i) => { s.ligarPonta(`${f[i]}@quadro`, `dj:Q2:out:${i + 1}`); s.ligarPonta(`${f[i]}@${c}`, `mod:${c}:${b}`); });
+    s.acionar('Q1'); s.acionar('Q2');
+    s.item('ferr:mao', 0); s.item('ferr:remover', 1); s.ferramenta(1);
+    return { p: id, cx: c, f1: f[0], f2: f[1] };
+  });
+  const ligado = () => sim((id) => !!window.sim.energia().chuveiros[id]?.ligado, p);
+  const danos = () => sim(() => Object.keys(window.sim.danos.lista()));
+  const mirar = () => g.olharPara({ x: 7.5, y: 120, z: 415 }, { x: 1, y: 0, z: 0 }, 90);
+  ok(await ligado(), `${tag} danos: chuveiro ligado com fio de 1,5 mm² no C40`);
+  await mirar();
+  // O laco normal avisa o cheiro quando passa de 100 °C; a gente adianta o tempo ate queimar.
+  await sim(() => window.sim.fisica.avancar(18));
+  await espera(900);
+  const cheiro = await sim(() => document.querySelector('.livre-dica')?.textContent ?? '');
+  ok(/Cheiro de queimado .*Desligue o disjuntor/.test(cheiro), `${tag} danos: aviso antes ("${cheiro}")`);
+  await sim(() => { for (let i = 0; i < 90 && !Object.keys(window.sim.danos.lista()).length; i++) window.sim.fisica.avancar(1); });
+  await espera(400);
+  const aviso = await sim(() => document.querySelector('.livre-dica')?.textContent ?? '');
+  ok(/1,5 mm² com 2\d.* A .*não protege esse fio/.test(aviso), `${tag} danos: aviso com o porquê ("${aviso}")`);
+  const d1 = await danos();
+  ok(d1.includes(f1) && d1.includes(f2) && !(await ligado()), `${tag} danos: os dois fios derreteram e o circuito caiu (${d1.join(', ')})`);
+  ok((await sim(() => window.sim.info().livre3d)).manchas === 1, `${tag} danos: marca de fuligem no conduíte`);
+  if (CAPTURAS_DANOS && !toque) {
+    await sim(() => { window.sim.padrao(); if (window.sim.energia().componentes.PADRAO === 'ligado') window.sim.padrao(); });
+    await sim((c) => window.sim.montagemClose.entrar(c), cx);
+    await espera(1200);
+    await sim(() => document.querySelector('[data-acao="soltar-modulo"], [data-botao="soltar-modulo"]')?.click());
+    await espera(1400);
+    await page.screenshot({ path: `${CAPTURAS_DANOS}/fio-derretido.png` });
+    await sim(() => window.sim.montagemClose.sair());
+    await espera(900);
+    await sim(() => window.sim.danos.eventos([{ tipo: 'borne-queimado', alvo: 'dj:Q2:out:1', causa: 'mau-contato', dados: { correnteA: 25, tempC: 150 } }]));
+    await sim(() => window.sim.montagemClose.entrar('quadro'));
+    await espera(3200);
+    await page.screenshot({ path: `${CAPTURAS_DANOS}/disjuntor-queimado.png` });
+    await sim(() => window.sim.montagemClose.sair());
+    await espera(900);
+    nota(`capturas em ${CAPTURAS_DANOS}`);
+    return;
+  }
+  // Ctrl+Z (tira a ultima obra feita pela mira) nao conserta: marca uma etiqueta e desfaz.
+  await sim(() => window.sim.desfazer());
+  ok((await danos()).length === d1.length, `${tag} danos: desfazer não conserta`);
+  await sim(() => window.sim.ferramenta(2));
+  await mirar();
+  await espera(300);
+  const dica = await sim(() => window.sim.dica());
+  ok(/capa derretida|rompido/.test(dica) && /tira só essa peça/.test(dica), `${tag} danos: a dica aponta o fio ("${dica}")`);
+  await sim(() => window.sim.ajuda.mostrar());
+  ok(/não protege esse fio/.test(await sim(() => window.sim.ajuda.texto())), `${tag} danos: ajuda (H) explica`);
+  await sim(() => window.sim.ajuda.fechar());
+  for (let i = 0; i < d1.length; i++) {
+    await g.usar();
+    await mirar();
+  }
+  const resta = await sim((c) => ({ fios: window.sim.estado().livre.fios.filter((f) => f.ate === c).length, chuveiro: !!window.sim.estado().montagem.caixas[c]?.modulo }), cx);
+  ok(!(await danos()).length && resta.fios === 0 && resta.chuveiro, `${tag} danos: Remover tirou só os fios queimados`);
+  await sim((c) => {
+    const s = window.sim;
+    ['preto', 'vermelho'].forEach((cor, i) => { const f = s.fio(6, cor, 'quadro', c); s.ligarPonta(`${f}@quadro`, `dj:Q2:out:${i + 1}`); s.ligarPonta(`${f}@${c}`, `mod:${c}:${i ? 'N' : 'F'}`); });
+    const e = () => s.energia().componentes;
+    if (e().PADRAO !== 'ligado') s.padrao();
+    for (const q of ['Q1', 'Q2']) if (e()[q] !== 'ligado') s.acionar(q);
+    s.fisica.avancar(60);
+  }, cx);
+  const prej = await sim(() => window.sim.danos.prejuizo());
+  ok((await ligado()) && !(await danos()).length && prej.material > 0, `${tag} danos: com 6 mm² o chuveiro volta e não queima mais (prejuízo R$ ${prej?.material})`);
+}
+
 try {
   const g = await abrirContexto(CENARIO === 'toque');
   try {
-    if (process.env.SO_R23) nota('SO_R23: so a rodada 23');
+    if (process.env.SO_DANOS) nota('SO_DANOS: so os danos');
+    else if (process.env.SO_R23) nota('SO_R23: so a rodada 23');
     else if (process.env.SO_R20 || process.env.SO_R21) nota(process.env.SO_R21 ? 'SO_R21: so a rodada 21' : 'SO_R20: so a rodada 20');
     else if (CENARIO === 'pc') await cenarioPc(g).catch((e) => ok(false, `pc: exceção ${e.message.split('\n')[0]}`));
     else await cenarioToque(g).catch((e) => ok(false, `toque: exceção ${e.message.split('\n')[0]}`));
-    if (!process.env.SEM_R20 && !process.env.SO_R21 && !process.env.SO_R23) await casaPequenaEZoom(g, CENARIO).catch((e) => ok(false, `${CENARIO} r20: exceção ${e.message.split('\n')[0]}`));
-    if (!process.env.SEM_R21 && !process.env.SO_R20 && !process.env.SO_R23) await bancadaNaOctogonal(g, CENARIO).catch((e) => ok(false, `${CENARIO} r21: exceção ${e.message.split('\n')[0]}`));
-    if (!process.env.SEM_R23 && !process.env.SO_R20 && !process.env.SO_R21) await menuDaTomada(g, CENARIO).catch((e) => ok(false, `${CENARIO} r23: exceção ${e.message.split('\n')[0]}`));
+    const so = process.env.SO_DANOS;
+    if (!so && !process.env.SEM_R20 && !process.env.SO_R21 && !process.env.SO_R23) await casaPequenaEZoom(g, CENARIO).catch((e) => ok(false, `${CENARIO} r20: exceção ${e.message.split('\n')[0]}`));
+    if (!so && !process.env.SEM_R21 && !process.env.SO_R20 && !process.env.SO_R23) await bancadaNaOctogonal(g, CENARIO).catch((e) => ok(false, `${CENARIO} r21: exceção ${e.message.split('\n')[0]}`));
+    if (!process.env.SEM_R23 && !process.env.SO_R20 && !process.env.SO_R21) await danosNoFio(g, CENARIO).catch((e) => ok(false, `${CENARIO} danos: exceção ${e.message.split('\n')[0]}`));
+    if (!so && !process.env.SEM_R23 && !process.env.SO_R20 && !process.env.SO_R21) await menuDaTomada(g, CENARIO).catch((e) => ok(false, `${CENARIO} r23: exceção ${e.message.split('\n')[0]}`));
     ok(!g.erros.length, `${CENARIO}: sem erros na página (${g.erros.slice(0, 3).join(' | ')})`);
   } finally {
     await g.ctx.close();

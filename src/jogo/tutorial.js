@@ -17,6 +17,7 @@ import { inspecionarLivre } from './inspecaoLivre.js';
 import { etiquetaDe } from './etiquetas.js';
 import { idCaixa } from './obra.js';
 import { textosTutorial } from './guia.js';
+import { danosDe, fraseDano, textoDano, lugaresDoAlvo } from './danos.js';
 
 /** A casa do tutorial: o banheiro pronto com id proprio (save separado do Livre no banheiro). */
 export const FASE_TUTORIAL = Object.freeze({ id: 'banheiro-tutorial', nome: 'Banheiro (tutorial)' });
@@ -363,6 +364,9 @@ export function errosDoTutorial(ctx, passo = 0) {
   const E = tx.erros;
   const r = [];
   const add = (id, texto) => !r.some((x) => x.id === id) && r.push({ id, texto });
+  // Rodada 23: queimou algo: o cartao diz o que foi, por que e como trocar (as duas primeiras pecas).
+  const danos = Object.keys(danosDe(estado));
+  for (const alvo of danos.slice(0, 2)) add(`dano:${alvo}`, fraseDano(estado, alvo, ctx.regras, { conserto: true }));
   // Neutro do cabo de entrada fora do DR (na barra) e neutro no interruptor.
   const entN = p.entN && statusPonta(ctx, `${p.entN.id}@${QUADRO}`).borne;
   const drNeutroFora = !!(p.drId && entN && String(entN).startsWith('barra-neutro'));
@@ -381,7 +385,7 @@ export function errosDoTutorial(ctx, passo = 0) {
   if (drNeutroFora) add('drNeutroFora', E.drNeutroFora);
   const iEnergizar = tx.passos.findIndex((k) => k.id === 'energizar');
   if (passo >= iEnergizar) {
-    const g = ctx.inspecao().find((i) => i.tipo !== 'fora_da_norma' && GRAVES.has(i.tipo));
+    const g = !danos.length && ctx.inspecao().find((i) => i.tipo !== 'fora_da_norma' && GRAVES.has(i.tipo));
     if (g) add('inspecao', `Inspeção: ${g.texto}`);
   }
   return r;
@@ -405,6 +409,16 @@ export function materialDoPasso(regras, i) {
   }[id] ?? [];
 }
 
+/** Rodada 23: peca queimada na casa: antes de seguir, trocar. { dica, mundo } ou null. */
+function trocaPendente(ctx) {
+  const alvo = Object.keys(danosDe(ctx.estado)).find((k) => !k.startsWith('ap:'));
+  if (!alvo) return null;
+  const onde = lugaresDoAlvo(ctx.estado, alvo).at(-1);
+  const p = ctx.estado.instalacao.pontos.find((k) => idCaixa(k.id) === onde);
+  const mundo = p ? { pos: { ...p.posicao }, normal: { ...p.normal }, rotulo: 'Peça queimada' } : alvoMundo(ctx, onde === QUADRO ? 'quadro' : 'padrao');
+  return { dica: textoDano(ctx.estado, alvo, ctx.regras).conserto, mundo };
+}
+
 /**
  * Tudo do passo atual: { passo, numero, total, id, titulo, curto, texto, itens, dica (proximo detalhe), alvo (o do
  * primeiro item que falta: { mundo, close }), erros, material, concluido, ativo }.
@@ -414,13 +428,14 @@ export function estadoDoTutorial(ctx, prog) {
   const P = ctx.tx.passos[prog.passo];
   const itens = avaliarPasso(ctx, prog.passo);
   const falta = itens.find((x) => !x.feito) ?? null;
+  const dano = trocaPendente(ctx);
   return {
     passo: prog.passo, numero: prog.passo + 1, total, id: P.id, titulo: P.titulo, curto: P.curto, texto: P.texto,
     itens: itens.map(({ id, texto, feito }) => ({ id, texto, feito })),
-    dica: falta ? [falta.dica, falta.abrir].filter(Boolean).join(' ') : '',
-    alvo: falta ? { mundo: falta.mundo ?? null, close: falta.alvo ?? null, abrir: falta.abrir ?? null } : null,
+    dica: dano ? dano.dica : falta ? [falta.dica, falta.abrir].filter(Boolean).join(' ') : '',
+    alvo: dano ? { mundo: dano.mundo, close: null, abrir: null } : falta ? { mundo: falta.mundo ?? null, close: falta.alvo ?? null, abrir: falta.abrir ?? null } : null,
     erros: errosDoTutorial(ctx, prog.passo),
-    material: materialDoPasso(ctx.regras, prog.passo),
+    material: [...(dano ? ['ferr:remover'] : []), ...materialDoPasso(ctx.regras, prog.passo)],
     concluido: prog.concluido, ativo: prog.ativo, pulados: prog.pulados.length,
   };
 }
