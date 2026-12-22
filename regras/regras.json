@@ -230,6 +230,30 @@
       { "modulos": 24, "nome": "Quadro QDC de embutir 24 módulos", "larguraCm": 54, "alturaCm": 40, "profundidadeCm": 9, "preco": 169 }
     ],
     "quadroNota": "Rodada 16: QDC de embutir VAZIO (so trilho e tampa; barramentos e pente vendidos a parte, precos.barramento e precos.pentePorPolo). Rodada 7: QDC de embutir com barramentos de neutro e terra inclusos (8 furos cada) e trilho DIN numa fileira so (o de 24 e mais largo, simplificacao). Precos a validar (VALIDACAO.md 78).",
+    "tutorial": {
+      "descricao": "Rodada 22: tutorial 'Primeira instalacao: banheiro' (src/jogo/tutorial.js) em cima do Livre, no banheiro pronto, do zero, em 127/220 V bifasico. Pecas, bitolas e cores do roteiro (o tutorial cobra estes; a Inspecao segue valendo para o resto). Textos em src/jogo/guia.js (textosTutorial). A validar (VALIDACAO.md 166-170).",
+      "faseId": "banheiro-tutorial",
+      "fornecimento": "bi127",
+      "quadroModulos": 12,
+      "geral": { "tipo": "disjuntor", "polos": 2, "curva": "C", "correnteA": 40 },
+      "dr": { "tipo": "dr", "correnteA": 40, "sensibilidadeMa": 30 },
+      "luz": { "tipo": "disjuntor", "polos": 1, "curva": "B", "correnteA": 10, "etiqueta": "LUZ" },
+      "tug": { "tipo": "disjuntor", "polos": 1, "curva": "C", "correnteA": 20, "etiqueta": "TUG" },
+      "bitolas": { "luz": 1.5, "tomada": 2.5, "entrada": 10 },
+      "cores": { "fase": "preto", "fase2": "vermelho", "retorno": "branco", "neutro": "azul-claro", "terra": "verde-amarelo" },
+      "eletrodutos": { "circuitos": 25, "entrada": 32 },
+      "conectorVias": 2,
+      "medicaoV": { "min": 115, "max": 135 },
+      "alvos": {
+        "quadro": { "pos": { "x": 125, "y": 150, "z": 365 }, "normal": { "x": 0, "y": 0, "z": -1 } },
+        "luz": { "pos": { "x": 100, "y": 270, "z": 125 }, "normal": { "x": 0, "y": -1, "z": 0 } },
+        "interruptor": { "pos": { "x": 185, "y": 120, "z": 250 }, "normal": { "x": 0, "y": 0, "z": -1 } },
+        "tomada": { "pos": { "x": 200, "y": 120, "z": 170 }, "normal": { "x": -1, "y": 0, "z": 0 } }
+      },
+      "pedidoInterruptor": "interruptor-entrada",
+      "pedidoTomada": "tomada-pia",
+      "portaAberta": true
+    },
     "portas": { "descricao": "Rodada 22: portas com folha que abrem e fecham no Livre (Mao ou E/Usar). Comecam abertas; o estado fica salvo com a casa. A validar (VALIDACAO.md 165).", "abertaPadrao": true, "animacaoS": 0.4 },
     "padrao": {
       "descricao": "Padrao de entrada da concessionaria (rodada 7): unica coisa eletrica que vem pronta no Livre. Caixa de medicao com medidor e disjuntor do padrao na fachada; a entrada do cabo chega na face interna da parede. Fase e neutro na tensao da fase; terra pela haste. A validar (VALIDACAO.md 79-81).",

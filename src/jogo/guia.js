@@ -363,3 +363,96 @@ export function ajudaDoItem(estado, fase, regras, item) {
 }
 
 export { QUADRO, disjuntoresCircuito, valorDe };
+
+// ---------- rodada 22: textos do tutorial "Primeira instalacao: banheiro" (src/jogo/tutorial.js) ----------
+const nomeDj = (c) => `${c.polos}P ${c.curva}${c.correnteA}`;
+/**
+ * Textos de cada passo do tutorial: [{ id, titulo, curto (o cartao de 1 linha), texto (1-2 linhas: o porque, com a NBR),
+ * subs: { id: rotulo do item }, dicas: { id: o proximo detalhe } }], mais `fim` e `erros`. Numeros de regras.livre.tutorial.
+ */
+export function textosTutorial(regras) {
+  const T = regras.livre.tutorial;
+  const bi = forn(regras, T.fornecimento);
+  const min = regras.secaoMinimaMm2;
+  const dr = regras.dr.sensibilidadeMaximaMa;
+  const box = regras.areaMolhada?.distanciaMinimaBoxCm ?? 60;
+  const b = T.bitolas;
+  const geral = nomeDj(T.geral), luz = nomeDj(T.luz), tug = nomeDj(T.tug);
+  const drNome = `DR 2P ${T.dr.correnteA} A ${T.dr.sensibilidadeMa} mA`;
+  const eletro = (d) => regras.livre.eletrodutos.find((e) => e.diametroMm === d)?.nome ?? `Ø${d}`;
+  const abrir = 'mire e aperte E (no celular: Abrir) para montar de perto';
+  const passos = [
+    { id: 'quadro', titulo: 'Embutir o quadro', curto: `Embuta o QDC ${T.quadroModulos} na parede do corredor`,
+      texto: `O quadro de distribuição junta a proteção de todos os circuitos. Material → Quadro e proteção → QDC ${T.quadroModulos} módulos; mire na parede do fundo do corredor, ao lado do padrão, e clique.`,
+      subs: { quadro: `QDC ${T.quadroModulos} embutido na parede` }, dicas: { quadro: `Material → QDC ${T.quadroModulos} → mire na parede do fundo do corredor (onde o marcador pisca) e use.` } },
+    { id: 'barras', titulo: 'Barras de neutro e terra', curto: 'Prenda a barra de neutro (azul) e a de terra (verde)',
+      texto: 'Cada condutor tem o seu lugar: neutro na barra azul, terra na barra verde (NBR 5410, identificação pelas cores). No close do quadro, a peça vai no fundo.',
+      subs: { neutro: 'Barra de neutro (azul) no fundo', terra: 'Barra de terra (verde) no fundo' },
+      dicas: { neutro: `Material → Barramento de neutro 8 furos → mire no quadro e use; no close, toque no fundo (prévia amarela = cabe).`, terra: 'Material → Barramento de terra 8 furos → toque no fundo do quadro, longe da azul.' } },
+    { id: 'trilho', titulo: 'Geral, DR e disjuntores', curto: `Trilho: geral ${geral}, DR, ${luz} e ${tug}`,
+      texto: `Geral ${geral} na entrada; ${drNome}: a NBR 5410 exige DR no banheiro (5.1.3.2.2). Um disjuntor por circuito: ${luz} na luz e ${tug} na tomada (luz e tomadas separadas, 9.5.3).`,
+      subs: { geral: `Geral ${geral} (o 2P mais à esquerda)`, dr: drNome, luz: `${luz} (iluminação)`, tug: `${tug} (tomada)`, lado: `${luz} e ${tug} lado a lado (o pente cobre os dois)` },
+      dicas: { geral: `Material → Disjuntor 2P curva C → ${geral}; mire no quadro e use (vai no primeiro lugar livre do trilho).`, dr: `Material → DR 30 mA → DR ${T.dr.correnteA} A; mire no quadro e use.`, luz: `Material → Disjuntor 1P curva ${T.luz.curva} → ${luz}.`, tug: `Material → Disjuntor 1P curva ${T.tug.curva} → ${tug}.`, lado: `No close do quadro, arraste o ${tug} (Mão) para logo ao lado do ${luz}.` } },
+    { id: 'pente', titulo: 'Pente e rabichos', curto: 'Pente nos disjuntores e rabichos do geral e do DR',
+      texto: `O DR compara a fase com o neutro: os dois têm que passar por ele. Rabicho preto do geral ao DR e do DR ao pente; rabicho azul da saída N do DR à barra azul (os neutros dos circuitos saem dela).`,
+      subs: { pente: `Pente por cima das entradas do ${luz} e do ${tug}`, geralDr: 'Rabicho preto: saída 1 do geral → entrada 1 do DR', drPente: 'Rabicho preto: saída 1 do DR → um borne do pente', drBarra: 'Rabicho azul: saída 2 (N) do DR → barra azul' },
+      dicas: { pente: 'Material → Pente monofásico (ou Peças → Pente no close): − / + deixa 2 polos; toque nas entradas dos dois disjuntores.', geralDr: 'Close do quadro → Rabicho… → 10 mm² preto → Criar. Descasque as pontas e ligue: saída 1 do geral e entrada 1 do DR. Aperte.', drPente: 'Rabicho… preto: saída 1 do DR → entrada de um dos disjuntores (o pente leva aos dois).', drBarra: 'Rabicho… azul-claro: saída 2 (N) do DR → um furo da barra azul.' } },
+    { id: 'pontos', titulo: 'Lâmpada, interruptor e tomada', curto: 'Luz no teto, interruptor na porta, tomada 20 A na pia',
+      texto: `Luz no teto (octogonal + bocal), interruptor simples ao lado da porta, por dentro, e tomada de 20 A perto da pia, a mais de ${box} cm do box (área molhada).`,
+      subs: { luz: 'Lâmpada no teto do banheiro', interruptor: 'Interruptor simples perto da porta', tomada: 'Tomada 20 A perto da pia' },
+      dicas: { luz: 'Material → Pontos → Lâmpada no teto; mire no teto do banheiro (marcador) e use.', interruptor: 'Material → Interruptor simples; na parede da porta, por dentro do banheiro, ao lado do batente.', tomada: 'Material → Tomada 20 A; na parede da pia (à direita de quem entra).', longe: 'Está longe demais: Remover e coloque perto do marcador.' } },
+    { id: 'conduites', titulo: 'Conduítes', curto: `Conduítes ${eletro(T.eletrodutos.circuitos)}: quadro → luz → interruptor e quadro → tomada`,
+      texto: `O fio só anda dentro de conduíte, de caixa em caixa. ${eletro(T.eletrodutos.circuitos)}: quadro → octogonal, octogonal → interruptor e quadro → tomada (até ${regras.obraCivil.tracado.curvasMaxEntreCaixas} curvas entre caixas).`,
+      subs: { qdLuz: 'Quadro → octogonal', luzInt: 'Octogonal → interruptor', qdTomada: 'Quadro → tomada' },
+      dicas: { qdLuz: `Material → Conduíte ${eletro(T.eletrodutos.circuitos)}: use no quadro, depois na octogonal (no teto).`, luzInt: 'Conduíte: use na octogonal e depois no interruptor.', qdTomada: 'Conduíte: use no quadro e depois na tomada.' } },
+    { id: 'fios', titulo: 'Passar os fios', curto: `Fios: luz ${num(b.luz)} mm², tomada ${num(b.tomada)} mm², cores certas`,
+      texto: `Iluminação ${mm2(b.luz)}: fase preta e neutro azul do quadro à octogonal; fase e retorno (${T.cores.retorno}) dela ao interruptor. Tomada ${mm2(b.tomada)} (mínimo das TUG): fase, neutro azul e terra verde-amarelo.`,
+      subs: { luzFase: `Fase ${mm2(b.luz)} quadro → octogonal`, luzNeutro: `Neutro azul ${mm2(b.luz)} quadro → octogonal`, intFase: 'Fase octogonal → interruptor', intRetorno: `Retorno (${T.cores.retorno}) interruptor → octogonal`, tugFase: `Fase ${mm2(b.tomada)} quadro → tomada`, tugNeutro: `Neutro azul ${mm2(b.tomada)} quadro → tomada`, tugTerra: `Terra verde-amarelo ${mm2(b.tomada)} quadro → tomada` },
+      dicas: { luzFase: `Material → Fios → ${mm2(b.luz)} ${T.cores.fase}: use no quadro e depois na octogonal.`, luzNeutro: `${mm2(b.luz)} azul-claro: quadro → octogonal.`, intFase: `${mm2(b.luz)} ${T.cores.fase}: octogonal → interruptor.`, intRetorno: `${mm2(b.luz)} ${T.cores.retorno}: interruptor → octogonal (o retorno leva outra cor, para não confundir com a fase).`, mesmaCor: `O retorno está com a mesma cor da fase: passe o retorno em ${T.cores.retorno} (Remover tira o fio pela ponta).`, tugFase: `${mm2(b.tomada)} ${T.cores.fase}: quadro → tomada.`, tugNeutro: `${mm2(b.tomada)} azul-claro: quadro → tomada.`, tugTerra: `${mm2(b.tomada)} verde-amarelo: quadro → tomada.`, fino: `Fio fino: a tomada pede ${mm2(min.tug)} e a luz ${mm2(min.iluminacao)} (NBR 5410). Remover na ponta tira o fio; passe o certo.` } },
+    { id: 'caixas', titulo: 'Ligar as caixas', curto: 'Ligue a octogonal, o interruptor e a tomada de perto',
+      texto: `Octogonal: o neutro vai direto ao N do bocal; a fase do quadro emenda no conector com a fase do interruptor; o retorno volta ao F do bocal. Interruptor: fase em L, retorno em ↑. Tomada: L, N e ⏚.`,
+      subs: { emenda: 'Octogonal: fase do quadro + fase do interruptor no conector', bocalN: 'Octogonal: neutro no N do bocal', bocalF: 'Octogonal: retorno no F do bocal', intL: 'Interruptor: fase no L', intR: 'Interruptor: retorno no ↑', tomF: 'Tomada: fase no L', tomN: 'Tomada: neutro no N', tomPE: 'Tomada: terra no ⏚' },
+      dicas: { conector: `Material → Emendas → Conector ${T.conectorVias} vias: use na octogonal (ou Peças no close).`, abrir: `Na caixa: ${abrir}.` } },
+    { id: 'quadroCircuitos', titulo: 'Ligar os circuitos no quadro', curto: 'No quadro: fases nos disjuntores, neutros e terra nas barras',
+      texto: `No close do quadro: fase da luz na saída do ${luz} e fase da tomada na saída do ${tug}; os neutros na barra azul (a que sai do DR) e o terra na barra verde.`,
+      subs: { luzDj: `Fase da luz na saída do ${luz}`, luzN: 'Neutro da luz na barra azul', tugDj: `Fase da tomada na saída do ${tug}`, tugN: 'Neutro da tomada na barra azul', tugPE: 'Terra da tomada na barra verde' },
+      dicas: { abrir: `No quadro: ${abrir}.` } },
+    { id: 'entrada', titulo: 'Cabo de entrada', curto: 'Cabo do padrão ao quadro: F1, F2, N e terra',
+      texto: `Conduíte ${eletro(T.eletrodutos.entrada)} do padrão ao quadro e 4 fios de ${mm2(b.entrada)}: F1 ${T.cores.fase}, F2 ${T.cores.fase2}, neutro azul e terra verde-amarelo. Padrão: F1, F2, N e ⏚. Quadro: F1 e F2 no geral, neutro na entrada N do DR, terra na barra verde.`,
+      subs: { conduite: `Conduíte ${eletro(T.eletrodutos.entrada)} padrão → quadro`, fios: `4 fios de ${mm2(b.entrada)} (F1, F2, N, terra)`, padrao: 'No padrão: F1, F2, N e ⏚ (haste)', quadro: 'No quadro: F1/F2 no geral, N no DR, terra na barra verde' },
+      dicas: { conduite: `Material → Conduíte ${eletro(T.eletrodutos.entrada)}: use na entrada do padrão (alto, na parede do corredor) e depois no quadro.`, fios: `Material → Fios → ${mm2(b.entrada)}: ${T.cores.fase}, ${T.cores.fase2}, azul-claro e verde-amarelo, cada um do padrão ao quadro.`, abrirPadrao: `Na entrada do padrão: ${abrir}.`, abrir: `No quadro: ${abrir}.`, reserva: `A F2 entra no geral e fica de reserva: os próximos circuitos de ${bi.faseNeutroV} V vão nela (equilibrar as fases).` } },
+    { id: 'energizar', titulo: 'Ligar e acender', curto: 'Ligue geral, DR, disjuntores e acenda a luz',
+      texto: 'Mão no quadro: ligue o geral, o DR e os dois disjuntores; depois acione o interruptor. Se algo desarmar, o tutorial explica por quê.',
+      subs: { padrao: 'Disjuntor do padrão ligado', geral: 'Geral ligado', dr: 'DR ligado', luz: `${luz} ligado`, tug: `${tug} ligado`, interruptor: 'Interruptor acionado', acesa: 'Lâmpada acesa' },
+      dicas: { mao: 'Mão: mire na alavanca do disjuntor e use (de novo: desliga; desarmado: rearma).', interruptor: 'Mão no interruptor (ao lado da porta) e use.', apagada: 'Tudo ligado e a lâmpada apagada: meça com o multímetro (V~) no close da octogonal, entre F e N do bocal.' } },
+    { id: 'testar', titulo: 'Testar a tomada', curto: `Testador "correta" e ${bi.faseNeutroV} V no multímetro`,
+      texto: `Testador de tomada na tomada da pia: tem que dar "correta" (F–N e F–T acesos). Multímetro V~ no close da tomada, pontas no L e no N: ${bi.faseNeutroV} V.`,
+      subs: { testador: 'Testador: "correta"', multimetro: `Multímetro: ${bi.faseNeutroV} V entre L e N` },
+      dicas: { testador: 'Material → Ferramentas → Testador de tomada: mire na tomada.', multimetro: 'Material → Multímetro: use na tomada (abre o close); toque no L (ponta vermelha) e no N (preta).' } },
+    { id: 'inspecao', titulo: 'Inspeção e etiquetas', curto: `Etiquete ${T.luz.etiqueta} e ${T.tug.etiqueta} e passe na Inspeção`,
+      texto: `A NBR 5410 pede os circuitos identificados no quadro: ${T.luz.etiqueta} no ${luz} e ${T.tug.etiqueta} no ${tug}. Depois a Inspeção (F) sem nada grave.`,
+      subs: { etiquetaLuz: `Etiqueta ${T.luz.etiqueta} no ${luz}`, etiquetaTug: `Etiqueta ${T.tug.etiqueta} no ${tug}`, inspecao: 'Inspeção (F) sem nada grave' },
+      dicas: { etiqueta: 'Material → Etiqueta: mire no disjuntor e escreva.', inspecao: 'Abra a Inspeção: tecla F ou ☰ → Inspeção.' } },
+    { id: 'fim', titulo: 'Banheiro pronto!', curto: 'Banheiro pronto!', texto: 'Luz e tomada em circuitos separados, com geral e DR. Agora é com você.', subs: {}, dicas: {} },
+  ];
+  const erros = {
+    fuga: `O DR desarmou por fuga: a corrente que foi pela fase não voltou pelo neutro dele (mais de ${dr} mA "sumiram").`,
+    drNeutroFora: 'O neutro do cabo de entrada tem que entrar no N do DR (entrada 2); na barra, o neutro passa por fora e o DR desarma assim que a carga liga.',
+    neutroForaDr: 'Um neutro de circuito não volta pelo DR: ligue-o na barra azul que sai do DR.',
+    curto: 'Curto-circuito: fase encostou no neutro, no terra ou na outra fase. Confira as pontas no interruptor e no bocal.',
+    neutroInterruptor: 'Neutro no interruptor: o interruptor corta a FASE (retorno), nunca o neutro. O neutro vai direto ao bocal.',
+    sobrecarga: 'Sobrecarga: corrente acima do disjuntor. Tire o aparelho da tomada ou confira o disjuntor do circuito.',
+    queima: 'Queimou: o aparelho recebeu tensão demais. Confira se o circuito é de fase + neutro (127 V).',
+    desarmado: (nome) => `${nome} está desarmado: arrume o motivo e rearme (Mão na alavanca).`,
+  };
+  const fim = { titulo: 'Banheiro pronto!', texto: 'Luz e tomada em circuitos separados, geral 2P e DR 30 mA, cores e bitolas certas.', livre: 'Jogar livre nesta casa', recomecar: 'Recomeçar tutorial' };
+  const ponta = {
+    descascar: (nome) => `Desencapador: segure na ponta (${nome}) até descascar ~11 mm.`,
+    ligar: (nome, borne) => `Mão: pegue a ponta (${nome}) e toque em ${borne}.`,
+    trocar: (nome, borne) => `A ponta (${nome}) está no borne errado: leve-a para ${borne}.`,
+    apertar: (borne) => `Chave de fenda: segure no parafuso de ${borne} (conector: toque na alavanca laranja).`,
+    falta: (nome) => `Falta o fio: ${nome} (passo "Passar os fios").`,
+    rabicho: (cor, de, ate) => `Close do quadro → Rabicho… ${cor} → Criar; ponta 1 em ${de}, ponta 2 em ${ate}. Descasque, ligue e aperte.`,
+  };
+  return { passos, erros, fim, ponta, pular: 'Pular este passo? Os próximos podem depender dele (o tutorial segue mesmo assim).', sair: 'Tutorial encerrado: a casa continua aqui no Livre (☰ → Recomeçar tutorial).', retomar: (n, total, titulo) => `Tutorial: passo ${n}/${total} · ${titulo}` };
+}
