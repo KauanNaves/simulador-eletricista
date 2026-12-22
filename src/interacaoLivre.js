@@ -222,6 +222,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
    * tomada, a parte de cima e do interruptor.
    */
   function tomadaMirada(no, mod, p) {
+    if (!p) return null; // quadro e padrao nao tem ponto
     const baixo = Number.isFinite(alvo?.pos?.y) && alvo.pos.y < p.posicao.y;
     if (mod?.tipo === 'tomada') return { ponto: p, chave: p.id };
     if (mod?.tipo === 'tomada-dupla') return { ponto: p, chave: baixo ? `${p.id}#2` : p.id };
