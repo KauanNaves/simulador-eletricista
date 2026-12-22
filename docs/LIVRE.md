@@ -486,5 +486,5 @@ Coloque uma porta para que o jogador não fique tão preso, deixe a opção de a
 - **Lógica** (`src/jogo/aparelhos.js`): chaves `p3`, `p3#2` (de baixo da dupla) e `p3/1` (no benjamim/extensão);
   `plugarAparelho` recusa plugue de 20 A em tomada de 10 A; `detalharTomadas` alimenta `energiaLivre().tomadas[id].itens`.
   Save: mesma versão, só com chaves novas e `energia.desligados` (opcional).
-- **3D** (`src/cena/aparelhos3d.js`): forma simples ao lado da tomada, fio, plugue e LED; fora da mira e sem colisão.
+- **Sem 3D**: o aparelho é só simulado (decisão do Kauan: nada físico no cômodo). O que está ligado aparece no menu e na dica da mira.
 - **e2e**: `SO_R23=1 node testes/e2e/livre.e2e.mjs pc|toque`. Dev: `sim.aparelhos.plugar('p3', 'geladeira')`.

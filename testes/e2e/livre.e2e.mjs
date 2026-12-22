@@ -1664,18 +1664,11 @@ async function menuDaTomada(g, tag) {
   await g.botao('.apar-menu [data-aparelho="ventilador"]');
   const d = await itens(pD);
   ok(d[0].aparelho?.ligada && d[0].aparelho.id === 'tv' && d[1].aparelho?.id === 'ventilador' && d[1].aparelho.ligada, `${tag} r23: tomada dupla com ${d.map((k) => k.aparelho?.id).join(' e ')}`);
-  const v3 = await sim(() => window.sim.info().livre3d.aparelhos);
-  ok(v3.aparelhos === 3 && v3.acesos === 3, `${tag} r23: 3 aparelhos no cômodo, os 3 acesos (${JSON.stringify(v3)})`);
-  await sim(() => window.sim.posicionar(340, 470, 90, -10));
-  if (!toque) {
-    await espera(4500);
-    await foto23(page, 'aparelhos-comodo');
-  }
   // Tirar.
   await mirar(415);
   await g.usar();
   await g.botao(`.apar-menu [data-chave="tirar-${p10}"]`);
-  ok(!(await itens(p10))[0].aparelho && (await sim(() => window.sim.info().livre3d.aparelhos.aparelhos)) === 2, `${tag} r23: "Tirar" esvazia a tomada e a geladeira some`);
+  ok(!(await itens(p10))[0].aparelho, `${tag} r23: "Tirar" esvazia a tomada`);
   await g.botao('.apar-menu .apar-fechar');
   ok(!(await aberto()), `${tag} r23: ✕ fecha o menu`);
 }
