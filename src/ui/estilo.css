@@ -933,6 +933,38 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
 .livre-card:hover .livre-card-icone { transform: translateY(-1px); }
 .livre-card-nome { font-size: 0.82rem; font-weight: 600; line-height: 1.2; }
 .livre-card-preco { font-family: var(--mono); font-size: 0.72rem; color: var(--texto-2); }
+/* Rodada 23: menu da tomada (aparelhos). O fundo escurece e fecha ao toque. */
+.apar-menu { position: fixed; inset: 0; z-index: 17; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); pointer-events: auto; }
+.apar-menu[hidden] { display: none; }
+.apar-caixa { display: flex; flex-direction: column; width: min(820px, calc(100% - 32px)); max-height: min(600px, calc(100% - 32px)); border-radius: 14px; border: 1px solid var(--borda); background: var(--painel-solido); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.apar-abas { align-items: center; flex: none; }
+.apar-tomadas { flex: none; border-bottom: 0; }
+.apar-busca { flex: none; width: 170px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borda); background: #101216; color: var(--texto); font: inherit; font-size: 0.85rem; }
+.apar-busca:focus-visible { outline: 2px solid var(--amarelo); outline-offset: 1px; }
+.apar-menu .livre-grade { padding-top: 10px; }
+.apar-menu .livre-grupo { grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); }
+.apar-dados { font-family: var(--mono); font-size: 0.72rem; color: var(--texto-2); }
+.apar-selos { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.apar-tensao { font: 700 0.75rem var(--mono); color: #ffd873; }
+.apar-tensao.difere { color: #ff9d8f; }
+.apar-plugue { font: 600 0.7rem var(--mono); color: var(--texto-2); }
+.apar-card.nao-entra .livre-card-icone { opacity: 0.45; }
+.apar-erro { margin: 8px 14px 0; padding: 8px 10px; border-radius: 8px; background: rgba(229, 72, 77, 0.16); color: #ffb3ab; font-size: 0.86rem; line-height: 1.35; }
+.apar-vazio { color: var(--texto-2); font-size: 0.86rem; }
+.apar-lista { display: grid; gap: 8px; align-content: start; }
+.apar-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.03); color: var(--texto); font: inherit; text-align: left; }
+.apar-info { flex: 1 1 150px; display: grid; gap: 2px; font-size: 0.82rem; }
+.apar-info strong { font-size: 0.95rem; }
+.apar-estado { color: var(--texto-2); }
+.apar-estado.bom { color: #7be39a; }
+.apar-estado.ruim { color: #ff9d8f; }
+.apar-botoes { display: flex; gap: 6px; }
+.apar-livre { min-height: 48px; cursor: pointer; border-style: dashed; font-size: 0.86rem; color: var(--texto-2); }
+.apar-livre:hover, .apar-livre:focus-visible { border-color: var(--amarelo); color: var(--texto); }
+html.toque .apar-caixa { width: calc(100% - var(--g-esq) - var(--g-dir)); max-height: calc(100% - var(--g-topo) - var(--g-baixo)); }
+html.toque .apar-menu .botao.pequeno { min-width: 44px; min-height: 44px; }
+html.toque .apar-busca { min-height: 44px; font-size: 16px; }
+html.toque .apar-topo { padding: 6px 10px; }
 .livre-insp-resumo { margin: 0; padding: 0 14px 8px; color: var(--texto-2); font-size: 0.85rem; }
 .livre-insp-lista { list-style: none; margin: 0; padding: 0 14px 14px; display: grid; gap: 6px; overflow-y: auto; font-size: 0.86rem; line-height: 1.35; }
 .livre-insp-lista li { padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--texto-2); }
