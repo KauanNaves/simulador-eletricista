@@ -12,6 +12,7 @@ import {
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
+import { aparelhoDaTomada, aparelhosDoPonto, cargasDoPonto, detalharTomadas, semPonto } from './aparelhos.js';
 import { polar, comoCx, subtrair, abs } from './complexo.js';
 import { etiquetasDoSave } from './etiquetas.js';
 
@@ -276,13 +277,6 @@ export function definirFornecimento(estado, tipo) {
   if (ligacoes.length === (pd.ligacoes ?? []).length) return novo;
   return { ...novo, montagem: { ...m, caixas: { ...m.caixas, [PADRAO_LUGAR]: { ...pd, ligacoes } } } };
 }
-const rotuloTensao = (t) => (t === 'bivolt' ? 'bivolt' : `${t} V`);
-/** Tensao nominal de um aparelho da lista nesta casa (na 220 V monofasica os de 127 V viram 220 V). */
-function tensaoDoAparelho(ap, fornecimento) {
-  const t = ap?.tensaoV ?? 'bivolt';
-  if (t === 'bivolt') return 'bivolt';
-  return fornecimento === 'mono220' ? 220 : Number(t);
-}
 
 export function criarEstadoLivre(fase, { fornecimento = null } = {}) {
   return {
@@ -414,7 +408,7 @@ export function removerPontoLivre(estado, pontoId) {
     instalacao: { ...inst, pontos: inst.pontos.filter((p) => p.id !== pontoId), caixas: (inst.caixas || []).filter((c) => c.id !== cx), eletrodutos: inst.eletrodutos.filter((k) => !els.includes(k.id)) },
     montagem: { ...m, caixas },
   };
-  return comEnergia(e, () => ({ ...energia, interruptores: limpar(energia.interruptores), aparelhos: limpar(energia.aparelhos) }));
+  return comEnergia(e, () => ({ ...energia, interruptores: limpar(energia.interruptores), aparelhos: semPonto(energia.aparelhos, pontoId), desligados: semPonto(energia.desligados, pontoId), queimados: semPonto(energia.queimados, pontoId) }));
 }
 
 // ---------- quadro de distribuicao (o jogador instala) ----------
@@ -760,7 +754,8 @@ export function alternarAparelho(estado, pontoId, regras = null) {
     });
   }
   // Rodada 16: na tomada a Mao passa pelos aparelhos (regras.livre.aparelhos.lista) e volta para "nenhum".
-  const lista = mod.tipo !== 'chuveiro' ? regras?.livre?.aparelhos?.lista ?? [] : [];
+  // Rodada 23: o jogo usa o menu (src/jogo/aparelhos.js); o rodizio dos 5 antigos fica para codigo e testes.
+  const lista = mod.tipo !== 'chuveiro' ? (regras?.livre?.aparelhos?.rodizio ?? []).map((id) => ({ id })) : [];
   if (lista.length) {
     const v = livreDe(estado).energia.aparelhos[pontoId];
     const i = typeof v === 'string' ? lista.findIndex((a) => a.id === v) : v ? -1 : -2;
@@ -768,20 +763,6 @@ export function alternarAparelho(estado, pontoId, regras = null) {
     return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: novo } }));
   }
   return comEnergia(estado, (en) => ({ ...en, aparelhos: { ...en.aparelhos, [pontoId]: !atual } }));
-}
-/**
- * Aparelho na tomada: { id, nome ('Micro-ondas 127 V'), potenciaW, tensaoV: 127|220|'bivolt' } (true dos saves antigos =
- * generico de tugVA, bivolt) ou null.
- */
-export function aparelhoDaTomada(estado, pontoId, regras) {
-  const v = livreDe(estado).energia.aparelhos[pontoId];
-  if (!v) return null;
-  const generico = { id: 'generico', nome: 'Aparelho', potenciaW: regras.livre.cargas.tugVA, tensaoV: 'bivolt' };
-  if (v === true) return generico;
-  const a = (regras.livre.aparelhos?.lista ?? []).find((k) => k.id === v);
-  if (!a) return generico;
-  const tensaoV = tensaoDoAparelho(a, fornecimentoDe(estado));
-  return { ...a, nomeBase: a.nome, nome: `${a.nome} ${rotuloTensao(tensaoV)}`, tensaoV };
 }
 /** Chuveiro: { tensaoV: 127|220, potenciaW } (sem tensao no modulo = 220 V / 5500 W, o de antes). */
 export function dadosChuveiro(mod, regras) {
@@ -866,6 +847,8 @@ export function redeDoLivre(estado, fase, regras) {
     const mod = m.caixas[cx]?.modulo;
     if (!mod) continue;
     const b = (n) => `mod:${cx}:${n}`;
+    // Rodada 23: cada tomada (a dupla tem 2, o benjamim varias) com a sua carga; a chave e a de energia.aparelhos.
+    for (const t of cargasDoPonto(estado, p.id, mod, regras)) rede.cargas.push({ id: `carga:${t.chave}`, a: b(t.F), b: b(t.N), ...cargaAparelho(t.chave) });
     if (mod.tipo === 'interruptor-simples') rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: posicaoInterruptor(estado, p.id) === true });
     else if (mod.tipo === 'interruptor-paralelo') {
       const pos = posicaoInterruptor(estado, p.id);
@@ -877,16 +860,14 @@ export function redeDoLivre(estado, fase, regras) {
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('L1'), b: b('R1'), fechada: !!(pos & 1) }, { id: `int:${p.id}:2`, a: b('L2'), b: b('R2'), fechada: !!(pos & 2) });
     } else if (mod.tipo === 'interruptor-tomada') {
       rede.chaves.push({ id: `int:${p.id}`, a: b('L'), b: b('R'), fechada: posicaoInterruptor(estado, p.id) === true });
-    } else if (mod.tipo === 'tomada-dupla') {
-      if (aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F1'), b: b('N1'), ...cargaAparelho(p.id) });
     } else if (mod.tipo === 'interruptor-intermediario') {
       const pos = posicaoInterruptor(estado, p.id);
       rede.chaves.push({ id: `int:${p.id}:1`, a: b('A1'), b: b(pos === 1 ? 'B1' : 'B2'), fechada: true }, { id: `int:${p.id}:2`, a: b('A2'), b: b(pos === 1 ? 'B2' : 'B1'), fechada: true });
     } else if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       // Rodada 17: lampada bivolt (sem tensao no modulo) ou incandescente de 127 / 220 V.
       if (!queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: Number(mod.potenciaW) || L.cargas.luzW, tensaoNominalV: Number(mod.tensaoV) > 0 ? Number(mod.tensaoV) : 'bivolt' });
-    } else if (mod.tipo === 'tomada' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), ...cargaAparelho(p.id) });
-    else if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) {
+    }
+    if (mod.tipo === 'chuveiro' && aparelhoLigado(estado, p.id, mod) && !queimado(p.id)) {
       // Chuveiro 220 V no bifasico: os dois fios dele vao em F1 e F2 (o borne "N" do conector recebe a F2).
       const ch = dadosChuveiro(mod, regras);
       rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: ch.potenciaW, tensaoNominalV: ch.tensaoV });
@@ -1014,10 +995,10 @@ export function energiaLivre(estado, fase, regras) {
     return ehFase(fa) || ehFase(fb) ? forn.faseNeutroV : null;
   };
   const queimados = en.queimados ?? {};
-  const nomeDoPonto = (p, mod) => {
+  const nomeDoPonto = (p, mod, chave = p.id) => {
     if (mod.tipo === 'chuveiro') return `Chuveiro ${dadosChuveiro(mod, regras).tensaoV} V`;
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return `Lâmpada ${mod.potenciaW ?? L.cargas.luzW} W ${Number(mod.tensaoV) > 0 ? `${mod.tensaoV} V` : 'bivolt'}`;
-    return aparelhoDaTomada(estado, p.id, regras)?.nome ?? 'Aparelho';
+    return aparelhoDaTomada(estado, chave, regras)?.nome ?? 'Aparelho';
   };
   const luzesFracas = [];
   const brilhos = {};
@@ -1040,25 +1021,34 @@ export function energiaLivre(estado, fase, regras) {
     const s1 = mod.tipo === 'tomada-dupla' ? '1' : '';
     const vfn = dV(`mod:${cx}:F${s1}`, `mod:${cx}:N${s1}`);
     const q = queimados[p.id];
-    if (q) avisos.push({ tipo: 'queima', onde: cx, pontoId: p.id, texto: `${nomeDoPonto(p, mod)} ligado em ${q.tensaoV} V — queimou (tensão errada). ${mod.tipo === 'chuveiro' ? 'Troque o chuveiro (desligue e ligue de novo) depois de arrumar.' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? 'Troque a lâmpada (tire e coloque de novo) depois de arrumar.' : 'Troque o aparelho na tomada.'}` });
-    else if (carga?.fraca && carga.tensaoV > 20) avisos.push({ tipo: 'aviso', onde: cx, pontoId: p.id, texto: `${nomeDoPonto(p, mod)} com ${Math.round(carga.tensaoV)} V — ${mod.tipo === 'chuveiro' ? 'fica morno' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? `acende fraca (~${Math.round(carga.brilho * 100)} % do brilho)` : 'funciona fraco'}: tensão abaixo da dele.` });
+    const daTomada = aparelhosDoPonto(estado, p.id, mod, regras).map((t) => t.chave);
+    for (const chave of daTomada.length ? daTomada : [p.id]) {
+      const carga = r.cargas[`carga:${chave}`];
+      const q = queimados[chave];
+      if (q) avisos.push({ tipo: 'queima', onde: cx, pontoId: p.id, chave, texto: `${nomeDoPonto(p, mod, chave)} ligado em ${q.tensaoV} V — queimou (tensão errada). ${mod.tipo === 'chuveiro' ? 'Troque o chuveiro (desligue e ligue de novo) depois de arrumar.' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? 'Troque a lâmpada (tire e coloque de novo) depois de arrumar.' : 'Troque o aparelho na tomada.'}` });
+      else if (carga?.fraca && carga.tensaoV > 20) avisos.push({ tipo: 'aviso', onde: cx, pontoId: p.id, chave, texto: `${nomeDoPonto(p, mod, chave)} com ${Math.round(carga.tensaoV)} V — ${mod.tipo === 'chuveiro' ? 'fica morno' : mod.tipo === 'bocal' || mod.tipo === 'plafon' ? `acende fraca (~${Math.round(carga.brilho * 100)} % do brilho)` : 'funciona fraco'}: tensão abaixo da dele.` });
+    }
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       if (carga?.ligada) luzes.push(p.id);
       else if (carga?.fraca && carga.brilho > 0.05) luzesFracas.push(p.id);
       if (carga && (carga.ligada || carga.fraca)) brilhos[p.id] = Math.round(carga.brilho * 100) / 100;
-    } else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') {
-      const ap = aparelhoDaTomada(estado, p.id, regras);
+    } else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla' || mod.tipo === 'interruptor-tomada') {
+      if (mod.tipo === 'interruptor-tomada') interruptores[p.id] = posicaoInterruptor(estado, p.id);
+      // Rodada 23: `itens` = uma entrada por tomada (a dupla tem 2; benjamim com as bocas dele). O resto resume a primeira.
+      const n = (borne) => `mod:${cx}:${borne}`;
+      const itens = detalharTomadas(estado, p.id, mod, regras, { cargas: r.cargas, dV: (a, b) => dV(n(a), n(b)), marcacao: (a, b) => marcacao(n(a), n(b)) });
+      const { aparelho: ap, bocas } = itens[0];
+      const noBenjamim = (bocas ?? []).map((k) => k.aparelho).filter(Boolean);
       tomadas[p.id] = {
-        tensaoV: vfn, marcacaoV: marcacao(`mod:${cx}:F${s1}`, `mod:${cx}:N${s1}`), aparelho: aparelhoLigado(estado, p.id, mod), ligada: !!carga?.ligada, fraco: !!carga?.fraca && carga.tensaoV > 20, queimado: !!q,
-        ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: ap.potenciaW, aparelhoTensaoV: ap.tensaoV } : {}),
+        tensaoV: vfn, marcacaoV: itens[0].marcacaoV, aparelho: !!ap, ligada: !!ap?.ligada || noBenjamim.some((k) => k.ligada), fraco: !!ap?.fraco, queimado: !!q,
+        ...(ap ? { aparelhoId: ap.id, aparelhoNome: ap.nome, potenciaW: bocas ? noBenjamim.reduce((t, k) => t + (k.botao ? k.potenciaW : 0), 0) : ap.potenciaW, aparelhoTensaoV: ap.tensaoV } : {}),
+        itens,
       };
-      if (mod.tipo === 'tomada-dupla') {
-        tomadas[p.id].tensao2V = dV(`mod:${cx}:F2`, `mod:${cx}:N2`);
-        tomadas[p.id].marcacao2V = marcacao(`mod:${cx}:F2`, `mod:${cx}:N2`);
+      if (itens[1]) Object.assign(tomadas[p.id], { tensao2V: itens[1].tensaoV, marcacao2V: itens[1].marcacaoV });
+      for (const t of itens) {
+        const limite = t.bocas ? Math.min(t.tomadaA, t.aparelho.correnteMaxA) : t.tomadaA;
+        if (t.correnteA > limite * 1.02) avisos.push({ tipo: 'aquecimento', onde: cx, pontoId: p.id, chave: t.chave, texto: `${t.bocas ? t.aparelho.nome : `Tomada de ${t.tomadaA} A`} com ${t.correnteA.toFixed(1).replace('.', ',')} A: aguenta ${limite} A e esquenta. Tire aparelhos.` });
       }
-    } else if (mod.tipo === 'interruptor-tomada') {
-      interruptores[p.id] = posicaoInterruptor(estado, p.id);
-      tomadas[p.id] = { tensaoV: vfn, marcacaoV: marcacao(`mod:${cx}:F`, `mod:${cx}:N`), aparelho: false, ligada: false };
     } else if (mod.tipo === 'campainha') {
       if (carga?.ligada) campainhas.push(p.id);
     } else if (mod.tipo === 'cego') continue;
@@ -1428,4 +1418,4 @@ export function apagarLivre(storage, faseId) {
   }
 }
 
-export { MODULOS };
+export { MODULOS, aparelhoDaTomada };

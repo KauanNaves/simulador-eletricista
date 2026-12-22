@@ -736,3 +736,6 @@ export function iconeDe(itemId, { prefixo } = {}) {
 
 /** Ids com desenho proprio fora do catalogo (ex.: a lanterna, que e tecla L). Para a folha de contato. */
 export const ICONES_EXTRAS = Object.freeze(['ferr:lanterna']);
+
+/** Pecas de desenho para outros modulos de icones (src/ui/iconesAparelhos.js). */
+export { novoSvg, sombra, bloco, PALETA };

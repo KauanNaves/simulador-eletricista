@@ -3,7 +3,7 @@
 //   paginasGuia(regras)        -> paginas do Guia (aba do caderno), com busca simples (buscarGuia)
 //   cartaoAjuda(regras, dados) -> cartao curto da ajuda H (titulo, ate 5 linhas, pagina do guia)
 //   dadosDoItem(estado, fase, regras, item) -> os dados do item mirado (mundo ou close) para o cartao
-import { resolverLivre, energiaLivre, circuitosLivres, dadosChuveiro, aparelhoDaTomada, ocupacaoEletroduto, dadosFornecimento, fornecimentoDe, geralDoQuadro, estadoComponente, PADRAO_LIVRE } from './livre.js';
+import { resolverLivre, energiaLivre, circuitosLivres, dadosChuveiro, ocupacaoEletroduto, dadosFornecimento, fornecimentoDe, geralDoQuadro, estadoComponente, PADRAO_LIVRE } from './livre.js';
 import { montagemDe, funcaoDaCor, QUADRO } from './montagem.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { curvasDe, comprimentoM } from './tracado.js';
@@ -182,7 +182,7 @@ export function cartaoAjuda(regras, d) {
       return c(`Tomada ${d.dupla ? 'dupla ' : ''}${d.correnteA} A${d.tensaoV ? ` · ${d.tensaoV} V` : ' · sem energia'}`, [
         `Aguenta até ${d.correnteA} A × ${v} V = ${num(d.correnteA * v)} W.`,
         `O disjuntor do circuito não pode passar de ${d.correnteA} A.`,
-        d.aparelho ? `Aparelho: ${d.aparelho.nome} ${num(d.aparelho.potenciaW)} W — ${num(d.aparelho.potenciaW / v)} A.` : 'Sem aparelho (Mão na tomada troca).',
+        d.aparelho ? `Aparelho: ${d.aparelho.nome} ${num(d.aparelho.potenciaW)} W — ${num(d.aparelho.potenciaW / v)} A.` : 'Sem aparelho (Mão na tomada escolhe).',
         `Fio mínimo ${mm2(min.tug)}.`,
       ], 'tomadas');
     }
@@ -266,8 +266,9 @@ function dadosCaixa(estado, fase, regras, cx, base) {
     const en = energiaLivre(estado, fase, regras);
     if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla' || mod.tipo === 'interruptor-tomada') {
       const t = en.tomadas[p.id] ?? {};
-      const ap = t.aparelho ? aparelhoDaTomada(estado, p.id, regras) : null;
-      return { ...base, tipo: 'tomada', correnteA: Number(mod.correnteA) || regras.montagem.tomada.correntesA[0], tensaoV: t.marcacaoV ?? (t.tensaoV > 60 ? Math.round(t.tensaoV) : null), dupla: mod.tipo === 'tomada-dupla', aparelho: ap ? { nome: ap.nome, potenciaW: ap.potenciaW } : null };
+      // Rodada 23: benjamim/extensao mostra a soma do que esta nele.
+      const ap = t.aparelho ? { nome: t.aparelhoNome, potenciaW: t.potenciaW } : null;
+      return { ...base, tipo: 'tomada', correnteA: Number(mod.correnteA) || regras.montagem.tomada.correntesA[0], tensaoV: t.marcacaoV ?? (t.tensaoV > 60 ? Math.round(t.tensaoV) : null), dupla: mod.tipo === 'tomada-dupla', aparelho: ap };
     }
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       const r = resolverLivre(estado, fase, regras).cargas[`carga:${p.id}`];

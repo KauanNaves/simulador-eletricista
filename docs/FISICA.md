@@ -14,7 +14,10 @@ cada valor novo vira item no `VALIDACAO.md`. Nada de Date.now()/Math.random() na
 `{ id, nome, categoria, potenciaW, tensaoV: 127|220|'bivolt', fp (0..1, padrão 1), partida: { fator, segundos } | null,
 classe: 'resistivo'|'motor'|'eletronico', plugue: 10|20, terra: bool, preco }`
 - Campos ausentes têm padrão (fp 1, sem partida): A não depende de C ter terminado.
-- `energia.aparelhos[pontoId]` continua guardando o id (saves antigos valem).
+- `energia.aparelhos[chave]` guarda o id (saves antigos valem). Chave: `p3` (a tomada; na dupla, a de cima), `p3#2` (a de
+  baixo da dupla), `p3/1` (1ª tomada do benjamim/extensão ligado em `p3`). A carga na rede é `carga:<chave>` e
+  `energia.queimados` usa a mesma chave; `energia.desligados[chave]` = na tomada, mas desligado no botão. `pontoDaChave`
+  (`src/jogo/aparelhos.js`) devolve o ponto.
 
 ## Estado físico (A cria, B consome)
 `energia.termica = { fios: { [fioId]: tempC }, bornes: { [borneId]: tempC }, protecoes: { [id]: aquecimento 0..1 } }`
