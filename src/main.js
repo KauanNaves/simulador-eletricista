@@ -8,6 +8,7 @@ import { carregar } from './jogo/salvamento.js';
 import { criarPartida } from './partida.js';
 import { criarPartidaLivre } from './partidaLivre.js';
 import { carregarLivre } from './jogo/livre.js';
+import { FASE_TUTORIAL } from './jogo/tutorial.js';
 
 // localStorage pode nao existir ou lancar (aba anonima, bloqueado): o jogo segue sem salvar.
 function storageSeguro() {
@@ -77,18 +78,23 @@ const faseCasaPequena = async () => {
   const [{ projetoParaFase }, { modeloCasaPequena }] = await Promise.all([import('./jogo/planta/fase.js'), import('./jogo/planta/modelos.js')]);
   return projetoParaFase(modeloCasaPequena({ mobiliar: false })).fase;
 };
-function abrirLivre(faseLivre = fase) {
+// Rodada 22: tutorial "Primeira instalacao: banheiro" = o banheiro pronto com id proprio (save separado), no Livre.
+const faseTutorial = { ...fase, ...FASE_TUTORIAL };
+function abrirLivre(faseLivre = fase, { tutorial = false } = {}) {
   if (livre) return livre;
   partida.destruir();
-  livre = criarPartidaLivre({ fase: faseLivre, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque: telaDeToque || document.documentElement.classList.contains('toque'), aoSair: () => location.reload() });
+  livre = criarPartidaLivre({ fase: faseLivre, regras, storage, raizHud, container, rotulos, dev: DEV, fps: FPS, telaDeToque: telaDeToque || document.documentElement.classList.contains('toque'), aoSair: () => location.reload(), tutorial });
   livre.iniciar(carregarLivre(storage, faseLivre.id));
-  if (window.sim) window.sim = { ...livre.sim, abrirCasa: window.sim.abrirCasa, abrirLivre: () => livre.sim, abrirCasaPequena: () => livre.sim };
+  if (window.sim) window.sim = Object.defineProperties({ ...livre.sim, abrirCasa: window.sim.abrirCasa, abrirLivre: () => livre.sim, abrirCasaPequena: () => livre.sim, abrirTutorial: () => livre.sim }, { tutorial: { get: () => livre.sim.tutorial, enumerable: true } });
   return livre;
 }
 
 const save = carregar(storage, fase.id);
+const saveTutorial = carregarLivre(storage, faseTutorial.id);
 criarTelaInicial(document.querySelector('#tela-inicial'), fase, (continuar) => partida.iniciar(continuar ? save : null), save, () => abrirCasa(), {
   aoBanheiro: () => abrirLivre(),
+  aoTutorial: () => abrirLivre(faseTutorial, { tutorial: true }),
+  tutorial: saveTutorial?.estado ? { passo: saveTutorial.tutorial?.passo ?? 0, ativo: saveTutorial.tutorial?.ativo !== false, concluido: !!saveTutorial.tutorial?.concluido } : null,
   aoCasaPequena: async () => abrirLivre(await faseCasaPequena()),
   aoCasas: () => abrirCasa({ livre: true }),
   temSave: !!carregarLivre(storage, fase.id)?.estado,
@@ -108,6 +114,11 @@ if (DEV) {
     abrirLivre: () => {
       document.querySelector('#tela-inicial').hidden = true;
       return abrirLivre().sim;
+    },
+    /** Rodada 22: abre o tutorial do banheiro (Livre com o cartao do passo). */
+    abrirTutorial: () => {
+      document.querySelector('#tela-inicial').hidden = true;
+      return abrirLivre(faseTutorial, { tutorial: true }).sim;
     },
     /** Rodada 20: abre o Livre na Casa pequena (modelo pronto). */
     abrirCasaPequena: async () => {

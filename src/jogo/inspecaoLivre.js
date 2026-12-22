@@ -248,7 +248,8 @@ function quadroManual(estado, fase, regras, add) {
   // Rodada 17: no bifasico o geral 2P corta F1 e F2 (o neutro vai direto para a barra de neutro).
   const biQ = fornecimentoDe(estado) === 'bi127';
   if (geral && !nLig(`dj:${geral}:in:2`)) add('incompleto', biQ ? `Quadro: o geral ${geral} está sem a F2 na entrada (polo 2): ligue a segunda fase do cabo de entrada nele.` : `Quadro: o geral ${geral} está sem o neutro na entrada (polo 2): ligue o neutro do cabo de entrada nele.`);
-  else if (geral && !nLig(`dj:${geral}:out:2`)) add('incompleto', biQ ? `Quadro: nada sai do polo 2 (F2) do geral ${geral} — leve a F2 até o pente bifásico ou aos disjuntores.` : `Quadro: nada sai do polo 2 (neutro) do geral ${geral} — leve um rabicho azul-claro dele até a barra de neutro.`);
+  // Rodada 22: no bifasico a F2 sem circuito e reserva (casa pequena / tutorial do banheiro): aviso, nao pendencia.
+  else if (geral && !nLig(`dj:${geral}:out:2`)) add(biQ ? 'aviso' : 'incompleto', biQ ? `Quadro: nada sai do polo 2 (F2) do geral ${geral} — a F2 fica de reserva; leve-a ao pente bifásico ou a um disjuntor quando tiver mais circuitos (equilibrar as fases).` : `Quadro: nada sai do polo 2 (neutro) do geral ${geral} — leve um rabicho azul-claro dele até a barra de neutro.`);
   // Barramento e pente sem alimentacao (sem caminho ate o padrao, contando as chaves como fechadas).
   const cx = conexoesLivre(estado, fase, regras, { chavesFechadas: true });
   for (const b of q.barramentos ?? []) {

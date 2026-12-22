@@ -13,6 +13,7 @@ import { configurarTexturas, progressoTexturas, aoProgressoTexturas, segurarTroc
 import { criarEscalonador } from './resolucao.js';
 import { assinaturaCena } from './sobDemanda.js';
 import { lampadaPendente, colocar } from './moveis.js';
+import { criarPortas3d } from './portas3d.js';
 import { criarClose } from './close.js';
 import { criarPoeira } from './poeira.js';
 import { animarPecas } from './pecas.js';
@@ -147,7 +148,7 @@ function iluminacaoLivre(fase) {
 }
 
 /** iluminacao: 'obra' (lampadas de obra penduradas: Obra guiada) | 'livre' (so ambiente; Livre do zero). */
-export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true, iluminacao = 'obra' }) {
+export function criarCena({ container, camadaRotulos, fase, qualidade: qualidadePedida, eletrica: comEletrica = true, iluminacao = 'obra', portas: opcoesPortas = null }) {
   const qualidade = escolherQualidade(qualidadePedida);
   // Texturas por perfil (so vale antes do 1o criarMateriais; o cache serve as cenas seguintes da pagina).
   configurarTexturas({ fator: qualidade.texturas, anisotropia: qualidade.anisotropia, mipmap: qualidade.mipmap, simples: qualidade.mapasSimples });
@@ -176,7 +177,9 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   // Luz: ambiente suave de ceu/chao + lampadas de obra penduradas (fio e bulbo visiveis).
   const livre = iluminacao === 'livre';
   cena.add(livre ? new THREE.HemisphereLight(AMBIENTE_LIVRE.ceu, AMBIENTE_LIVRE.chao, AMBIENTE_LIVRE.intensidade) : new THREE.HemisphereLight(0xeef1f5, 0x7a746c, 2.0));
-  const { obra, teto, obstaculos } = construirObra(fase);
+  // Rodada 22 (Livre): portas que abrem e fecham (a folha sai da obra e vai para src/cena/portas3d.js).
+  const portasMoveis = livre && opcoesPortas !== false;
+  const { obra, teto, obstaculos } = construirObra(fase, { portasMoveis });
   cena.add(obra);
   // A obra e estatica (so liga/desliga visible): matrizes calculadas uma vez.
   obra.updateMatrixWorld(true);
@@ -192,7 +195,10 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
 
   // FOV vertical sai da proporcao (horizontal ~80°, vertical entre 50° e 70°): ver camera.js.
   const camFP = new THREE.PerspectiveCamera(fovVertical(16 / 9), 16 / 9, 0.05, 50);
-  const controles = criarControles(camFP, renderer.domElement, [...obstaculosDaFase(fase), ...obstaculos]);
+  const obstControles = [...obstaculosDaFase(fase), ...obstaculos];
+  const controles = criarControles(camFP, renderer.domElement, obstControles);
+  const portas = portasMoveis ? criarPortas3d({ fase, obstaculos: obstControles, abertaPadrao: opcoesPortas?.abertaPadrao ?? true, duracaoS: opcoesPortas?.animacaoS ?? 0.4 }) : null;
+  if (portas) cena.add(portas.grupo);
   const ini = posicaoInicial(fase);
   controles.posicionar(ini.x, ini.z, ini.yawGraus);
 
@@ -338,6 +344,7 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
   const est = { desenhados: 0, pulados: 0 };
   const infoQuadro = { renderizou: false };
   const camAnterior = { p: new THREE.Vector3(NaN, 0, 0), q: new THREE.Quaternion() };
+  let portaMexendo = false;
   function quadro(tempo) {
     // Hora do quadro de animacao (rAF), nao a hora em que o callback rodou: o dt segue o ritmo da tela e o
     // movimento nao "tropeca" quando uma tarefa atrasa o callback.
@@ -352,6 +359,14 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     if (close.ativo || close.emTransicao) close.atualizar(dt);
     else controles.atualizar(dt);
     poeira.atualizar(dt);
+    // Rodada 22: folha da porta girando (redesenha; a sombra refaz quando para).
+    if (portas?.atualizar(dt)) {
+      forcarQuadro = true;
+      portaMexendo = true;
+    } else if (portaMexendo) {
+      portaMexendo = false;
+      if (qualidade.sombras) renderer.shadowMap.needsUpdate = true;
+    }
     animarPecas(teste3d.grupo, dt);
     ilum.atualizar?.(camFP.position, dt);
     eletrica.animar(dt);
@@ -469,6 +484,9 @@ export function criarCena({ container, camadaRotulos, fase, qualidade: qualidade
     iluminacao,
     /** Etapas 7 e 8: montagem 3D (caixas e quadro) derivada do estado. */
     montagem3d,
+    /** Rodada 22 (Livre): portas que abrem e fecham (null fora do Livre). mirarPorta: a folha no centro da tela. */
+    portas,
+    mirarPorta: () => (portas && vista === 'primeira-pessoa' && !close.ativo && !close.emTransicao ? portas.mirar(camFP) : null),
     desenharMontagem: (estado, opcoes) => montagem3d?.desenhar(estado, opcoes),
     /** Montagem em close (src/cena/close.js). */
     close,

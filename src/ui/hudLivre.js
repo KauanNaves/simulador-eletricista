@@ -66,6 +66,9 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
 
   // ---------- menu de equipamentos ----------
   let categoria = 'pontos';
+  // Rodada 22 (tutorial): itens do passo destacados (nao bloqueia nada); ao abrir com destaque novo, vai na categoria dele.
+  let destaque = new Set();
+  let destaqueVisto = '';
   const abas = h('div', { class: 'livre-abas', role: 'tablist' });
   const grade = h('div', { class: 'livre-grade', 'data-rolagem': 'grade' });
   const fecharMat = h('button', { type: 'button', class: 'botao secundario pequeno', onclick: () => abrirMaterial(false) }, 'Fechar ', h('kbd', {}, 'Esc'));
@@ -74,8 +77,9 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
     h('div', { class: 'livre-mat-topo' }, h('h2', {}, 'Material'), textoSlot, fecharMat),
     abas, grade);
   function desenharAbas() {
+    const comDestaque = new Set([...destaque].map((id) => porId.get(id)?.categoria).filter(Boolean));
     abas.replaceChildren(...CATEGORIAS_LIVRES.map((c) => h('button', {
-      type: 'button', role: 'tab', class: `livre-aba${c.id === categoria ? ' ativa' : ''}`, 'aria-selected': String(c.id === categoria), 'data-categoria': c.id,
+      type: 'button', role: 'tab', class: `livre-aba${c.id === categoria ? ' ativa' : ''}${comDestaque.has(c.id) ? ' destaque' : ''}`, 'aria-selected': String(c.id === categoria), 'data-categoria': c.id,
       onclick: () => {
         categoria = c.id;
         desenharAbas();
@@ -90,7 +94,7 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
     grade.replaceChildren(...[...grupos].flatMap(([g, lista]) => [
       h('h3', {}, g),
       h('div', { class: 'livre-grupo' }, lista.map((i) => h('button', {
-        type: 'button', class: 'livre-card', 'data-item': i.id, title: i.nome,
+        type: 'button', class: `livre-card${destaque.has(i.id) ? ' destaque' : ''}`, 'data-item': i.id, title: destaque.has(i.id) ? `${i.nome} (para este passo do tutorial)` : i.nome,
         onclick: () => acoes.aoEscolherItem(i.id),
       },
       spanIcone('livre-card-icone', i.id),
@@ -98,12 +102,18 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
       i.precoTexto ? h('span', { class: 'livre-card-preco' }, `${i.precoTexto}${i.unidade ?? ''}`) : null))),
     ]));
     grade.scrollTop = 0;
+    if (destaque.size) setTimeout(() => grade.querySelector('.livre-card.destaque')?.scrollIntoView?.({ block: 'nearest' }), 0);
   }
   function abrirMaterial(v = true) {
     material.hidden = !v;
     if (v) abrirBarra(false);
     if (v) {
       fecharInspecao();
+      const k = [...destaque].join(',');
+      if (k && k !== destaqueVisto) {
+        destaqueVisto = k;
+        categoria = porId.get([...destaque].find((id) => porId.has(id)))?.categoria ?? categoria;
+      }
       desenharAbas();
       desenharGrade();
       setTimeout(() => abas.querySelector('.ativa')?.focus(), 0);
@@ -234,6 +244,19 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
       abrirBarra(false);
     },
     abrirBarra,
+    /** Rodada 22: itens do Material destacados para o passo do tutorial ([] tira). */
+    destacarMaterial(ids = []) {
+      const k = ids.join(',');
+      if (k === [...destaque].join(',')) return;
+      destaque = new Set(ids);
+      if (!material.hidden) {
+        desenharAbas();
+        desenharGrade();
+      }
+    },
+    get destaque() {
+      return [...destaque];
+    },
     get barraAberta() {
       return barraAberta;
     },

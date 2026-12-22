@@ -4,11 +4,16 @@ import { ofertaInstalacao, instalar, aoMudarOferta } from '../pwa.js';
 
 /**
  * aoIniciar(continuar: boolean). save: { estado, salvoEm } ou null. aoCasa(): abre "Construir casa" (Obra guiada).
- * livre: { aoBanheiro(), aoCasaPequena(), aoCasas(), temSave, temSavePequena } (modo Livre, a primeira opcao) ou null.
+ * livre: { aoBanheiro(), aoCasaPequena(), aoCasas(), temSave, temSavePequena, aoTutorial(), tutorial: { passo, ativo,
+ * concluido } | null } (modo Livre, a primeira opcao) ou null. Rodada 22: "Tutorial · Banheiro" e o primeiro botao do
+ * Livre (destacado para quem nunca jogou o Livre).
  */
 export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = null, livre = null) {
   const banho = fase.comodos.find((c) => c.id === 'banheiro') ?? fase.comodos[0];
   const m = (cm) => (cm / 100).toLocaleString('pt-BR', { minimumFractionDigits: 1 });
+  const tut = livre?.tutorial ?? null;
+  const novato = !!livre && !livre.temSave && !livre.temSavePequena && !tut;
+  const textoTutorial = !tut ? 'Tutorial · Banheiro' : tut.ativo && !tut.concluido ? `Continuar tutorial (passo ${tut.passo + 1})` : 'Casa do tutorial';
   raiz.innerHTML = `
     <div class="inicial-caixa">
       <div class="inicial-selo">Simulador · eletricista residencial</div>
@@ -17,7 +22,8 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
         <h2>Livre</h2>
         <p class="sub">Sem etapas: escolha disjuntores, tomadas, lâmpadas, conduítes e fios no menu e monte do seu jeito. A energia é ao vivo: ligue o geral e veja acender (ou desarmar).</p>
         <div class="inicial-botoes">
-          <button class="botao" type="button" id="botao-livre">${livre.temSave ? 'Continuar no banheiro' : 'Banheiro pronto'}</button>
+          ${livre.aoTutorial ? `<button class="botao${novato || (tut?.ativo && !tut.concluido) ? ' destaque' : ' secundario'}" type="button" id="botao-tutorial" title="Primeira instalação guiada: luz e tomada em circuitos separados, geral e DR (127/220 V)">${textoTutorial}</button>` : ''}
+          <button class="botao${novato ? ' secundario' : ''}" type="button" id="botao-livre">${livre.temSave ? 'Continuar no banheiro' : 'Banheiro pronto'}</button>
           ${livre.aoCasaPequena ? `<button class="botao secundario" type="button" id="botao-livre-pequena">${livre.temSavePequena ? 'Continuar na casa pequena' : 'Casa pequena'}</button>` : ''}
           <button class="botao secundario" type="button" id="botao-livre-casa">Minhas casas</button>
         </div>
@@ -67,6 +73,10 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
     raiz.hidden = true;
     livre.aoBanheiro();
   });
+  raiz.querySelector('#botao-tutorial')?.addEventListener('click', () => {
+    raiz.hidden = true;
+    livre.aoTutorial();
+  });
   raiz.querySelector('#botao-livre-pequena')?.addEventListener('click', () => {
     raiz.hidden = true;
     livre.aoCasaPequena();
@@ -96,7 +106,7 @@ export function criarTelaInicial(raiz, fase, aoIniciar, save = null, aoCasa = nu
   botaoInstalar.addEventListener('click', () => instalar().finally(mostrarOferta));
   aoMudarOferta(mostrarOferta);
   mostrarOferta();
-  setTimeout(() => (raiz.querySelector('#botao-livre') ?? continuar ?? botao).focus(), 0);
+  setTimeout(() => ((novato ? raiz.querySelector('#botao-tutorial') : null) ?? raiz.querySelector('#botao-livre') ?? continuar ?? botao).focus(), 0);
 }
 
 function quando(iso) {

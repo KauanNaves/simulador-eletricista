@@ -441,3 +441,51 @@ obra, **puxar as emendas para fora**, trabalhar com os fios esticados e empurrar
   mais, ~38 px: use o foco, que leva a ~58 px); o filtro não esconde os alvos (só esmaece); a ordem dos conectores na grade é a de colocação;
   o giro da bancada no teto segue a direção do jogador ao abrir o close.
 
+
+## Tutorial "Primeira instalação: banheiro" e portas que abrem (rodada 22)
+Pedido do Kauan: "Quero que faça o modo guiado, o guia de circuito de iluminação de uma casa bem pequena, pode ser somente
+o banheiro, guiando para fazer a iluminação e uma tomada com circuitos separados e um disjuntor geral, também um DR.
+Coloque uma porta para que o jogador não fique tão preso, deixe a opção de abrir ou fechar porta também." Regras:
+`VALIDACAO.md` itens 165–170; peças, bitolas e cores em `regras.livre.tutorial`; porta em `regras.livre.portas`.
+
+- **Casa**: o banheiro pronto com id próprio (`FASE_TUTORIAL` = `banheiro-tutorial`; save separado do Livre no banheiro),
+  do zero, em **127/220 V bifásico** sem a tela de fornecimento. Roda em cima do Livre atual (quadro manual, padrão de
+  entrada, rabicho, barramentos, pente, conectores, multímetro, caderno): `criarPartidaLivre({ ..., tutorial: true })`.
+- **Modelo puro** (`src/jogo/tutorial.js`): `contextoTutorial(estado, fase, regras, progresso)` acha as peças do roteiro
+  (geral = 2P mais à esquerda, DR, 1P de 10 e 20 A, barras, octogonal no teto do banheiro, interruptor simples perto da
+  porta e tomada 20 A perto da pia — os `perto` do pedido da fase — e os fios de cada função pela cor e pelas caixas);
+  `avaliarPasso(ctx, i)` devolve os itens do passo `{ id, texto, feito, dica, alvo: { onde, ids } (close), mundo }`;
+  `avancar(progresso, ctx)` passa pelos passos já feitos (ou pulados) e nunca volta; `errosDoTutorial` explica o desarme
+  (motivo de `energia.motivos`), o neutro da entrada fora do DR, o neutro no interruptor e, do passo 11 em diante, o mais
+  grave da Inspeção; `estadoDoTutorial` é o que a UI mostra; `resumoConclusao` (tempo, custo, passos, pulados).
+  Progresso `{ versao: 1, ativo, passo, pulados, eventos, tempoS, concluido }` no save (`salvarLivre(..., { tutorial })`,
+  `carregarLivre(...).tutorial`; a versão do save continua 8). Eventos (o que é ação, não estado): `testador:correta`,
+  `multimetro:127` e `inspecao`.
+- **Roteiro (14 passos)**: 1 QDC 12 · 2 barras de neutro e terra · 3 geral 2P C40, DR 40 A, B10 e C20 (lado a lado) ·
+  4 pente nas entradas do B10/C20 e rabichos (geral → DR, DR → pente, N do DR → barra azul) · 5 luz no teto, interruptor
+  na porta, tomada 20 A na pia · 6 conduítes 3/4" (quadro → octogonal → interruptor, quadro → tomada) · 7 fios (luz 1,5,
+  tomada 2,5, cores) · 8 caixas no close (conector 2 vias na fase da octogonal, N e F do bocal, L/↑ do interruptor, L/N/⏚
+  da tomada; cada ponta: descascar, ligar, apertar) · 9 quadro (fases nas saídas, neutros na barra azul, terra na verde)
+  · 10 cabo de entrada (conduíte 1", 4 × 10 mm²; padrão F1/F2/N/⏚; quadro: F1/F2 no geral, **N na entrada N do DR**,
+  terra na verde) · 11 ligar padrão, geral, DR, B10, C20 e o interruptor: **lâmpada acesa** · 12 testador "correta" e
+  127 V no multímetro (close da tomada) · 13 etiquetas LUZ e TUG e a Inspeção sem nada grave · 14 conclusão ("Jogar
+  livre nesta casa" / "Recomeçar tutorial").
+- **UI** (`src/ui/tutorialUi.js`, `src/tutorialLivre.js`, `src/cena/marcadorTutorial.js`): cartão de 1 linha no topo
+  (no celular recolhido num círculo com o número do passo; no close desce para baixo da barra do close), que abre (toque
+  ou **T**) com a explicação, os itens, o erro e **Mostrar onde** (marcador 3D pulsando, seta na borda com o alvo fora de
+  vista, anéis no borne/ponta certos no close). ☰: Dica (o próximo detalhe), Pular passo (confirma no painel), Sair do
+  tutorial (a casa fica no Livre) / Voltar ao tutorial e "Recomeçar tutorial (apaga a casa)". O Material destaca os
+  itens do passo (`hudLivre.destacarMaterial(ids)`). Tela limpa: +1 controle (`sim.controlesVisiveis()`: celular 4 → 5
+  no mundo, 8 → 9 no close).
+- **Portas** (`src/jogo/portas.js` puro, `src/cena/portas3d.js`): `portasDaFase` (banheiro: `fase.porta`; casa do editor:
+  `geometria.aberturas` do tipo porta), `folhaNoMundo(p, graus)` (retângulo de colisão), `obstaculosDasPortas`,
+  `alternarPorta`, `folhaBateNoJogador`, `portasDoSave`. No Livre a obra monta só o batente (`porta({ semFolha })`) e a
+  folha (`folhaPorta`) gira na dobradiça em 0,4 s; as folhas entram e saem do array de colisão dos controles. Mira: a
+  folha é um alvo próprio (`cena.mirarPorta()`), usado pela Mão e pelo E/Abrir quando está mais perto que o alvo normal.
+  Save: `portas: { id: aberta }` (extra do save, como o caderno).
+- **Dev**: `sim.abrirTutorial()`; `sim.tutorial.estado()`, `.progresso()`, `.pular()`, `.dica()`, `.sair()`, `.retomar()`,
+  `.mostrarOnde(v)`, `.abrir(v)`, `.marcador()`, `.fimAberto()`; `sim.portas.info()`, `.alternar(id)`, `.mirada()`.
+- **E2E**: `node testes/e2e/tutorial.e2e.mjs pc|toque [url] [pasta|-]` (o tutorial inteiro até a conclusão e a porta).
+- **Limitações**: um roteiro só (o banheiro); a F2 fica sem uso (reserva); o passo 12 conta qualquer leitura de 115–135 V
+  no close da tomada; o marcador aponta para o alvo do primeiro item que falta (não para todos); a porta não tem trinco
+  nem fechadura; na Obra guiada a porta continua fixa (aberta).

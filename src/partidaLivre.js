@@ -28,6 +28,10 @@ import { curvasDe, comprimentoM } from './jogo/tracado.js';
 import { criarAjudaUi, criarCadernoUi } from './ui/cadernoUi.js';
 import { ajudaDoItem } from './jogo/guia.js';
 import { circuitosDoQuadro, normalizarCaderno, criarCaderno } from './jogo/calculadora.js';
+import { portasDoSave } from './jogo/portas.js';
+import { criarTutorialLivre } from './tutorialLivre.js';
+import { EVENTOS } from './jogo/tutorial.js';
+import { textosTutorial as textosTutorialDe } from './jogo/guia.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 
@@ -36,7 +40,7 @@ const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
  * aoSair() (volta para a tela inicial), casa: null ou { aoEditarPlanta() }.
  * Devolve { jogo, cena, interacao, iniciar(save|null), destruir(), salvarAgora(), sim }.
  */
-export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null }) {
+export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null, tutorial = false }) {
   let vivo = true;
   let iniciado = false;
   // Casa do zero (rodada 7): a fase do Livre nao tem quadro (o jogador instala) e tem o padrao de entrada.
@@ -44,7 +48,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   const jogo = criarJogo(fase, { depois: (novo) => energizar(sincronizarTipos(novo), fase, regras) });
   jogo.aplicar(() => criarEstadoLivre(fase));
   const faseAgora = () => faseDoLivre(fase, jogo.estado);
-  const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre' });
+  const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre', portas: regras.livre.portas ?? null });
   const livre3d = criarLivre3d({ cena, fase, faseAgora });
   raizHud.replaceChildren();
   raizHud.classList.add('livre');
@@ -78,6 +82,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     ['C', 'caderno: guia (disjuntores, fios, norma) e calculadora de circuitos'],
     ['M', 'planta baixa'],
     ['Esc', 'fecha painel / solta o mouse'],
+    ...(tutorial ? [['T', 'tutorial: abre o passo (explicação e Mostrar onde)']] : []),
   ]);
   const menu = criarMenuJogo(raizHud, {
     som,
@@ -94,7 +99,14 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
       // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
       { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
-      { id: 'recomecar', texto: 'Recomeçar esta casa (apaga)', acao: () => recomecar() },
+      // Rodada 22: tutorial (so na casa do tutorial; somem quando ele nao esta ativo).
+      ...(tutorial ? [
+        { id: 'tutorial-dica', texto: 'Tutorial: dica (o próximo detalhe)', acao: () => tut?.dica() },
+        { id: 'tutorial-pular', texto: 'Tutorial: pular passo', acao: () => tut?.pular() },
+        { id: 'tutorial-sair', texto: 'Sair do tutorial (continua no Livre)', acao: () => tut?.sair() },
+        { id: 'tutorial-retomar', texto: 'Voltar ao tutorial', acao: () => tut?.retomar() },
+      ] : []),
+      { id: 'recomecar', texto: tutorial ? 'Recomeçar tutorial (apaga a casa)' : 'Recomeçar esta casa (apaga)', acao: () => recomecar() },
       { id: 'sair', texto: 'Sair para o início', acao: () => sair() },
     ],
   });
@@ -186,6 +198,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     painelAberto,
     montagem: () => montagemClose,
     etiquetas: editorEtiqueta,
+    aoPorta: () => salvarDepois(), // rodada 22: porta aberta/fechada fica salva com a casa
   });
   function alternarLanterna(v = !livre3d.lanterna) {
     livre3d.definirLanterna(v);
@@ -212,6 +225,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
 
   function abrirInspecao() {
     hudLivre.abrirInspecao(inspecionarLivre(jogo.estado, fase, regras));
+    tut?.registrar(EVENTOS.inspecao);
   }
   function alternarPlanta() {
     jogo.aplicar(alternarVista);
@@ -223,6 +237,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     aoSair();
   }
   function recomecar() {
+    if (tutorial) return recomecarTutorial();
     apagarLivre(storage, fase.id);
     jogo.aplicar(() => criarEstadoLivre(fase));
     caderno.definir(criarCaderno());
@@ -240,7 +255,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         e.preventDefault();
         return;
       }
-      if (editorEtiqueta.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo()) {
+      if (editorEtiqueta.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo() || tut?.fecharFim()) {
         e.preventDefault();
         aoPainel(false);
       }
@@ -266,6 +281,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       return;
     }
     if (painelAberto()) return;
+    if (tut?.tecla(e)) return;
     if (e.code === 'KeyH') mostrarAjuda(interacao.alvoAjuda());
     else if (e.code === 'KeyF') abrirInspecao();
     else if (e.code === 'KeyM') alternarPlanta();
@@ -305,7 +321,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
 
   // ---------- save ----------
   function salvarAgora() {
-    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno });
+    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno, portas: cena.portas?.estados ?? null, ...(tut ? { tutorial: tut.progresso } : {}) });
   }
   jogo.assinar((novo, ant) => {
     if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento) salvarDepois();
@@ -339,6 +355,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         jogo.aplicar(() => save.estado);
         if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));
         caderno.definir(normalizarCaderno(save.caderno, regras, fornecimentoDe(jogo.estado)));
+        cena.portas?.definir(portasDoSave(save.portas, cena.portas.portas));
         interacao.ui.slot = 0;
       } catch (erro) {
         console.warn('Save do Livre ignorado:', erro);
@@ -346,8 +363,14 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       }
     }
     interacao.redesenhar();
-    // Rodada 17: casa nova = escolher o fornecimento antes de construir.
-    if (!save?.estado) {
+    if (tutorial) {
+      // Rodada 22: tutorial do banheiro: 127/220 V direto (sem a tela de fornecimento), progresso salvo com a casa.
+      if (!save?.estado) jogo.aplicar(() => criarEstadoLivre(fase, { fornecimento: regras.livre.tutorial.fornecimento }));
+      iniciarTutorial(save?.estado ? save.tutorial : null);
+      const p0 = tut.progresso;
+      const boasVindas = save?.estado && tut.ativo ? tutTextos.retomar(p0.passo + 1, tutTextos.passos.length, tutTextos.passos[p0.passo].titulo) : 'Tutorial: siga o cartão no topo. Toque nele (ou T) para ver o porquê e o Mostrar onde.';
+      interacao.avisar(aviso ?? boasVindas, 5200);
+    } else if (!save?.estado) {
       avisoInicial = aviso;
       escolhaForn.abrir();
       if (aviso) interacao.avisar(aviso, 6000);
@@ -372,6 +395,44 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         /* sem storage */
       }
     }
+  }
+
+  // ---------- tutorial (rodada 22) ----------
+  let tut = null;
+  const tutTextos = tutorial ? textosTutorialDe(regras) : null;
+  function mostrarItensTutorial(ativo) {
+    const vis = (id, v) => {
+      const b = menu.lista.querySelector(`[data-menu="${id}"]`);
+      if (b) b.hidden = !v;
+    };
+    const fim = !!tut?.progresso.concluido;
+    vis('tutorial-dica', ativo && !fim);
+    vis('tutorial-pular', ativo && !fim);
+    vis('tutorial-sair', ativo);
+    vis('tutorial-retomar', !ativo && !fim);
+  }
+  function iniciarTutorial(progresso) {
+    if (tut) return;
+    tut = criarTutorialLivre({
+      jogo, fase, regras, cena, interacao, hud: hudLivre, raizHud, som, progresso,
+      montagem: () => montagemClose,
+      toque: () => !!toque,
+      aoMudar: () => salvarDepois(),
+      aoRecomecar: () => recomecarTutorial(),
+      aoAtivo: (v) => mostrarItensTutorial(v),
+    });
+    mostrarItensTutorial(tut.ativo);
+  }
+  function recomecarTutorial() {
+    apagarLivre(storage, fase.id);
+    if (cena.close.ativo) montagemClose.sair?.();
+    jogo.aplicar(() => criarEstadoLivre(fase, { fornecimento: regras.livre.tutorial.fornecimento }));
+    caderno.definir(criarCaderno());
+    cena.portas?.definir({});
+    tut?.recomecar();
+    mostrarItensTutorial(true);
+    interacao.avisar(`Tutorial do começo: ${tutTextos.passos[0].curto}.`, 3000);
+    salvarDepois();
   }
 
   function destruir() {
@@ -515,6 +576,12 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     /** Posicao (cm, mundo) da ponta de fio ('F1@quadro') desenhada: a anilha, se tiver, ou um pouco antes do cobre. */
     posPonta: (id) => cena.montagem3d?.posPonta?.(id) ?? null,
     salvarAgora,
+    // Rodada 22: tutorial (estado do passo, progresso, pular, dica, mostrar onde...) e portas.
+    get tutorial() {
+      return tut?.sim ?? null;
+    },
+    // Rodada 22: portas (info: id, aberta, angulo; alternar como a Mao; mirada: a folha no centro da tela).
+    portas: { info: () => cena.portas?.info() ?? [], alternar: (id) => cena.portas?.alternar(id) ?? null, mirada: () => interacao.porta },
     toque: () => !!toque,
     toqueEstado: () => toque?.estadoDebug() ?? null,
     som: { tocar: (n, o) => som.tocar(n, o), mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)) },

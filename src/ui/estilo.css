@@ -683,7 +683,7 @@ html.toque .hud-mudo { top: var(--g-topo); right: calc(var(--g-dir) + 168px); }
 /* ---------- close da montagem (etapas 7 e 8): src/ui/closeUi.js ---------- */
 /* No close o HUD normal some (a camada do close fica); html.em-close e posto pelo close.js. */
 /* O editor de etiqueta (rodada 11) abre por cima do close: fica de fora. */
-html.em-close #hud > :not(.close-ui):not(.etq-editor):not(.med-painel) { display: none !important; }
+html.em-close #hud > :not(.close-ui):not(.etq-editor):not(.med-painel):not(.tut-cartao):not(.tut-painel):not(.tut-marcas):not(.tut-fim) { display: none !important; }
 html.em-close #cena canvas { cursor: default; }
 #hud > .close-ui, .close-ui { position: fixed; inset: 0; z-index: 25; pointer-events: none; font-size: 14px; -webkit-user-select: none; user-select: none; }
 .close-ui[hidden] { display: none; }
@@ -1165,3 +1165,79 @@ html.toque .livre-barra.compacta .livre-botao-material { min-height: 48px; flex:
 .cl-marca.contador > span { left: 0; top: 0; transform: translate(-50%, -50%); padding: 0 5px; font-size: 10px; background: rgba(12, 13, 15, 0.7); color: #f4f3ef; }
 .cl-marca.contador.cheio > span { background: #2f7d45; }
 .cl-marca.contador.foco > span { background: var(--amarelo); color: #17140a; }
+
+/* ---------- rodada 22: tutorial (cartao de 1 linha, painel do passo, seta, marcas no close, conclusao) ---------- */
+#hud > .tut-cartao {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(620px, calc(100% - 140px));
+  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(242, 183, 5, 0.55); background: var(--painel); color: var(--texto); backdrop-filter: blur(6px);
+  font-size: 0.9rem; line-height: 1.2; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+#hud > .tut-cartao[hidden], #hud > .tut-painel[hidden], #hud > .tut-seta[hidden], #hud > .tut-fim[hidden] { display: none; }
+.tut-cartao:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tut-num { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; color: var(--amarelo); letter-spacing: 0.04em; flex: none; }
+.tut-texto { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tut-cartao.erro { border-color: rgba(255, 120, 100, 0.8); }
+.tut-cartao.erro .tut-num { color: #ff9b8a; }
+/* celular: recolhido = so o numero do passo (um circulo de 44 px no canto) */
+#hud > .tut-cartao.compacto { left: var(--g-esq, 12px); top: var(--g-topo, 8px); transform: none; width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.tut-cartao.compacto .tut-texto { display: none; }
+.tut-cartao.compacto .tut-num { font-size: 1rem; }
+#hud > .tut-painel {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(460px, calc(100% - 24px));
+  max-height: calc(100% - 150px); overflow-y: auto; padding: 12px 14px; border-radius: 12px; background: var(--painel-solido);
+  border: 1px solid var(--borda); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); font-size: 0.88rem; line-height: 1.4;
+}
+.tut-titulo { margin: 0 0 4px; font-size: 1rem; }
+.tut-explica { margin: 0 0 8px; color: var(--texto-2); }
+.tut-itens { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 3px; }
+.tut-itens li { display: flex; gap: 6px; }
+.tut-itens li.feito { color: var(--texto-2); }
+.tut-check { width: 1.1em; flex: none; color: var(--amarelo); }
+.tut-itens li.feito .tut-check { color: #7ad38a; }
+.tut-erro { margin: 0 0 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 90, 70, 0.12); border: 1px solid rgba(255, 120, 100, 0.5); color: #ffc9c0; }
+.tut-erro[hidden], .tut-dica[hidden], .tut-confirma[hidden], .tut-onde[hidden] { display: none; }
+.tut-dica { margin: 0 0 8px; color: var(--texto); }
+.tut-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.botao.pequeno { padding: 0.5em 0.9em; font-size: 0.85rem; min-height: 36px; }
+.tut-onde[aria-pressed="true"] { background: transparent; color: var(--amarelo); box-shadow: inset 0 0 0 1px var(--amarelo); }
+.tut-confirma { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--borda); }
+.tut-confirma p { margin: 0 0 6px; }
+#hud > .tut-seta {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 29; pointer-events: none !important;
+}
+.tut-seta::before {
+  content: ''; position: absolute; left: -16px; top: -14px; width: 0; height: 0;
+  border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 28px solid var(--amarelo);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6)); animation: tut-pulso 0.9s ease-in-out infinite alternate;
+}
+@keyframes tut-pulso { from { opacity: 0.55; } to { opacity: 1; } }
+#hud > .tut-marcas { position: absolute; inset: 0; z-index: 26; pointer-events: none !important; }
+.tut-marca {
+  position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid var(--amarelo); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.45), 0 0 14px rgba(242, 183, 5, 0.8);
+  animation: tut-pulso 0.7s ease-in-out infinite alternate;
+}
+html.em-close #hud > .tut-cartao { top: calc(max(10px, env(safe-area-inset-top)) + 58px); }
+html.em-close #hud > .tut-painel { top: calc(max(10px, env(safe-area-inset-top)) + 106px); }
+html.toque.em-close #hud > .tut-cartao.compacto { top: auto; bottom: calc(var(--g-baixo, 10px) + 60px); left: auto; right: var(--g-dir, 12px); }
+#hud > .tut-fim { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
+.tut-fim-caixa { width: min(480px, 100%); max-height: 100%; overflow-y: auto; padding: 20px 22px; border-radius: 14px; background: var(--painel-solido); border: 1px solid var(--borda); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+.tut-fim-selo { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amarelo); }
+.tut-fim-caixa h2 { margin: 6px 0 4px; font-size: 1.5rem; }
+.tut-fim-texto { margin: 0 0 12px; color: var(--texto-2); }
+.tut-fim-numeros { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; }
+.tut-fim-numeros dt { color: var(--texto-2); }
+.tut-fim-numeros dd { margin: 0; font-weight: 700; font-family: var(--mono); }
+.tut-fim-lista { margin: 0 0 16px; padding-left: 1.3em; columns: 2; column-gap: 18px; font-size: 0.82rem; color: var(--texto-2); }
+.tut-fim-lista li.pulado { opacity: 0.6; }
+.tut-fim-botoes { display: flex; gap: 10px; flex-wrap: wrap; }
+/* Material: itens do passo do tutorial (destaque, nao bloqueio) */
+.livre-card.destaque { border-color: var(--amarelo); box-shadow: 0 0 0 1px var(--amarelo) inset; background: rgba(242, 183, 5, 0.1); }
+.livre-aba.destaque::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amarelo); vertical-align: middle; }
+/* tela inicial: o tutorial em destaque para quem nunca jogou */
+.botao.destaque { box-shadow: 0 2px 0 var(--amarelo-escuro), 0 0 0 3px rgba(242, 183, 5, 0.25); }
+@media (max-width: 560px) {
+  #hud > .tut-cartao { max-width: calc(100% - 80px); font-size: 0.82rem; }
+  .tut-fim-lista { columns: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .tut-seta::before, .tut-marca { animation: none; } }

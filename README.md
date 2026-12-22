@@ -12,6 +12,7 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 
 ## Modos (tela inicial)
 
+- **Tutorial · Banheiro** (rodada 22, `rodada22-tutorial`) — primeiro botão do Livre: o banheiro do zero em 127/220 V, passo a passo (14 passos lidos do estado: quadro, barras, geral, DR, B10/C20, pente, rabichos, caixas, fios, ligações, cabo de entrada, lâmpada acesa, testador, multímetro, etiquetas e Inspeção). Cartão de 1 linha no topo com "Mostrar onde"; Dica, Pular e Sair no ☰. Portas abrem e fecham (Mão/E). Ver `docs/LIVRE.md` (rodada 22) e `VALIDACAO.md` 165–170.
 - **Livre** (primeira opção, rodada 6, `rodada6-sandbox`) — sandbox sem etapas no **banheiro pronto** ou numa casa do editor (**Minhas casas**). Rodada 7 (`rodada7-zero`): a casa começa **do zero** (só obra civil e o padrão de entrada; quadro, geral, cabo de entrada e lâmpadas são do jogador). Ver "Modo Livre" abaixo e `docs/LIVRE.md`.
 - **Obra guiada: banheiro** — a fase de sempre (Iniciar obra / Continuar obra), nas 9 etapas.
 - **Construir casa** — lista de projetos salvos (Abrir, Duplicar, Apagar), **Nova planta** (em branco), **Modelo: casa 2 quartos** (planta pronta, ~54 m² úteis: sala, cozinha, 2 quartos, banheiro, circulação e área de serviço nos fundos, casa em L) e **Importar .json**. Ao entrar no modo casa o 3D do banheiro é liberado; voltar ao início recarrega a página (o banheiro volta como estava salvo).

@@ -247,9 +247,9 @@ export function ralo({ ladoCm = 15 } = {}) {
  * Origem no meio do vao, no piso, no centro da espessura da parede; parede ao longo de x; abre para +z.
  * vaoCm (opcional) e a largura do vao na parede: a folha fica vaoCm - 7. Sem vaoCm, a folha tem larguraCm.
  */
-export function porta({ larguraCm = 80, alturaCm = 210, espessuraParedeCm = 15, aberturaGraus = 90, dobradica = 'esquerda', vaoCm = null } = {}) {
+export function porta({ larguraCm = 80, alturaCm = 210, espessuraParedeCm = 15, aberturaGraus = 90, dobradica = 'esquerda', vaoCm = null, semFolha = false } = {}) {
   const V = vaoCm ?? larguraCm + 7;
-  return objeto('porta', { V, alturaCm, espessuraParedeCm, aberturaGraus, dobradica }, (m, M) => {
+  return objeto('porta', { V, alturaCm, espessuraParedeCm, aberturaGraus, dobradica, semFolha }, (m, M) => {
     const A = alturaCm, e = espessuraParedeCm, b = 3;
     const Lf = V - 2 * b - 0.6;
     const Af = A - b - 1;
@@ -263,6 +263,8 @@ export function porta({ larguraCm = 80, alturaCm = 210, espessuraParedeCm = 15, 
       m.cx(M.madeira, [V / 2, V / 2 + 5], [0, A + 5], z, 0.3);
       m.cx(M.madeira, [-V / 2 - 5, V / 2 + 5], [A, A + 5], z, 0.3);
     }
+    // Rodada 22 (Livre): a folha vira peca propria (folhaPorta, em src/cena/portas3d.js), que abre e fecha.
+    if (semFolha) return { obstaculos: [], dados: { semSombra: true } };
     // Folha: montada fechada a partir da dobradica (x = 0, ao longo de +x) e girada.
     const esq = dobradica === 'esquerda';
     const xh = esq ? -V / 2 + b : V / 2 - b;
@@ -282,6 +284,26 @@ export function porta({ larguraCm = 80, alturaCm = 210, espessuraParedeCm = 15, 
     const cantos = [[0.3, -2], [Lf + 0.3, -2], [Lf + 0.3, 2], [0.3, 2]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(giro));
     const xs = cantos.map((c) => c.x), zs = cantos.map((c) => c.z);
     return { obstaculos: [{ x1: Math.min(...xs), z1: Math.min(...zs), x2: Math.max(...xs), z2: Math.max(...zs) }], dados: { semSombra: true } };
+  });
+}
+
+/**
+ * Rodada 22: so a folha da porta (madeira, dobradicas e macanetas), fechada ao longo de +x a partir da dobradica na
+ * origem (x = 0), para girar em torno dela. Medidas de `porta()` (vao V, batente de 3 cm).
+ */
+export function folhaPorta({ vaoCm = 87, alturaCm = 210 } = {}) {
+  return objeto('folhaPorta', { vaoCm, alturaCm }, (m, M) => {
+    const b = 3;
+    const Lf = vaoCm - 2 * b - 0.6;
+    const Af = alturaCm - b - 1;
+    m.add(M.madeira, T(arredG(Lf, Af, 3.5, 0.3, 1), Lf / 2 + 0.3, 1 + Af / 2, 0));
+    for (const y of [20, Af / 2, Af - 20]) m.add(M.metalCromado, T(caixaG(1.2, 9, 3.7), 0.3, y, 0));
+    for (const s of [-1, 1]) {
+      m.add(M.metalCromado, T(arredG(4, 16, 0.8, 0.35), Lf - 5.5, 100, s * 2.15));
+      m.add(M.metalCromado, T(cilG(0.9, 0.9, 4, 10), Lf - 5.5, 105, s * 4.2, { rx: PI / 2 }));
+      m.add(M.metalCromado, T(arredG(12, 1.6, 1.6, 0.7), Lf - 10.5, 105, s * 6.2));
+    }
+    return { obstaculos: [], dados: { semSombra: true } };
   });
 }
 

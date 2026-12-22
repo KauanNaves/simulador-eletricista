@@ -20,13 +20,14 @@ import { montagemDe, QUADRO, colocarEmenda } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda, fioDaPonta } from './jogo/etiquetas.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
+import { RAIO_JOGADOR_CM } from './cena/controles.js';
 
 const LIMITE_DESFAZER = 60;
 const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'etiqueta', multimetro: 'multimetro', detector: 'detector' };
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {} }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -42,6 +43,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   };
   const historico = []; // estados antes de cada acao de obra (Ctrl+Z)
   let alvo = null;
+  let porta = null; // rodada 22: folha de porta na mira (alvo proprio: so a Mao e o E usam) { id, distanciaM }
   const ouvintesVm = [];
   let ultimoVm = null;
   const estado = () => jogo.estado;
@@ -205,8 +207,19 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     return true;
   }
 
+  /** Rodada 22: abre/fecha a porta mirada (animada, com som). Nao fecha em cima do jogador. */
+  function alternarPortaMirada() {
+    const c = cena.camera.position;
+    const r = cena.portas.alternar(porta.id, { x: c.x * 100, z: c.z * 100 }, RAIO_JOGADOR_CM);
+    if (!r.ok) return void avisar('Saia da frente da porta para ela fechar.', 1500);
+    som?.tocar(r.aberta ? 'portaAbre' : 'portaFecha');
+    aoPorta(cena.portas.estados);
+    avisar(r.aberta ? 'Porta aberta.' : 'Porta fechada.', 900);
+  }
+
   /** Mao: aciona disjuntor / interruptor / aparelho; senao entra no close da caixa ou do quadro. */
   function usarMao() {
+    if (porta) return alternarPortaMirada();
     if (alvo?.acionar) {
       const id = alvo.acionar;
       const antes = estadoComponente(estado(), id);
@@ -437,6 +450,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
   /** E: monta de perto a caixa ou o quadro mirado (qualquer ferramenta). */
   function abrir() {
     if (!ativo()) return;
+    if (porta) return alternarPortaMirada(); // rodada 22: E na porta abre/fecha
     const no = noMirado();
     if (!no) return avisar('Mire numa caixa ou no quadro.', 1400);
     entrarClose(no === QUADRO_ID ? QUADRO : no === PADRAO_ID ? LUGAR_PADRAO : no);
@@ -626,6 +640,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return no && no !== QUADRO_ID && no !== PADRAO_ID ? { texto: `${clique}: solta ${it.nome.toLowerCase()} dentro da caixa e monta de perto` } : { texto: `${it.nome}: emenda só dentro de caixa — mire numa caixa`, erro: !!no };
     }
     const f = it.dados.ferramenta;
+    if (porta) {
+      const aberta = cena.portas.aberta(porta.id);
+      return f === 'mao' ? { texto: `Porta ${aberta ? 'aberta' : 'fechada'} — ${clique.toLowerCase()} ${aberta ? 'fecha' : 'abre'}` } : { texto: `Porta — ${tx('E', 'Abrir')} ${aberta ? 'fecha' : 'abre'}` };
+    }
     if (f === 'mao') {
       if (noMirado() === PADRAO_ID && !alvo?.acionar) return { texto: `Padrão de entrada — ${clique.toLowerCase()} ou ${tx('E', 'Abrir')}: ligar os fios do cabo de entrada (${estado().livre?.fornecimento === 'bi127' ? 'F1, F2' : 'F'}, N e haste)` };
       if (alvo?.acionar) {
@@ -693,6 +711,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
 
   function aCadaQuadro() {
     alvo = ativo() ? cena.mirar() : null;
+    porta = ativo() ? cena.mirarPorta?.() ?? null : null;
+    if (porta && alvo?.distanciaM != null && alvo.distanciaM < porta.distanciaM - 0.02) porta = null; // algo na frente da folha
     const it = item();
     const en = energia();
     // Medicao (rodada 15): o visor so aparece com a ferramenta de medicao na mao; no close quem desenha e o close.
@@ -719,7 +739,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const vm = {
       barra: ui.barra,
       slot: ui.slot,
-      mira: ativo() ? (d.erro ? 'erro' : noMirado() || alvo?.acionar ? 'ok' : 'neutra') : null,
+      mira: ativo() ? (d.erro ? 'erro' : noMirado() || alvo?.acionar || porta ? 'ok' : 'neutra') : null,
       dica: d.texto,
       dicaErro: !!d.erro,
       orcamento: orcamentoLivre(estado(), fase, regras).texto,
@@ -729,7 +749,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       mensagem: ui.mensagem && performance.now() < ui.mensagemAte ? ui.mensagem : null,
       // Rodada 19: tela limpa no celular. Material fica na barra (botao Material/Barra) e no ☰; "Abrir" so mirando uma
       // caixa ou o quadro; Cancelar/Desfazer so enquanto traca o conduite ou passa o fio (o Desfazer geral fica no ☰).
-      toque: ui.toque ? { acao: 'usar', botoes: [...(ativo() && noMirado() ? ['abrir'] : []), ...(ui.tracado || ui.fioOrigem ? ['cancelar', ...(historico.length ? ['desfazer'] : [])] : [])] } : null,
+      toque: ui.toque ? { acao: 'usar', botoes: [...(ativo() && (noMirado() || porta) ? ['abrir'] : []), ...(ui.tracado || ui.fioOrigem ? ['cancelar', ...(historico.length ? ['desfazer'] : [])] : [])] } : null,
     };
     ultimoVm = vm;
     hud.render(vm);
@@ -743,6 +763,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     catalogo,
     get alvo() {
       return alvo;
+    },
+    /** Rodada 22: porta na mira ({ id, distanciaM }) ou null. */
+    get porta() {
+      return porta;
     },
     primaria,
     usar: primaria,
