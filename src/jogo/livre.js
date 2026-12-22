@@ -1368,7 +1368,10 @@ export const chaveLivre = (faseId) => `${CHAVE_LIVRE}:${faseId}`;
 const lista = (v) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Grava o sandbox da casa. extra: { barra, caderno } (a barra de ferramentas e o caderno do jogador). */
+/**
+ * Grava o sandbox da casa. extra: { barra, caderno, portas, tutorial } (a barra de ferramentas, o caderno do jogador e,
+ * rodada 22, as portas abertas/fechadas e o progresso do tutorial: opcionais, a versao continua 8).
+ */
 export function salvarLivre(storage, faseId, estado, extra = {}) {
   if (!storage) return false;
   try {
@@ -1411,7 +1414,7 @@ export function carregarLivre(storage, faseId) {
       pentes: lista(qm.pentes) ? qm.pentes.filter((p) => /^P\d+$/.test(p.id) && [1, 2].includes(p.fases) && Number.isInteger(p.polos) && Number.isInteger(p.posicao)) : [],
       ...(qm.cegas !== undefined ? { cegas: lista(qm.cegas) ? qm.cegas.filter((c) => /^T\d+$/.test(c.id) && Number.isInteger(c.posicao)) : [] } : {}),
       ...(qm.canaleta !== undefined ? { canaleta: qm.canaleta === true } : {}), ...(qm.penteado !== undefined ? { penteado: qm.penteado === true } : {}) };
-    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, caderno: obj(s.caderno) ? s.caderno : null, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
+    return { estado: { ...e, instalacao: { ...e.instalacao, circuitos: [] }, montagem: { ...e.montagem, caixas, quadro: quadroM }, livre: { ...livreSave, quadro: q, energia, ...fornecimento }, etiquetas: etiquetasDoSave(e.etiquetas) }, barra, caderno: obj(s.caderno) ? s.caderno : null, portas: obj(s.portas) ? s.portas : null, tutorial: obj(s.tutorial) ? s.tutorial : null, salvoEm: s.salvoEm, aviso: s.avisoMigracao ?? null };
   } catch {
     return null;
   }

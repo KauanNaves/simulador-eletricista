@@ -168,7 +168,7 @@ function encostar(fase, r) {
 }
 
 /** Loucas, porta e objetos de obra (biblioteca de moveis). Devolve { grupo, obstaculos, objetos }. */
-function moveisDaFase(fase) {
+function moveisDaFase(fase, { portasMoveis = false } = {}) {
   const g = new THREE.Group();
   g.name = 'moveis';
   const objetos = [];
@@ -205,7 +205,8 @@ function moveisDaFase(fase) {
     const girar = emX ? (paraMais ? 0 : 180) : paraMais ? 90 : -90;
     const esp = emX ? parede.z2 - parede.z1 : parede.x2 - parede.x1;
     const onde = emX ? { x: (ini + fim) / 2, z: meioParede, girarGraus: girar } : { x: meioParede, z: (ini + fim) / 2, girarGraus: girar };
-    por(porta({ vaoCm: fim - ini, alturaCm: v.alturaCm, espessuraParedeCm: esp, aberturaGraus: 90, dobradica: v.dobradica ?? 'direita' }), onde, true);
+    // Rodada 22 (Livre): so o batente aqui; a folha que abre e fecha fica em src/cena/portas3d.js (colisao propria).
+    por(porta({ vaoCm: fim - ini, alturaCm: v.alturaCm, espessuraParedeCm: esp, aberturaGraus: 90, dobradica: v.dobradica ?? 'direita', semFolha: portasMoveis }), onde, !portasMoveis);
   }
   // Cenario de obra no corredor: sacos de cimento num canto e balde de argamassa.
   const corr = geo.areas.find((a) => a.comodo === 'corredor');
@@ -333,7 +334,7 @@ export function objetosDeObra(fase) {
 }
 
 /** Portas, janelas, ralo e itens de obra da casa (moveis so com fase.mobiliada), fundidos por material. */
-function moveisDaCasa(fase) {
+function moveisDaCasa(fase, { portasMoveis = false } = {}) {
   const g = new THREE.Group();
   g.name = 'moveis';
   const objetos = [];
@@ -349,7 +350,7 @@ function moveisDaCasa(fase) {
   for (const a of geo.aberturas || []) {
     const onde = a.eixo === 'x' ? { x: (a.inicio + a.fim) / 2, z: a.linha } : { x: a.linha, z: (a.inicio + a.fim) / 2 };
     if (a.tipo === 'porta') {
-      por(porta({ vaoCm: a.fim - a.inicio, alturaCm: a.alturaCm, espessuraParedeCm: a.espessuraCm, aberturaGraus: 90, dobradica: a.dobradica }), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, a.lado) }, true);
+      por(porta({ vaoCm: a.fim - a.inicio, alturaCm: a.alturaCm, espessuraParedeCm: a.espessuraCm, aberturaGraus: 90, dobradica: a.dobradica, semFolha: portasMoveis }), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, a.lado) }, !portasMoveis);
     } else {
       // granito do peitoril para o lado de fora (+z local)
       const fora = a.comodos?.[1] === 'exterior' ? -1 : 1;
@@ -418,7 +419,7 @@ export function juntasDasDivisoes(fase) {
   return m;
 }
 
-function construirCasa(fase, mat) {
+function construirCasa(fase, mat, opcoes = {}) {
   const obra = new THREE.Group();
   obra.name = 'obra';
   const geo = fase.geometria;
@@ -448,7 +449,7 @@ function construirCasa(fase, mat) {
   if (tampos) grupoParedes.add(tampos);
   obra.add(grupoParedes);
   obra.add(revestimentoBox(fase, mat));
-  const moveis = moveisDaCasa(fase);
+  const moveis = moveisDaCasa(fase, opcoes);
   obra.add(moveis.grupo);
   obra.add(quadro(fase, mat));
   return { obra, teto, obstaculos: [...moveis.obstaculos, ...terreno.cerca] };
@@ -458,12 +459,13 @@ function construirCasa(fase, mat) {
  * Monta a obra inteira. Devolve grupos nomeados para a cena ligar/desligar por vista:
  * `teto` some na planta baixa; `soPlanta` so aparece nela.
  * `obstaculos` (cm) sao os extras dos moveis (folha da porta, objetos de obra), alem de obstaculosDaFase.
+ * opcoes.portasMoveis (rodada 22, Livre): a porta vem so com o batente (a folha e de src/cena/portas3d.js).
  */
-export function construirObra(fase) {
+export function construirObra(fase, opcoes = {}) {
   const mat = criarMateriais();
   configurarAOCantos(fase);
   definirAberturas([]); // obra nova: nenhuma caixa chumbada ainda (os materiais sao compartilhados)
-  if (fase.tipo === 'casa') return construirCasa(fase, mat);
+  if (fase.tipo === 'casa') return construirCasa(fase, mat, opcoes);
   const lim = limitesDaFase(fase);
   const obra = new THREE.Group();
   obra.name = 'obra';
@@ -483,7 +485,7 @@ export function construirObra(fase) {
 
   obra.add(paredes(fase, mat));
   obra.add(revestimentoBox(fase, mat));
-  const moveis = moveisDaFase(fase);
+  const moveis = moveisDaFase(fase, opcoes);
   obra.add(moveis.grupo);
   obra.add(quadro(fase, mat));
   return { obra, teto, obstaculos: moveis.obstaculos };

@@ -28,6 +28,7 @@ import { curvasDe, comprimentoM } from './jogo/tracado.js';
 import { criarAjudaUi, criarCadernoUi } from './ui/cadernoUi.js';
 import { ajudaDoItem } from './jogo/guia.js';
 import { circuitosDoQuadro, normalizarCaderno, criarCaderno } from './jogo/calculadora.js';
+import { portasDoSave } from './jogo/portas.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 
@@ -44,7 +45,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   const jogo = criarJogo(fase, { depois: (novo) => energizar(sincronizarTipos(novo), fase, regras) });
   jogo.aplicar(() => criarEstadoLivre(fase));
   const faseAgora = () => faseDoLivre(fase, jogo.estado);
-  const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre' });
+  const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre', portas: regras.livre.portas ?? null });
   const livre3d = criarLivre3d({ cena, fase, faseAgora });
   raizHud.replaceChildren();
   raizHud.classList.add('livre');
@@ -186,6 +187,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     painelAberto,
     montagem: () => montagemClose,
     etiquetas: editorEtiqueta,
+    aoPorta: () => salvarDepois(), // rodada 22: porta aberta/fechada fica salva com a casa
   });
   function alternarLanterna(v = !livre3d.lanterna) {
     livre3d.definirLanterna(v);
@@ -305,7 +307,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
 
   // ---------- save ----------
   function salvarAgora() {
-    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno });
+    if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno, portas: cena.portas?.estados ?? null });
   }
   jogo.assinar((novo, ant) => {
     if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento) salvarDepois();
@@ -339,6 +341,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         jogo.aplicar(() => save.estado);
         if (save.barra) save.barra.forEach((id, i) => id && interacao.definirItem(id, i));
         caderno.definir(normalizarCaderno(save.caderno, regras, fornecimentoDe(jogo.estado)));
+        cena.portas?.definir(portasDoSave(save.portas, cena.portas.portas));
         interacao.ui.slot = 0;
       } catch (erro) {
         console.warn('Save do Livre ignorado:', erro);
@@ -515,6 +518,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     /** Posicao (cm, mundo) da ponta de fio ('F1@quadro') desenhada: a anilha, se tiver, ou um pouco antes do cobre. */
     posPonta: (id) => cena.montagem3d?.posPonta?.(id) ?? null,
     salvarAgora,
+    // Rodada 22: portas (info: id, aberta, angulo; alternar como a Mao; mirada: a folha no centro da tela).
+    portas: { info: () => cena.portas?.info() ?? [], alternar: (id) => cena.portas?.alternar(id) ?? null, mirada: () => interacao.porta },
     toque: () => !!toque,
     toqueEstado: () => toque?.estadoDebug() ?? null,
     som: { tocar: (n, o) => som.tocar(n, o), mudo: (v) => (v === undefined ? som.mudo : (som.mudo = v)) },

@@ -8,7 +8,7 @@
 //       som.mudo = true / som.alternarMudo() / som.aoMudar(fn)
 // Nomes: encaixe, catraca, disjuntorLiga, disjuntorDesarma, lampada, faisca, rasgar (tiro ou loop), passo,
 //        interruptor, chumbar (rasgo terminou + caixa assentada), cliqueCatraca, tranco, decapar, estalo,
-//        bip (continuidade do multimetro), bipDetector (detector de tensao).
+//        bip (continuidade do multimetro), bipDetector (detector de tensao), portaAbre e portaFecha (rodada 22).
 
 const CHAVE_MUDO = 'simulador-eletricista:mudo';
 const VOLUME = 0.55;
@@ -221,6 +221,17 @@ const SONS = {
   bipDetector(t) {
     tom(t, { f0: 3600, dur: 0.07, forma: 'square', ganho: 0.1, ataque: 0.002 });
     tom(t + 0.1, { f0: 3600, dur: 0.07, forma: 'square', ganho: 0.1, ataque: 0.002 });
+  },
+  // Rodada 22: porta de madeira abrindo (rangido curto da dobradica) e fechando (batida grave + trinco).
+  portaAbre(t) {
+    tom(t, { f0: 420, f1: 610, dur: 0.22, forma: 'sawtooth', ganho: 0.035, ataque: 0.03 });
+    rajada(t, { dur: 0.25, freq: 900, q: 0.8, ganho: 0.08, ataque: 0.05 });
+    rajada(t + 0.02, { dur: 0.015, freq: 3000, q: 2, ganho: 0.25 });
+  },
+  portaFecha(t) {
+    rajada(t + 0.3, { dur: 0.06, freq: 260, q: 0.9, tipo: 'lowpass', ganho: 0.9 });
+    tom(t + 0.3, { f0: 120, f1: 60, dur: 0.12, ganho: 0.45 });
+    rajada(t + 0.34, { dur: 0.012, freq: 3600, q: 3, ganho: 0.4 });
   },
   // Interruptor: clique duplo (tecla + contato).
   interruptor(t) {
