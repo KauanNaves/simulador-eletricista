@@ -198,7 +198,6 @@
     "aparelhos": { "descricao": "Rodada 16: aparelhos para testar carga na tomada (a Mao na tomada passa por eles). O generico de 600 VA (saves antigos) continua valendo. Ar-condicionado so em tomada de 20 A / circuito proprio (aviso). A validar (VALIDACAO.md 133). Rodada 17: tensaoV nominal de cada um (127, 220 ou bivolt); na casa 220 V monofasica os de 127 viram 220 (quem mora em rede 220 compra 220). A validar (VALIDACAO.md 136).", "lista": [{ "id": "geladeira", "nome": "Geladeira", "potenciaW": 150, "tensaoV": 127 }, { "id": "tv", "nome": "TV", "potenciaW": 100, "tensaoV": "bivolt" }, { "id": "ferro", "nome": "Ferro de passar", "potenciaW": 1000, "tensaoV": 127 }, { "id": "micro-ondas", "nome": "Micro-ondas", "potenciaW": 1200, "tensaoV": 127 }, { "id": "ar", "nome": "Ar-condicionado", "potenciaW": 1000, "pedeTomada20": true, "tensaoV": 220 }] },
     "fornecimento": { "descricao": "Rodada 17: tipo de fornecimento do Livre, escolhido ao comecar a casa (ou no menu, reiniciando a energia). 127/220 V bifasico = padrao Cemig/MG (F1 + F2 + N; F-N 127 V, F-F 220 V, fases a 120 graus). 220 V monofasico = o de antes (saves antigos abrem nele). Trifasico: ainda nao. Bivolt: a fonte se ajusta a 127 ou 220. Queima: tensao acima de 1,25 x a nominal. Desequilibrio: dica quando a carga de uma fase passa ~30 % da outra. A validar (VALIDACAO.md 134-140).", "padrao": "bi127", "tipos": { "bi127": { "nome": "127/220 V bifásico", "detalhe": "F1 + F2 + N + terra · padrão Cemig/MG", "fases": 2, "faseNeutroV": 127, "faseFaseV": 220 }, "mono220": { "nome": "220 V monofásico", "detalhe": "F + N + terra · como antes", "fases": 1, "faseNeutroV": 220 } }, "angulosGraus": [0, -120, 120], "tensoesBivolt": [127, 220], "tensaoQueimaFrac": 1.25, "desequilibrioFrac": 0.3 },
     "tensaoAcesaFrac": 0.85,
-    "fatorSobrecarga": 1,
     "limiteChoqueV": 50,
     "disjuntoresA": [6, 10, 16, 20, 25, 32, 40, 50, 63],
     "drA": [25, 40, 63],
@@ -261,7 +260,19 @@
       "alturaEntradaCm": 220,
       "afastamentoPortaCm": 60,
       "distanciaMinimaCm": 25,
-      "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra ideal, a resistencia de aterramento nao e calculada" }
+      "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra pela haste: resistencia em fisica.entrada.hasteOhm" }
+    },
+    "fisica": {
+      "descricao": "Rodada 23: leis da fisica do Livre (rede.js, termica.js, fisica.js). fatorTempo: 1 s de jogo = 60 s reais (menos na partida de motor). passoS: intervalo do laco. Tudo a validar pelo Kauan (VALIDACAO.md, itens 171-182).",
+      "fatorTempo": 60,
+      "passoS": 0.25,
+      "ambienteC": 30,
+      "entrada": { "faseOhm": 0.04, "neutroOhm": 0.04, "hasteOhm": 10 },
+      "contato": { "bomOhm": 0.0005, "frouxoOhm": 0.1, "poucoCobreOhm": 0.05, "torcaoCurtaOhm": 0.06, "interruptorOhm": 0.005, "perdaPoloW": 1.5 },
+      "disjuntor": { "kTermico": 1.35, "tauS": 150, "magnetico": { "B": 4, "C": 7.5 }, "disparoMagneticoS": 0.01, "capacidadeInterrupcaoA": 3000 },
+      "fio": { "referenciaC": 30, "servicoC": 70, "sobrecargaC": 100, "sobrecargaS": 1800, "curtoC": 160, "fusaoC": 1083, "kAdiabatico": 115, "massaIsolacao": 2.5, "rapidoVezesIz": 5, "carregadoFrac": 0.3 },
+      "borne": { "kPorW": 9, "tauS": 90, "limiteC": 150 },
+      "eletronico": { "minV": 90, "maxV": 264 }
     }
   },
   "caderno": {
