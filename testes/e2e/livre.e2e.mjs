@@ -1312,7 +1312,8 @@ async function casaPequenaEZoom(g, tag) {
   await page.reload();
   await g.esperarSim();
   const opcoes = await sim(() => [...document.querySelectorAll('#tela-inicial .inicial-livre .inicial-botoes button')].map((b) => b.textContent.trim()).join(' · '));
-  ok(opcoes === 'Banheiro pronto · Casa pequena · Minhas casas', `${tag} r20: Livre oferece "${opcoes}"`);
+  // Rodada 22: o tutorial do banheiro e o primeiro botao do Livre.
+  ok(opcoes === 'Tutorial · Banheiro · Banheiro pronto · Casa pequena · Minhas casas', `${tag} r20: Livre oferece "${opcoes}"`);
   await g.botao('#botao-livre-pequena');
   const abriu = await page.waitForFunction(() => window.sim?.modo === 'livre', null, { timeout: 15000 }).then(() => true, () => false);
   ok(abriu, `${tag} r20: Livre abriu na Casa pequena`);
