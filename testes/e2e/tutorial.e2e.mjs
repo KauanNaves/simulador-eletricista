@@ -296,7 +296,17 @@ async function tutorial(g) {
   await espera(400);
   ok((await sim(() => window.sim.portas.mirada()))?.id === 'porta-1' && /Porta aberta/.test(await sim(() => window.sim.dica())), `${tag}: a Mão mirando a folha aberta: "${await sim(() => window.sim.dica())}"`);
   // A mesma acao do Usar/clique (primaria), com a amostra do angulo no meio da animacao (~0,4 s).
-  const meio = await sim(() => new Promise((r) => { window.sim.clicar(); setTimeout(() => r(window.sim.portas.info()[0]), 150); }));
+  // Amostra a cada quadro: com a maquina carregada, um instante fixo pode cair depois do fim da animacao.
+  const meio = await sim(() => new Promise((r) => {
+    window.sim.clicar();
+    const t0 = performance.now();
+    const olhar = () => {
+      const p = window.sim.portas.info()[0];
+      if ((p.angulo > 0 && p.angulo < 90) || performance.now() - t0 > 1500) r(p);
+      else requestAnimationFrame(olhar);
+    };
+    olhar();
+  }));
   await espera(600);
   const fechada = await sim(() => window.sim.portas.info()[0]);
   ok(!fechada.aberta && fechada.angulo === 0 && meio.angulo > 0 && meio.angulo < 90, `${tag}: Usar fecha a porta com animação (${meio.angulo}° no meio, ${fechada.angulo}° no fim)`);
