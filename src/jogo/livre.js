@@ -12,7 +12,8 @@ import {
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
-import { aparelhoDaTomada, aparelhosDoPonto, cargasDoPonto, detalharTomadas, semPonto } from './aparelhos.js';
+import { pulsoTermico, limitesDe, chaveRegistro } from './termica.js';
+import { aparelhoDaTomada, aparelhosDoPonto, cargasDoPonto, detalharTomadas, pontoDaChave, semPonto } from './aparelhos.js';
 import { polar, comoCx, subtrair, abs } from './complexo.js';
 import { etiquetasDoSave } from './etiquetas.js';
 
@@ -782,9 +783,18 @@ export function posicaoInterruptor(estado, pontoId) {
 }
 
 // ---------- energia: rede ----------
+/** O motor do ponto ja terminou a partida? (energia.termica.partidas[pontoId] = { id do aparelho, s, ok }). */
+const partidaFeita = (en, pontoId, aparelhoId) => {
+  const k = en.termica?.partidas?.[pontoId];
+  return !!k?.ok && k.id === aparelhoId;
+};
+/** Cobre fundido: pela fisica (registro) ou pelo dano gravado (livre.danos, docs/FISICA.md). */
+const fioRompido = (estado, id) => !!livreDe(estado).energia.termica?.registro?.[chaveRegistro('fio-rompido', id)] || livreDe(estado).danos?.[id]?.tipo === 'fio-rompido';
 /**
  * Rede do sandbox para o solucionador (src/jogo/rede.js) e os mapas de volta para o jogo.
- * Devolve { rede, opcoes, ligacoes: [{ fio, borne, onde, decapeMm, apertado }] }.
+ * Devolve { rede, opcoes, ligacoes: [{ fio, borne, onde, decapeMm, apertado, ohm }] }.
+ * Rodada 23: fio com R = ρL/S (cada condutor com o comprimento dele: ida e volta contam), contato com resistencia,
+ * impedancia da entrada (limita o curto) e neutro ligado ao terra no padrao (o caminho de volta da fuga).
  */
 export function redeDoLivre(estado, fase, regras) {
   const L = regras.livre;
@@ -798,19 +808,24 @@ export function redeDoLivre(estado, fase, regras) {
   const fixos = { 'REDE:F': V, 'REDE:N': 0, TERRA: 0 };
   if (bi) fixos['REDE:F2'] = polar(V, ang[1]);
   const rede = { fixos, condutores: [], chaves: [], cargas: [], protecoes: [] };
-  const ponte = (a, b) => rede.condutores.push({ id: `ponte:${a}|${b}`, a, b });
+  const F = L.fisica;
+  const ponte = (a, b, extra = { ideal: true }) => rede.condutores.push({ id: `ponte:${a}|${b}`, a, b, ...extra });
+  const poloOhm = (inA) => F.contato.perdaPoloW / inA ** 2; // resistencia do polo: a perda dele com a corrente nominal
+  const disj = (c) => ({ correnteA: c.correnteA, curva: c.curva ?? 'C', capacidadeA: F.disjuntor.capacidadeInterrupcaoA });
   // Padrao de entrada (concessionaria): disjuntor do padrao na fase (bifasico: 2P em F1 e F2); neutro e terra (haste)
   // direto. E a UNICA fonte: sem fio do padrao ate o quadro, nada energiza.
   const padraoLigado = (en.padrao ?? 'ligado') === 'ligado';
-  rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: padraoLigado });
-  if (bi) rede.chaves.push({ id: 'PADRAO:2', a: 'REDE:F2', b: 'PADRAO:F2', fechada: padraoLigado });
-  rede.protecoes.push({ id: PADRAO_LIVRE, correnteA: L.padrao.disjuntorA, chaves: bi ? ['PADRAO:1', 'PADRAO:2'] : ['PADRAO:1'] });
-  ponte('REDE:N', 'PADRAO:N');
+  rede.chaves.push({ id: 'PADRAO:1', a: 'REDE:F', b: 'PADRAO:F', fechada: padraoLigado, ohm: F.entrada.faseOhm + poloOhm(L.padrao.disjuntorA) });
+  if (bi) rede.chaves.push({ id: 'PADRAO:2', a: 'REDE:F2', b: 'PADRAO:F2', fechada: padraoLigado, ohm: F.entrada.faseOhm + poloOhm(L.padrao.disjuntorA) });
+  rede.protecoes.push({ id: PADRAO_LIVRE, ...disj({ correnteA: L.padrao.disjuntorA }), chaves: bi ? ['PADRAO:1', 'PADRAO:2'] : ['PADRAO:1'] });
+  ponte('REDE:N', 'PADRAO:N', { ohm: F.entrada.neutroOhm });
   // Rodada 16: o padrao e um lugar com 3 bornes (saida do disjuntor do padrao, neutro e haste). Nada liga sozinho.
   ponte(`mod:${PADRAO_LUGAR}:F`, 'PADRAO:F');
   if (bi) ponte(`mod:${PADRAO_LUGAR}:F2`, 'PADRAO:F2');
   ponte(`mod:${PADRAO_LUGAR}:N`, 'PADRAO:N');
-  ponte(`mod:${PADRAO_LUGAR}:PE`, 'TERRA');
+  // Rodada 23: no padrao o neutro e aterrado (haste): o curto e a fuga para o terra voltam pelo metal, nao pela terra.
+  ponte(`mod:${PADRAO_LUGAR}:PE`, 'PADRAO:N', { ohm: F.contato.bomOhm, aterramento: true });
+  ponte(`mod:${PADRAO_LUGAR}:PE`, 'TERRA', { ohm: F.entrada.hasteOhm });
   const temQuadro = !!livreDe(estado).quadro;
   if (temQuadro) {
     // Rodada 16: QDC vazio. Barramento avulso: os furos dele viram um no so (vira neutro ou terra pelo que se liga).
@@ -826,13 +841,13 @@ export function redeDoLivre(estado, fase, regras) {
     const b = (s) => `dj:${id}:${s}`;
     if (c.tipo === 'dps') continue;
     if (c.tipo === 'disjuntor' && c.polos === 1) {
-      rede.chaves.push({ id: `${id}:1`, a: b('in'), b: b('out'), fechada: ligado });
-      rede.protecoes.push({ id, correnteA: c.correnteA, chaves: [`${id}:1`] });
+      rede.chaves.push({ id: `${id}:1`, a: b('in'), b: b('out'), fechada: ligado, ohm: poloOhm(c.correnteA) });
+      rede.protecoes.push({ id, ...disj(c), chaves: [`${id}:1`] });
       continue;
     }
-    rede.chaves.push({ id: `${id}:1`, a: b('in:1'), b: b('out:1'), fechada: ligado }, { id: `${id}:2`, a: b('in:2'), b: b('out:2'), fechada: ligado });
+    rede.chaves.push({ id: `${id}:1`, a: b('in:1'), b: b('out:1'), fechada: ligado, ohm: poloOhm(c.correnteA) }, { id: `${id}:2`, a: b('in:2'), b: b('out:2'), fechada: ligado, ohm: poloOhm(c.correnteA) });
     const p = { id, chaves: [`${id}:1`, `${id}:2`] };
-    if (c.tipo !== 'dr') p.correnteA = c.correnteA;
+    if (c.tipo !== 'dr') Object.assign(p, disj(c)); // o DR nao tem sobrecorrente
     if (c.tipo === 'dr' || c.tipo === 'idr') p.sensibilidadeMa = c.sensibilidadeMa;
     rede.protecoes.push(p);
   }
@@ -840,7 +855,9 @@ export function redeDoLivre(estado, fase, regras) {
   const queimado = (id) => !!en.queimados?.[id];
   const cargaAparelho = (id) => {
     const ap = aparelhoDaTomada(estado, id, regras);
-    return { potenciaW: ap.potenciaW, tensaoNominalV: ap.tensaoV ?? 'bivolt' };
+    // Motor: a partida puxa partida.fator x a corrente ate a termica contar partida.segundos (fisica.js).
+    const partindo = ap.partida?.fator > 1 && !partidaFeita(en, id, ap.id);
+    return { potenciaW: ap.potenciaW, tensaoNominalV: ap.tensaoV ?? 'bivolt', fp: Number(ap.fp) || 1, classe: ap.classe ?? 'resistivo', ...(partindo ? { fatorPartida: ap.partida.fator } : {}) };
   };
   for (const p of estado.instalacao.pontos) {
     const cx = idCaixa(p.id);
@@ -873,6 +890,7 @@ export function redeDoLivre(estado, fase, regras) {
       rede.cargas.push({ id: `carga:${p.id}`, a: b('F'), b: b('N'), potenciaW: ch.potenciaW, tensaoNominalV: ch.tensaoV });
     }
   }
+  for (const c of rede.chaves) c.ohm ??= F.contato.interruptorOhm;
   // Emendas (rodada 12): as vias do conector viram um no so; a torcida so junta depois de torcida.
   for (const [cx, c] of Object.entries(m.caixas)) {
     for (const em of c.emendas ?? []) {
@@ -889,35 +907,61 @@ export function redeDoLivre(estado, fase, regras) {
     return validos.get(onde);
   };
   const pontaEm = new Map();
+  const C = F.contato;
+  const { idealMinMm, folgaMm } = regras.montagem.decape;
+  /** Resistencia do contato (ohm): boa no borne apertado, alta no frouxo, no pouco cobre e na torcao curta. */
+  const contatoOhm = (onde, l, decapeMm) => {
+    const idEm = emendaDoBorne(l.borne);
+    const em = idEm ? (m.caixas[onde]?.emendas ?? []).find((k) => k.id === idEm) : null;
+    let ohm = C.bomOhm;
+    if (em?.tipo === 'torcida') ohm = em.torcaoS < regras.montagem.emendas.torcida.torcaoMinS ? C.torcaoCurtaOhm : ohm;
+    else if (!l.apertado) ohm = C.frouxoOhm;
+    return decapeMm < idealMinMm - folgaMm ? Math.max(ohm, C.poucoCobreOhm) : ohm;
+  };
+  const ohmPonta = new Map();
   for (const onde of [...(temQuadro ? [QUADRO] : []), ...Object.keys(m.caixas)]) {
     const local = onde === QUADRO ? m.quadro : m.caixas[onde];
     for (const l of local.ligacoes) {
       if (!bornesOk(onde).has(l.borne)) continue;
       const decapeMm = Number(local.decapados?.[l.fio]) || 0;
-      const k = { fio: l.fio, borne: l.borne, onde, decapeMm, apertado: !!l.apertado };
-      ligacoes.push(k);
-      if (decapeMm > 0) pontaEm.set(l.fio, l.borne);
+      const ohm = decapeMm > 0 ? contatoOhm(onde, l, decapeMm) : 0;
+      ligacoes.push({ fio: l.fio, borne: l.borne, onde, decapeMm, apertado: !!l.apertado, ohm });
+      if (decapeMm > 0) {
+        pontaEm.set(l.fio, l.borne);
+        ohmPonta.set(l.fio, ohm);
+      }
     }
   }
   // Rodada 15 (medicao): ponta solta (ou sem descascar) vira um no proprio 'ponta:<id>' — o fio continua sendo um
   // condutor ate ela (a ponta solta de um fio ligado no disjuntor tem fase; o multimetro e o detector medem ali).
   const ponta = (f, onde) => pontaEm.get(`${f.id}@${onde}`) ?? `ponta:${f.id}@${onde}`;
   for (const f of livreDe(estado).fios) {
-    const [a, b] = f.rabicho ? pontasDoRabicho(f).map((id) => pontaEm.get(id) ?? `ponta:${id}`) : [ponta(f, f.de), ponta(f, f.ate)];
-    rede.condutores.push({ id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0 });
+    const pontas = f.rabicho ? pontasDoRabicho(f) : [`${f.id}@${f.de}`, `${f.id}@${f.ate}`];
+    const [a, b] = f.rabicho ? pontas.map((id) => pontaEm.get(id) ?? `ponta:${id}`) : [ponta(f, f.de), ponta(f, f.ate)];
+    const doFio = (regras.resistividadeCobreOhmMm2PorM * comprimentoFio(estado, regras, f)) / f.secaoMm2;
+    rede.condutores.push({
+      id: f.id, a, b, izA: regras.capacidadeConducaoA[String(f.secaoMm2)] ?? 0, secaoMm2: f.secaoMm2, eletrodutos: f.eletrodutos ?? [],
+      ohm: doFio + pontas.reduce((t, id) => t + (ohmPonta.get(id) ?? 0), 0), ...(fioRompido(estado, f.id) ? { aberto: true } : {}),
+    });
   }
-  const opcoes = { tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, fatorSobrecarga: L.fatorSobrecarga, tensoesBivolt: L.fornecimento?.tensoesBivolt, tensaoQueimaFrac: L.fornecimento?.tensaoQueimaFrac };
+  const opcoes = {
+    tensaoNominalV: V, tensaoAcesaFrac: L.tensaoAcesaFrac, tensoesBivolt: L.fornecimento?.tensoesBivolt, tensaoQueimaFrac: L.fornecimento?.tensaoQueimaFrac,
+    magnetico: F.disjuntor.magnetico, eletronico: F.eletronico,
+  };
   return { rede, opcoes, ligacoes };
 }
 
 let cache = { chave: null, valor: null };
 /** Resolve a rede do estado (cache pelo estado de instalacao, montagem e energia). */
 export function resolverLivre(estado, fase, regras) {
-  const chave = [estado.instalacao, estado.montagem, estado.livre];
-  if (cache.valor && cache.fase === fase && cache.chave.every((x, i) => x === chave[i])) return cache.valor;
+  // Rodada 23: as temperaturas mudam varias vezes por segundo e nao mexem na rede (so o que elas romperam e as partidas).
+  const l = livreDe(estado), en = l.energia;
+  const chave = [estado.instalacao, estado.montagem, l.fios, l.quadro, l.fornecimento, l.danos, en.padrao, en.componentes, en.interruptores, en.aparelhos, en.desligados, en.queimados,
+    en.termica?.registro, Object.entries(en.termica?.partidas ?? {}).filter(([, k]) => k.ok).map(([p, k]) => `${p}=${k.id}`).join()];
+  if (cache.valor && cache.fase === fase.tensaoV && cache.chave.every((x, i) => x === chave[i])) return cache.valor;
   const { rede, opcoes, ligacoes } = redeDoLivre(estado, fase, regras);
   const r = resolverRede(rede, opcoes);
-  cache = { chave, fase, valor: { ...r, rede, ligacoes, opcoes } };
+  cache = { chave, fase: fase.tensaoV, valor: { ...r, rede, ligacoes, opcoes } };
   return cache.valor;
 }
 
@@ -930,40 +974,97 @@ function lugaresDoDesarme(d) {
 }
 
 /**
- * Roda o solucionador e grava os desarmes (a protecao cai e fica 'desarmado' ate o jogador rearmar).
- * energia.eventos conta os desarmes e energia.ultimo guarda o ultimo ({ protecaoId, motivo, entre, lugares }).
- * Sem desarme novo: o mesmo estado.
+ * Roda o solucionador e grava o que e instantaneo: desarme magnetico, DR e carga queimada por tensao (a protecao fica
+ * 'desarmado' ate o jogador rearmar). A sobrecarga leva tempo: src/jogo/fisica.js (avancarFisica).
+ * energia.eventos conta os desarmes, energia.ultimo guarda o ultimo ({ protecaoId, motivo, entre, lugares, outros }) e
+ * energia.pendentes os eventos da fisica que o proximo avancarFisica entrega. Sem nada novo: o mesmo estado.
  */
 export function energizar(estado, fase, regras) {
   if (!ehLivre(estado)) return estado;
   const r = resolverLivre(estado, fase, regras);
   // Rodada 17: carga com tensao demais (127 V ligado em 220 V) queima: para, faisca e aviso (ate trocar o aparelho).
   const queimas = Object.entries(r.cargas).filter(([, c]) => c.sobretensao).map(([id, c]) => ({ pontoId: id.replace(/^carga:/, ''), c }));
-  if (!r.desarmes.length && !queimas.length) return estado;
-  return comEnergia(estado, (en) => {
+  if (!r.desarmes.length && !queimas.length) return limparTermica(estado, r);
+  const F = regras.livre.fisica;
+  const pronto = comEnergia(estado, (en) => {
     const componentes = { ...en.componentes };
     let padrao = en.padrao ?? 'ligado';
+    const pendentes = [...(en.pendentes ?? [])];
     // Rodada 18: por que cada protecao desarmou (a ajuda H mostra): { motivo, entre, correnteA, residualMa }.
     const motivos = { ...(en.motivos ?? {}) };
     for (const d of r.desarmes) {
       if (d.protecaoId === PADRAO_LIVRE) padrao = 'desarmado';
       else componentes[d.protecaoId] = 'desarmado';
       motivos[d.protecaoId] = { motivo: d.motivo, entre: d.entre ?? null, correnteA: d.correnteA ?? null, residualMa: d.residualMa ?? null };
+      pendentes.push({ tipo: 'desarme', alvo: d.protecaoId, causa: d.motivo, dados: { ...motivos[d.protecaoId], magnetico: !!d.magnetico, partida: !!d.partida, lugares: lugaresDoDesarme(d) } });
+      if (d.acimaDaCapacidade) pendentes.push({ tipo: 'protecao-danificada', alvo: d.protecaoId, causa: 'curto', dados: { correnteA: d.correnteA, capacidadeA: F.disjuntor.capacidadeInterrupcaoA } });
     }
     const queimados = { ...(en.queimados ?? {}) };
-    for (const q of queimas) queimados[q.pontoId] = { tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV };
+    for (const q of queimas) {
+      queimados[q.pontoId] = { tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV };
+      pendentes.push({ tipo: 'carga-queimada', alvo: q.pontoId, causa: 'sobretensao', dados: { ...queimados[q.pontoId], pontoId: pontoDaChave(q.pontoId), aparelhoId: aparelhoDaTomada(estado, q.pontoId, regras)?.id ?? null } });
+    }
+    // O calor do curto ate o disjuntor abrir (I²t): esquenta o caminho todo e pode passar dos limites na hora.
+    let termica = en.termica;
+    for (const correntes of r.pulsos) termica = pulsoTermico(termica, r, regras, correntes, F.disjuntor.disparoMagneticoS);
+    if (r.pulsos.length) {
+      const registro = { ...(termica.registro ?? {}) };
+      for (const g of ['fios', 'bornes']) for (const [id, tempC] of Object.entries(termica[g])) for (const [tipo, limite] of limitesDe(g, F)) {
+        if (tempC < limite || registro[chaveRegistro(tipo, id)]) continue;
+        registro[chaveRegistro(tipo, id)] = true;
+        pendentes.push({ tipo, alvo: id, causa: 'curto', dados: { tempC } });
+      }
+      termica = { ...termica, registro };
+    }
     let ultimo;
     if (queimas.length) {
       const q = queimas[queimas.length - 1];
       ultimo = { protecaoId: null, motivo: 'queima', entre: null, pontoId: q.pontoId, tensaoV: Math.round(q.c.tensaoV), nominalV: q.c.nominalV, lugares: [idCaixa(q.pontoId)] };
     } else {
-      const d = r.desarmes[r.desarmes.length - 1];
-      ultimo = { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d) };
+      // Varios juntos no mesmo curto: o principal e o de menor corrente (o do circuito).
+      const juntos = r.desarmes.filter((d) => d.rodada === r.desarmes[r.desarmes.length - 1].rodada);
+      const d = juntos[0];
+      ultimo = { protecaoId: d.protecaoId, motivo: d.motivo, entre: d.entre ?? null, lugares: lugaresDoDesarme(d), ...(juntos.length > 1 ? { outros: juntos.slice(1).map((k) => k.protecaoId) } : {}) };
     }
-    return { ...en, padrao, componentes, queimados, motivos, eventos: (en.eventos ?? 0) + r.desarmes.length + queimas.length, ultimo };
+    return { ...en, padrao, componentes, queimados, motivos, pendentes, ...(termica ? { termica } : {}), eventos: (en.eventos ?? 0) + r.desarmes.length + queimas.length, ultimo };
   });
+  return limparTermica(pronto, resolverLivre(pronto, fase, regras));
 }
 
+/** Tira da termica o que nao existe mais (fio removido, borne que saiu) e a partida de motor que ficou sem energia. */
+function limparTermica(estado, r) {
+  const t = livreDe(estado).energia.termica;
+  if (!t) return estado;
+  const fios = new Set(livreDe(estado).fios.map((f) => f.id));
+  const bornes = new Map();
+  const temBorne = (b) => {
+    const onde = ondeDoBorne(b);
+    if (!bornes.has(onde)) bornes.set(onde, new Set(bornesDoLugar(estado, onde).map((k) => k.id)));
+    return bornes.get(onde).has(b);
+  };
+  const comps = new Set([PADRAO_LIVRE, ...montagemDe(estado).quadro.trilho.map((k) => k.componente.id)]);
+  const filtra = (o, ok) => (o && Object.keys(o).some((k) => !ok(k)) ? Object.fromEntries(Object.entries(o).filter(([k]) => ok(k))) : o);
+  const novo = {
+    ...t, fios: filtra(t.fios, (k) => fios.has(k)), isolacao: filtra(t.isolacao, (k) => fios.has(k)), bornes: filtra(t.bornes, temBorne), protecoes: filtra(t.protecoes, (k) => comps.has(k)),
+    registro: filtra(t.registro, (k) => {
+      const [, tipo, alvo] = /^([^:]+):(.*)$/.exec(k);
+      return tipo.startsWith('fio-') ? fios.has(alvo) : temBorne(alvo);
+    }),
+    partidas: filtra(t.partidas, (p) => r.cargas[`carga:${p}`]?.correnteA > 0),
+  };
+  if (Object.keys(novo).every((k) => novo[k] === t[k])) return estado;
+  return comEnergia(estado, (en) => ({ ...en, termica: Object.fromEntries(Object.entries(novo).filter(([, v]) => v !== undefined)) }));
+}
+/** Peca trocada por uma nova: esquece temperatura e limites passados dela (fio, borne ou protecao). */
+export function esquecerFisica(estado, alvo) {
+  const t = livreDe(estado).energia.termica;
+  if (!t) return estado;
+  const sem = (o, ok) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => ok(k))) : o);
+  const n = Object.fromEntries(Object.entries(t).map(([g, o]) => [g, sem(o, (k) => k !== alvo && !(g === 'registro' && k.endsWith(`:${alvo}`) && k.slice(k.indexOf(':') + 1) === alvo))]));
+  return comEnergia(estado, (en) => ({ ...en, termica: n }));
+}
+
+let cacheEnergia = { chave: [], valor: null };
 /**
  * O que a cena e o HUD mostram: {
  *   componentes: { PADRAO|Qn: 'ligado'|'desligado'|'desarmado' }, geral: Qn|null, luzes: [pontoId acesos], tomadas: { pontoId: V },
@@ -974,6 +1075,15 @@ export function energizar(estado, fase, regras) {
  */
 export function energiaLivre(estado, fase, regras) {
   const r = resolverLivre(estado, fase, regras);
+  const { energia: en, fornecimento: f0, fios: fs0 } = livreDe(estado);
+  // So as temperaturas mudaram (tique da fisica): o que a cena mostra e o mesmo.
+  const chave = [r, estado.instalacao, estado.montagem, fs0, f0, en.queimados, en.ultimo, en.eventos, en.componentes, en.padrao, en.interruptores, en.aparelhos, en.desligados];
+  if (cacheEnergia.valor && chave.every((x, i) => x === cacheEnergia.chave[i])) return cacheEnergia.valor;
+  const valor = calcularEnergia(estado, fase, regras, r);
+  cacheEnergia = { chave, valor };
+  return valor;
+}
+function calcularEnergia(estado, fase, regras, r) {
   const en = livreDe(estado).energia;
   const m = montagemDe(estado);
   const L = regras.livre;
@@ -1009,7 +1119,8 @@ export function energiaLivre(estado, fase, regras) {
   const chuveiros = {};
   const interruptores = {};
   const campainhas = []; // rodada 16: cigarras com tensao (tocando)
-  const fiosQuentes = Object.entries(r.condutores).filter(([id, c]) => c.aquecendo && !id.startsWith('ponte:')).map(([id]) => id);
+  const emPartida = Object.values(r.cargas).some((c) => c.partindo); // dura menos de 1 s: nao conta como fio quente
+  const fiosQuentes = emPartida ? [] : Object.entries(r.condutores).filter(([id, c]) => c.aquecendo && !id.startsWith('ponte:')).map(([id]) => id);
   const quentes = new Set(fiosQuentes);
   const fios = livreDe(estado).fios;
   const avisos = [];
@@ -1047,7 +1158,9 @@ export function energiaLivre(estado, fase, regras) {
       if (itens[1]) Object.assign(tomadas[p.id], { tensao2V: itens[1].tensaoV, marcacao2V: itens[1].marcacaoV });
       for (const t of itens) {
         const limite = t.bocas ? Math.min(t.tomadaA, t.aparelho.correnteMaxA) : t.tomadaA;
-        if (t.correnteA > limite * 1.02) avisos.push({ tipo: 'aquecimento', onde: cx, pontoId: p.id, chave: t.chave, texto: `${t.bocas ? t.aparelho.nome : `Tomada de ${t.tomadaA} A`} com ${t.correnteA.toFixed(1).replace('.', ',')} A: aguenta ${limite} A e esquenta. Tire aparelhos.` });
+        // A partida de um motor dura menos de 1 s: nao esquenta.
+        const partindo = Object.entries(r.cargas).some(([id, c]) => c.partindo && (id === `carga:${t.chave}` || id.startsWith(`carga:${t.chave}/`)));
+        if (!partindo && t.correnteA > limite * 1.02) avisos.push({ tipo: 'aquecimento', onde: cx, pontoId: p.id, chave: t.chave, texto: `${t.bocas ? t.aparelho.nome : `Tomada de ${t.tomadaA} A`} com ${t.correnteA.toFixed(1).replace('.', ',')} A: aguenta ${limite} A e esquenta. Tire aparelhos.` });
       }
     } else if (mod.tipo === 'campainha') {
       if (carga?.ligada) campainhas.push(p.id);
@@ -1124,7 +1237,8 @@ export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } =
     const ra = achar(a), rb = achar(b);
     if (ra !== rb) pai.set(ra, rb);
   };
-  for (const c of rede.condutores) unir(c.a, c.b);
+  // A ligacao neutro-terra do padrao fica fora: no quadro, neutro e terra sao barras diferentes.
+  for (const c of rede.condutores) if (!c.aterramento && !c.aberto) unir(c.a, c.b);
   if (chavesFechadas) for (const c of rede.chaves) unir(c.a, c.b);
   const fixos = new Map();
   for (const n of ['TERRA', 'REDE:N', ...(rede.fixos['REDE:F2'] !== undefined ? ['REDE:F2'] : []), 'REDE:F']) fixos.set(achar(n), n);

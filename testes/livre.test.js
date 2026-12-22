@@ -1,5 +1,6 @@
 // Modelo do modo Livre (src/jogo/livre.js): casa do zero (padrao de entrada, quadro e geral do jogador), colocar,
 // remover, eletroduto, fio, energia ao vivo, desfazer e save.
+import { avancarFisica } from '../src/jogo/fisica.js';
 import { describe, it, expect } from 'vitest';
 import banheiro from '../fases/banheiro.json';
 import regras from '../regras/regras.json';
@@ -93,16 +94,19 @@ describe('modo Livre: modelo', () => {
     e = ligarPonta(e, `${f}@${cxL}`, `mod:${cxL}:N`);
     const depois = ligarTudo(e, q, pI);
     expect(depois.livre.energia.componentes[q]).toBe('desarmado');
-    expect(depois.livre.energia.componentes.Q1).toBe('ligado');
-    expect(depois.livre.energia.padrao).toBe('ligado');
+    // Rodada 23: curto no fio curto do banheiro (> 472 A): passa do magnetico do geral C40 e do padrao C63 tambem (caem juntos).
+    expect(depois.livre.energia.componentes.Q1).toBe('desarmado');
+    expect(depois.livre.energia.ultimo.outros).toEqual(['Q1', 'PADRAO']);
+    expect(depois.livre.energia.padrao).toBe('desarmado');
     expect(depois.livre.energia.ultimo).toMatchObject({ protecaoId: q, motivo: 'curto', entre: 'neutro' });
     expect(depois.livre.energia.ultimo.lugares).toContain(cxL);
     expect(energiaLivre(depois, fase, regras).luzes).toEqual([]);
     // Rearmar sem tirar o curto: desarma de novo. Tirando o fio: liga.
-    const rearma = energizar(alternarComponente(depois, q), fase, regras);
+    const religar = (x) => [PADRAO_LIVRE, 'Q1', q].reduce(alternarComponente, x);
+    const rearma = energizar(religar(depois), fase, regras);
     expect(rearma.livre.energia.componentes[q]).toBe('desarmado');
-    expect(rearma.livre.energia.eventos).toBe(2);
-    const certo = energizar(alternarComponente(removerFio(depois, f), q), fase, regras);
+    expect(rearma.livre.energia.eventos).toBe(6);
+    const certo = energizar(religar(removerFio(depois, f)), fase, regras);
     expect(certo.livre.energia.componentes[q]).toBe('ligado');
     expect(energiaLivre(certo, fase, regras).luzes).toHaveLength(1);
   });
@@ -143,8 +147,12 @@ describe('modo Livre: modelo', () => {
     // Desligar o chuveiro: o fio esfria.
     expect(energiaLivre(alternarAparelho(grande.e, grande.p), fase, regras).fiosQuentes).toEqual([]);
     const pequeno = montar(16);
-    expect(pequeno.e.livre.energia.componentes[pequeno.q]).toBe('desarmado');
-    expect(pequeno.e.livre.energia.ultimo.motivo).toBe('sobrecarga');
+    // Rodada 23: 25 A num C16 nao cai na hora: o bimetal leva alguns minutos reais (segundos de jogo).
+    expect(pequeno.e.livre.energia.componentes[pequeno.q]).toBe('ligado');
+    const depois = avancarFisica(pequeno.e, 10, regras, fase);
+    expect(depois.estado.livre.energia.componentes[pequeno.q]).toBe('desarmado');
+    expect(depois.estado.livre.energia.ultimo.motivo).toBe('sobrecarga');
+    expect(depois.eventos[0]).toMatchObject({ tipo: 'desarme', alvo: pequeno.q, causa: 'sobrecarga' });
   });
 
   it('DR no trilho: o neutro na barra geral (por fora do DR) desarma o DR', () => {

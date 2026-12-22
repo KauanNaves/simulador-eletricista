@@ -26,7 +26,8 @@ export function diferencaV(med, noA, noB) {
 export function medirTensao(med, noA, noB) {
   const v = diferencaV(med, noA, noB);
   if (v == null) return { volts: null, flutuante: true, texto: 'flutuante' };
-  return { volts: v, flutuante: false, texto: `${Math.round(v)} V` };
+  // Rodada 23: neutro com corrente tem alguns volts para o terra (queda no fio): abaixo de 10 V mostra decimos.
+  return { volts: v, flutuante: false, texto: v >= 0.05 && v < 9.95 ? `${v.toFixed(1).replace('.', ',')} V` : `${Math.round(v)} V` };
 }
 
 /**
@@ -41,18 +42,18 @@ export function medirContinuidade(med, noA, noB, opcoes) {
   if (Math.max(Math.abs(va ?? 0), Math.abs(vb ?? 0)) > o.limiteEnergizadoV) {
     return { energizado: true, aviso: 'Desligue o disjuntor para medir continuidade', ohms: null, continuidade: false, texto: '⚠ tensão' };
   }
-  const fim = (ohms) => ({ energizado: false, ohms, continuidade: ohms <= o.bipOhm, texto: !Number.isFinite(ohms) ? 'OL' : ohms < 1 ? '0,0 Ω' : `${Math.round(ohms)} Ω` });
+  const fim = (ohms) => ({ energizado: false, ohms, continuidade: ohms <= o.bipOhm, texto: !Number.isFinite(ohms) ? 'OL' : ohms < 10 ? `${ohms.toFixed(1).replace('.', ',')} Ω` : `${Math.round(ohms)} Ω` });
   if (noA === noB) return fim(0);
   const rede = med.rede ?? {};
   const chaves = (rede.chaves ?? []).map((c) => ({ ...c, fechada: !!med.chaves?.[c.id]?.fechada }));
   const Vn = med.opcoes?.tensaoNominalV ?? Math.max(1, ...Object.values(rede.fixos ?? { x: 220 }).map(Math.abs));
-  const teste = { fixos: { [noA]: 1, [noB]: 0 }, condutores: rede.condutores ?? [], chaves, cargas: rede.cargas ?? [], protecoes: [] };
-  const r = resolverRede(teste, { tensaoNominalV: Vn, maxIteracoes: 1 });
-  if (r.curtos.length) return fim(0); // ligacao direta (fio, barramento, chave fechada): resistencia ~0
-  const um = (v) => v != null && Math.abs(v - 1) < 1e-6;
-  let i = 0;
-  for (const c of Object.values(r.cargas)) if (um(c.va) !== um(c.vb) && c.va != null && c.vb != null) i += c.correnteA;
-  return fim(i > 1e-12 ? 1 / i : Infinity);
+  // Fonte eletronica (bivolt) lida como a resistencia da potencia dela na tensao da rede (o multimetro poe ~1 V).
+  const cargas = (rede.cargas ?? []).map((c) => ({ ...c, fatorPartida: 1, classe: 'resistivo', tensaoNominalV: Number(c.tensaoNominalV) > 0 ? c.tensaoNominalV : med.cargas?.[c.id]?.nominalV }));
+  const r = resolverRede({ fixos: { [noA]: 1, [noB]: 0 }, condutores: rede.condutores ?? [], chaves, cargas, protecoes: [] }, { tensaoNominalV: Vn, maxIteracoes: 1 });
+  if (r.curtoIdeal) return fim(0); // a mesma peca de metal
+  // Rodada 23: o fio e o contato tem resistencia; o visor so mostra decimos (um fio bom le 0,0).
+  const ohms = r.correnteFixos[noA] > 1e-9 ? 1 / r.correnteFixos[noA] : Infinity;
+  return fim(ohms < 10 ? Math.round(ohms * 10) / 10 : ohms);
 }
 
 /** Alicate amperimetro: corrente no fio (A), sem abrir o circuito. */

@@ -49,7 +49,7 @@ describe('tutorial do banheiro: roteiro', () => {
     const e = ate(13);
     const en = energiaLivre(e, fase, regras);
     expect(en.luzes).toEqual(['luz-1']);
-    expect(en.tomadas['tomada-1'].tensaoV).toBe(127);
+    expect(en.tomadas['tomada-1'].tensaoV).toBeCloseTo(127, 0);
     const graves = inspecionarLivre(e, fase, regras).filter((i) => ['choque', 'desarme', 'queima', 'aquecimento', 'fora_da_norma', 'incompleto'].includes(i.tipo));
     expect(graves.map((g) => g.texto)).toEqual([]);
   });

@@ -136,7 +136,7 @@ describe('Livre 127/220 V bifasico', () => {
     const { e, p } = pontoEm(casaBi(), 'chuveiro', POS.chuveiro, { componente: C32_2P, ff: true, secao: 6 });
     const en = energiaLivre(e, fase, regras);
     expect(en.chuveiros[p]).toMatchObject({ ligado: true, tensaoV: 220, morno: false });
-    expect(med(e).cargas[`carga:${p}`].tensaoV).toBeCloseTo(220, 0);
+    expect(med(e).cargas[`carga:${p}`].tensaoV).toBeCloseTo(216.4, 0); // rodada 23: ~3,6 V de queda (entrada + fio)
     const t = insp(e);
     expect(t.some((x) => /protegido só numa fase/.test(x))).toBe(false);
     expect(t.some((x) => /não precisa ir até ele/.test(x))).toBe(false);
@@ -152,7 +152,7 @@ describe('Livre 127/220 V bifasico', () => {
     expect(en.avisos.some((a) => /fica morno/.test(a.texto))).toBe(true);
     const ok = pontoEm(casaBi(63), 'chuveiro-127', POS.chuveiro, { componente: { ...C32_2P, polos: 1, correnteA: 50 }, secao: 10 });
     expect(energiaLivre(ok.e, fase, regras).chuveiros[ok.p]).toMatchObject({ ligado: true, tensaoV: 127 });
-    expect(med(ok.e).cargas[`carga:${ok.p}`].correnteA).toBeCloseTo(5400 / 127, 0);
+    expect(med(ok.e).cargas[`carga:${ok.p}`].correnteA).toBeCloseTo(40.9, 0);
   });
 
   it('aparelho de 127 V em tomada de 220 V queima (para, faisca e aviso); trocar o aparelho tira o queimado', () => {
@@ -166,7 +166,7 @@ describe('Livre 127/220 V bifasico', () => {
     const en = energiaLivre(x, fase, regras);
     expect(en.tomadas[p]).toMatchObject({ queimado: true, aparelhoNome: 'Geladeira 127 V' });
     expect(med(x).cargas[`carga:${p}`]).toBeUndefined();
-    expect(en.avisos.some((a) => a.tipo === 'queima' && /Geladeira 127 V ligado em 220 V — queimou/.test(a.texto))).toBe(true);
+    expect(en.avisos.some((a) => a.tipo === 'queima' && /Geladeira 127 V ligado em 2[012]\d V — queimou/.test(a.texto))).toBe(true);
     // Proximo aparelho (TV bivolt): funciona em 220 V.
     const tv = energizar(alternarAparelho(x, p, regras), fase, regras);
     expect(tv.livre.energia.queimados[p]).toBeUndefined();

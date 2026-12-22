@@ -2,7 +2,8 @@
 // Estado (src/jogo/livre.js, energia ao vivo a cada mudanca), cena 3D (montagem sempre ativa + src/cena/livre3d.js),
 // HUD limpo (src/ui/hudLivre.js e o menu ☰), interacao (src/interacaoLivre.js), close da montagem, som, toque e save.
 import { criarJogo, alternarVista } from './jogo/estado.js';
-import { criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
+import { avancarFisica } from './jogo/fisica.js';
+import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
   PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre, definirFornecimento, fornecimentoDe, dadosFornecimento, FORNECIMENTOS } from './jogo/livre.js';
 import { criarAparelhosUi } from './ui/aparelhosUi.js';
@@ -37,6 +38,9 @@ import { textosTutorial as textosTutorialDe } from './jogo/guia.js';
 
 const CHAVE_DICAS = 'simulador-eletricista:dicas-vistas';
 
+/** O tique da fisica so mexeu nas temperaturas? (sem desarme, queima nem obra). */
+const mudouSoTemperatura = (a, b) => (a.livre.energia.eventos ?? 0) === (b.livre.energia.eventos ?? 0) && a.livre.energia.componentes === b.livre.energia.componentes;
+
 /**
  * fase, regras, storage (ou null), raizHud, container, rotulos, dev, fps (contador so com ?dev=1), telaDeToque,
  * aoSair() (volta para a tela inicial), casa: null ou { aoEditarPlanta() }.
@@ -49,6 +53,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   const fase = prepararFaseLivre(faseDaPlanta, regras);
   const jogo = criarJogo(fase, { depois: (novo) => energizar(sincronizarTipos(novo), fase, regras) });
   jogo.aplicar(() => criarEstadoLivre(fase));
+  /** Rodada 23: quem quer os eventos da fisica (docs/FISICA.md): fn(eventos, estado). */
+  const ouvintesFisica = new Set();
   const faseAgora = () => faseDoLivre(fase, jogo.estado);
   const cena = criarCena({ container, camadaRotulos: rotulos, fase, iluminacao: 'livre', portas: regras.livre.portas ?? null });
   const livre3d = criarLivre3d({ cena, fase, faseAgora });
@@ -371,6 +377,25 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     tSalvar = setTimeout(salvarAgora, 800);
   }
   const intervalo = setInterval(salvarAgora, 30000);
+
+  // ---------- tempo da fisica (rodada 23) ----------
+  // Poucas vezes por segundo. avancarFisica devolve o MESMO estado quando nada muda (frio, desligado ou em regime): ai o
+  // laco so compara dois ponteiros ate alguem mexer. Temperatura sozinha entra em silencio: nao redesenha a cena.
+  let fisicaParada = null;
+  let tFisica = performance.now();
+  const laco = setInterval(() => {
+    const t = performance.now();
+    const dt = Math.min(1, (t - tFisica) / 1000);
+    tFisica = t;
+    const antes = jogo.estado;
+    if (!iniciado || !vivo || antes === fisicaParada || document.hidden) return;
+    const { estado: novo, eventos } = avancarFisica(antes, dt, regras, fase);
+    if (novo !== antes) {
+      if (mudouSoTemperatura(antes, novo) && resolverLivre(antes, fase, regras) === resolverLivre(novo, fase, regras)) jogo.trocarEmSilencio(novo);
+      else jogo.aplicar(() => novo);
+    } else fisicaParada = antes;
+    if (eventos.length) for (const fn of ouvintesFisica) fn(eventos, jogo.estado);
+  }, regras.livre.fisica.passoS * 1000);
   const salvarAoEsconder = () => document.visibilityState === 'hidden' && salvarAgora();
   window.addEventListener('pagehide', salvarAgora);
   document.addEventListener('visibilitychange', salvarAoEsconder);
@@ -482,6 +507,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     vivo = false;
     iniciado = false;
     clearInterval(intervalo);
+    clearInterval(laco);
     clearTimeout(tSalvar);
     window.removeEventListener('pagehide', salvarAgora);
     document.removeEventListener('visibilitychange', salvarAoEsconder);
@@ -510,6 +536,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     livre3d,
     estado: () => jogo.estado,
     faseAgora,
+    // Rodada 23: fisica (avancar = segundos de jogo na mao; ao = ouvir os eventos).
+    fisica: { avancar: (s) => { const r = avancarFisica(jogo.estado, s, regras, fase); jogo.aplicar(() => r.estado); if (r.eventos.length) for (const fn of ouvintesFisica) fn(r.eventos, jogo.estado); return r.eventos; }, termica: () => jogo.estado.livre?.energia?.termica ?? null, ao: (fn) => (ouvintesFisica.add(fn), () => ouvintesFisica.delete(fn)) },
     quadro: (modulos, x, y, z) => {
       let r = null;
       jogo.aplicar((e) => (r = colocarQuadro(e, fase, regras, modulos, { x, y, z })).estado);

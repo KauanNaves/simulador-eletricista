@@ -97,23 +97,13 @@ estadoLivre = {
 ## Energia ao vivo (puro, `src/jogo/rede.js`)
 `resolverRede(rede)` não conhece o jogo: recebe nós e elementos e devolve o estado de cada carga e proteção.
 
-```js
-rede = {
-  fixos: { 'REDE:F': 220, 'REDE:N': 0, 'TERRA': 0 },
-  condutores: [{ id, a, b, secaoMm2?, izA? }],          // fios e pontes (barramentos, pente): resistência zero
-  chaves: [{ id, a, b, fechada }],                      // contatos: disjuntor, DR, interruptor
-  cargas: [{ id, a, b, potenciaW }],                    // lâmpada, tomada com aparelho, chuveiro
-  protecoes: [{ id, tipo: 'disjuntor', correnteA, chaves: [ids] } | { id, tipo: 'dr', sensibilidadeMa, chaves: [fase, neutro] }],
-}
-→ { nos: { [no]: V | null }, cargas: { [id]: { tensaoV, correnteA, ligada } }, condutores: { [id]: { correnteA, aquecendo } },
-    desarmes: [{ protecaoId, motivo: 'curto'|'sobrecarga'|'fuga', ... }], curtos, ... }
-```
-Algoritmo: (1) junta os nós ligados por resistência zero (condutor e chave fechada); (2) curto = um grupo com dois nós
-fixos de tensões diferentes: desarma a proteção de menor corrente no caminho e repete; (3) análise nodal (cargas como
-condutância P/V²) nos grupos ligados a algum nó fixo; (4) corrente em cada condutor e chave pela árvore de cada grupo;
-(5) DR: soma das correntes que saem pelos polos dele > sensibilidade → desarma (fuga para o terra ou neutro voltando
-por fora); (6) proteção com corrente > nominal → desarma (sobrecarga); fio com corrente > capacidade (Iz) e sem desarme
-→ `aquecendo`. Repete até estabilizar.
+Formato completo no topo do arquivo. Rodada 23: fio, contato e chave têm resistência (`ohm`; `ideal: true` só para
+barramento, pente e conector), a carga aceita `fp`, `fatorPartida` e `tensaoNominalV: 'bivolt'` (potência constante).
+
+Algoritmo: (1) junta os nós das peças ideais; (2) análise nodal com fasores (esparsa, sem pivô; nó sem caminho até um fixo =
+`null`); (3) desarma **todo** disjuntor acima do magnético da curva dele (B/C), com o caminho do curto por busca em largura;
+(4) DR: |soma das correntes dos polos| > sensibilidade → desarma; repete até estabilizar. A sobrecarga leva tempo e fica em
+`termica.js` + `fisica.js` (`avancarFisica`): ver `docs/FISICA.md`. `aquecendo` = corrente acima de Iz agora.
 
 `redeDoLivre(estado, fase, regras)` (em `livre.js`) monta a rede do sandbox: concessionária (220 V F-N e terra) →
 disjuntor do padrão → fios do cabo de entrada (pela cor) → o que o jogador ligou no quadro → pente da saída do geral do

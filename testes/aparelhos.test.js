@@ -5,6 +5,7 @@ import { Resvg } from '@resvg/resvg-js';
 import regras from '../regras/regras.json';
 import { colocarPonto, colocarComponente, tracarEletrodutoLivre, alternarComponente, energizar, energiaLivre, resolverLivre, removerPontoLivre, salvarLivre, carregarLivre } from '../src/jogo/livre.js';
 import { plugarAparelho, tirarAparelho, ligarAparelho, aparelhoDaTomada, correnteNominal, itensDoMenu, tomadasDoModulo } from '../src/jogo/aparelhos.js';
+import { avancarFisica } from '../src/jogo/fisica.js';
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 import { iconeAparelho } from '../src/ui/iconesAparelhos.js';
 import { fase, fio, ligarPonta, montarLuz, ligarTudo, rabichoQuadro } from './fixtures/livreDoZero.js';
@@ -122,6 +123,7 @@ describe('plugar, ligar e tirar', () => {
     x = por(por(x, `${p}/1`, 'ferro'), `${p}/2`, 'micro-ondas');
     expect(energiaLivre(x, fase, regras).avisos.some((a) => a.chave === p)).toBe(false);
     x = por(x, `${p}/3`, 'chaleira');
+    x = avancarFisica(x, 0.5, regras, fase).estado; // passa a partida do micro-ondas
     const en = energiaLivre(x, fase, regras);
     expect(en.tomadas[p].itens[0].correnteA).toBeGreaterThan(10);
     expect(en.avisos.some((a) => a.tipo === 'aquecimento' && /Benjamim.*aguenta 10 A/.test(a.texto))).toBe(true);
@@ -129,6 +131,9 @@ describe('plugar, ligar e tirar', () => {
     expect(x.livre.energia.componentes[dj]).toBe('ligado');
     const c10 = casaCom('tomada-10', 10);
     let y = por(por(por(por(c10.e, c10.p, 'benjamim'), `${c10.p}/1`, 'ferro'), `${c10.p}/2`, 'micro-ondas'), `${c10.p}/3`, 'chaleira');
+    // Rodada 23: ~15 A num C10 levam alguns minutos reais (segundos de jogo) para desarmar.
+    expect(y.livre.energia.componentes[c10.dj]).toBe('ligado');
+    y = avancarFisica(y, 15, regras, fase).estado;
     expect(y.livre.energia.componentes[c10.dj]).toBe('desarmado');
     y = tirarAparelho(y, c10.p);
     expect(y.livre.energia.aparelhos).toEqual({});
