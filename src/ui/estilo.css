@@ -934,7 +934,7 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
 .livre-card-nome { font-size: 0.82rem; font-weight: 600; line-height: 1.2; }
 .livre-card-preco { font-family: var(--mono); font-size: 0.72rem; color: var(--texto-2); }
 /* Rodada 23: menu da tomada (aparelhos). O fundo escurece e fecha ao toque. */
-.apar-menu { position: fixed; inset: 0; z-index: 17; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); pointer-events: auto; }
+.apar-menu { position: fixed; inset: 0; z-index: 17; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); pointer-events: auto; outline: none; }
 .apar-menu[hidden] { display: none; }
 .apar-caixa { display: flex; flex-direction: column; width: min(820px, calc(100% - 32px)); max-height: min(600px, calc(100% - 32px)); border-radius: 14px; border: 1px solid var(--borda); background: var(--painel-solido); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden; }
 .apar-abas { align-items: center; flex: none; }

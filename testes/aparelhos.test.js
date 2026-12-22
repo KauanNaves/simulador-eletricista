@@ -7,7 +7,7 @@ import { colocarPonto, colocarComponente, tracarEletrodutoLivre, alternarCompone
 import { plugarAparelho, tirarAparelho, ligarAparelho, aparelhoDaTomada, correnteNominal, itensDoMenu, tomadasDoModulo } from '../src/jogo/aparelhos.js';
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 import { iconeAparelho } from '../src/ui/iconesAparelhos.js';
-import { FORMAS_3D, lugaresNaParede } from '../src/cena/aparelhos3d.js';
+import { FORMAS_3D, lugaresNaParede, espacoNaParede } from '../src/cena/aparelhos3d.js';
 import { fase, fio, ligarPonta, montarLuz, ligarTudo, rabichoQuadro } from './fixtures/livreDoZero.js';
 
 const A = regras.livre.aparelhos;
@@ -157,8 +157,16 @@ describe('no comodo (3D)', () => {
   it('fica ao lado da tomada, sem cobrir nem sair do comodo; sem espaco, encosta no canto', () => {
     const [g, t] = lugaresNaParede([60, 40], { mais: 200, menos: 100 });
     expect(g - 30).toBeGreaterThanOrEqual(12);
-    expect(t).toBeGreaterThan(g); // o lado maior ainda tinha mais espaco
+    expect(t + 20).toBeLessThanOrEqual(-12); // o outro lado e mais perto que passar da geladeira
+    const [longe] = lugaresNaParede([60], { mais: 200, menos: 40 }, [[20, 70]]);
+    expect(longe - 30).toBeGreaterThanOrEqual(70); // pula o que ja ocupa a parede
     const [c] = lugaresNaParede([104], { mais: 80, menos: 60 });
     expect(c + 52).toBeLessThanOrEqual(80);
+  });
+  it('o espaco segue pelos retangulos do mesmo comodo e para no fim dele', () => {
+    const areas = [{ comodo: 'sala', x: 0, z: 0, larguraCm: 300, profundidadeCm: 100 }, { comodo: 'sala', x: 0, z: 100, larguraCm: 300, profundidadeCm: 80 }, { comodo: 'outro', x: 0, z: 180, larguraCm: 300, profundidadeCm: 80 }];
+    const p = { posicao: { x: 0, y: 30, z: 60 }, normal: { x: 1, y: 0, z: 0 } };
+    expect(espacoNaParede({ geometria: { areas } }, p, { x: 0, z: 1 })).toBe(120);
+    expect(espacoNaParede({ geometria: { areas } }, p, { x: 0, z: -1 })).toBe(60);
   });
 });

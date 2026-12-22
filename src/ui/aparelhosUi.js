@@ -30,7 +30,7 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
     /* sem storage */
   }
   const caixa = h('div', { class: 'apar-caixa' });
-  const el = h('div', { class: 'apar-menu', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Aparelhos da tomada', hidden: true }, caixa);
+  const el = h('div', { class: 'apar-menu', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Aparelhos da tomada', tabindex: '-1', hidden: true }, caixa);
   raiz.append(el);
   el.addEventListener('pointerdown', (e) => {
     if (e.target === el) fechar({ voltar: true });
@@ -174,7 +174,7 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, sto
     el.hidden = false;
     desenhar();
     aoAbrir(true);
-    caixa.querySelector('.apar-fechar')?.focus({ preventScroll: true });
+    el.focus({ preventScroll: true });
     return true;
   }
   /** voltar: o jogador fechou por escolha (o mouse volta a olhar no PC). */

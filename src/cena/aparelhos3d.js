@@ -102,19 +102,34 @@ function formaDe(id) {
 export const FORMAS_3D = Object.freeze(Object.keys(FORMAS));
 
 /**
- * Lugar de cada aparelho ao longo da parede: alterna para o lado com mais espaco, sem cobrir a tomada nem sair do
- * comodo. larguras (cm); livre: { menos, mais } = espaco (cm) da tomada ate o canto de cada lado. Devolve o centro (cm)
- * de cada um; sem espaco, encosta no canto do lado maior (pode sobrepor outro aparelho, nunca atravessar a parede).
+ * Lugar de cada aparelho ao longo da parede: o mais perto da tomada sem cobri-la, sem sair do comodo e sem ficar em
+ * cima do que ja ocupa a parede. larguras (cm); livre: { menos, mais } = espaco (cm) da tomada ate o canto de cada lado;
+ * ocupados: [[de, ate]] (cm, a partir da tomada). Devolve o centro (cm) de cada um; sem espaco, encosta no canto do
+ * lado maior (pode sobrepor outro aparelho, nunca atravessar a parede).
  */
-export function lugaresNaParede(larguras, livre, folga = 12) {
-  const usado = { mais: folga, menos: folga };
+export function lugaresNaParede(larguras, livre, ocupados = [], folga = 12) {
+  const cheio = [[-folga, folga], ...ocupados];
   return larguras.map((w) => {
-    const sobra = (l) => livre[l] - usado[l] - w;
-    const lado = sobra('mais') >= sobra('menos') ? 'mais' : 'menos';
-    const c = sobra(lado) >= 0 ? usado[lado] + w / 2 : Math.max(0, livre[lado] - w / 2);
-    usado[lado] += w + 6;
-    return lado === 'mais' ? c : -c;
+    const cabe = (c) => c + w / 2 <= livre.mais && c - w / 2 >= -livre.menos && cheio.every(([a, b]) => c + w / 2 <= a + 0.01 || c - w / 2 >= b - 0.01);
+    const lados = cheio.flatMap(([a, b]) => [b + w / 2, a - w / 2]).filter(cabe).sort((a, b) => Math.abs(a) - Math.abs(b));
+    const canto = livre.mais >= livre.menos ? Math.max(0, livre.mais - w / 2) : -Math.max(0, livre.menos - w / 2);
+    const c = lados[0] ?? canto;
+    cheio.push([c - w / 2 - 3, c + w / 2 + 3]);
+    return c;
   });
+}
+
+/** Espaco (cm) da tomada ate o fim do comodo na direcao u (o comodo pode ter varios retangulos em geometria.areas). */
+export function espacoNaParede(fase, p, u, maxCm = 400) {
+  const areaEm = (d) => (fase.geometria.areas ?? []).filter((a) => {
+    const x = p.posicao.x + p.normal.x * 5 + u.x * d, z = p.posicao.z + p.normal.z * 5 + u.z * d;
+    return x >= a.x && x <= a.x + a.larguraCm && z >= a.z && z <= a.z + a.profundidadeCm;
+  });
+  const comodo = areaEm(0)[0]?.comodo;
+  if (!comodo) return maxCm / 2;
+  let d = 0;
+  while (d < maxCm && areaEm(d + 2).some((a) => a.comodo === comodo)) d += 2;
+  return d;
 }
 
 /** Desenha energia.tomadas[...].itens (src/jogo/livre.js). Devolve { grupo, aplicar(estado, energia), info() }. */
@@ -135,7 +150,7 @@ export function criarAparelhos3d({ cena, fase }) {
   }
   const caixa = (partes, c, w, h, d, x, y, z) => partes.push(pintar(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c));
 
-  function montar(p, itens, reg) {
+  function montar(p, itens, reg, estado) {
     const g = reg.g;
     const n = p.normal;
     const y0 = p.posicao.y;
@@ -143,10 +158,7 @@ export function criarAparelhos3d({ cena, fase }) {
     g.position.set(p.posicao.x * CM, 0, p.posicao.z * CM);
     g.rotation.y = Math.atan2(n.x, n.z);
     const u = { x: n.z, z: -n.x };
-    const dentro = { x: p.posicao.x + n.x * 5, z: p.posicao.z + n.z * 5 };
-    const area = (fase.geometria.areas ?? []).find((a) => dentro.x >= a.x && dentro.x <= a.x + a.larguraCm && dentro.z >= a.z && dentro.z <= a.z + a.profundidadeCm);
-    const ate = (sx, sz) => (!area ? 200 : sx ? (sx > 0 ? area.x + area.larguraCm - p.posicao.x : p.posicao.x - area.x) : sz > 0 ? area.z + area.profundidadeCm - p.posicao.z : p.posicao.z - area.z);
-    const livre = { mais: ate(Math.round(u.x), Math.round(u.z)), menos: ate(-Math.round(u.x), -Math.round(u.z)) };
+    const livre = { mais: espacoNaParede(fase, p, u), menos: espacoNaParede(fase, p, { x: -u.x, z: -u.z }) };
 
     const lista = []; // { ap, x, y, z } = onde o plugue entra
     const partes = [];
@@ -165,7 +177,16 @@ export function criarAparelhos3d({ cena, fase }) {
         t.bocas.forEach((b, k) => b.aparelho && lista.push({ ap: b.aparelho, x: (k - 1) * 4.3, y, z: 6 }));
       }
     });
-    const lugares = lugaresNaParede(lista.map((k) => formaDe(k.ap.id).largura), livre);
+    // O que ja esta nesta parede: as outras tomadas/interruptores (para nao cobrir) e os aparelhos delas.
+    const aoLongo = (q) => (q.x - p.posicao.x) * u.x + (q.z - p.posicao.z) * u.z;
+    const mesmaParede = (q) => q.id !== p.id && Math.round(q.normal.x) === Math.round(n.x) && Math.round(q.normal.z) === Math.round(n.z)
+      && Math.abs((q.posicao.x - p.posicao.x) * n.x + (q.posicao.z - p.posicao.z) * n.z) < 5;
+    const ocupados = estado.instalacao.pontos.filter(mesmaParede).flatMap((q) => {
+      const c = aoLongo(q.posicao);
+      return [[c - 8, c + 8], ...(pontos.get(q.id)?.ocupa ?? []).map(([a, b]) => [c + a, c + b])];
+    });
+    const lugares = lugaresNaParede(lista.map((k) => formaDe(k.ap.id).largura), livre, ocupados);
+    reg.ocupa = lista.map((k, i) => [lugares[i] - formaDe(k.ap.id).largura / 2, lugares[i] + formaDe(k.ap.id).largura / 2]);
     lista.forEach((k, i) => {
       const f = formaDe(k.ap.id);
       const x = lugares[i];
@@ -206,7 +227,7 @@ export function criarAparelhos3d({ cena, fase }) {
       if (pontos.get(p.id)?.chave !== chave) {
         soltar(p.id);
         const reg = { chave, g: new THREE.Group(), itens: [], fios: [], sinais: '' };
-        montar(p, itens, reg);
+        montar(p, itens, reg, estado);
         grupo.add(reg.g);
         pontos.set(p.id, reg);
         mudou = true;

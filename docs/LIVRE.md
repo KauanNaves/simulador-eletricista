@@ -282,7 +282,7 @@ poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` iten
   quando passa a ter tensão).
 - **Lâmpadas com potência**: `modulo.potenciaW` (+ `lampada: 'led'|'incandescente'`) nos pontos LED 9/12/15 W,
   incandescente 60 W e plafon LED 18 W. Sem potência = **100 W** (a de antes, agora chamada "incandescente 100 W").
-- **Aparelhos**: a Mão na tomada passa por geladeira 150 W, TV 100 W, ferro 1000 W, micro-ondas 1200 W e ar-condicionado
+- **Aparelhos** (trocado pelo menu na rodada 23): a Mão na tomada passa por geladeira 150 W, TV 100 W, ferro 1000 W, micro-ondas 1200 W e ar-condicionado
   1000 W e volta a "sem aparelho" (`alternarAparelho(estado, id, regras)`, `aparelhoDaTomada`). `true` dos saves antigos
   = genérico de 600 VA. Ar-condicionado em tomada 10 A / circuito compartilhado: Inspeção.
 - **Limitações**: a composição livre por posição (3 no 4×2, 6 no 4×4) ficou nos combos prontos; na tomada dupla e no
@@ -489,3 +489,12 @@ Coloque uma porta para que o jogador não fique tão preso, deixe a opção de a
 - **Limitações**: um roteiro só (o banheiro); a F2 fica sem uso (reserva); o passo 12 conta qualquer leitura de 115–135 V
   no close da tomada; o marcador aponta para o alvo do primeiro item que falta (não para todos); a porta não tem trinco
   nem fechadura; na Obra guiada a porta continua fixa (aberta).
+
+## Rodada 23: aparelhos na tomada
+- **Menu** (`src/ui/aparelhosUi.js`): a Mão na tomada abre (substitui o rodízio da rodada 16). Vazia: busca, categorias e
+  os usados há pouco primeiro. Ocupada: ligar/desligar, trocar e tirar. Esc, ✕ ou tocar fora fecha. Ctrl+Z não mexe nisso.
+- **Lógica** (`src/jogo/aparelhos.js`): chaves `p3`, `p3#2` (de baixo da dupla) e `p3/1` (no benjamim/extensão);
+  `plugarAparelho` recusa plugue de 20 A em tomada de 10 A; `detalharTomadas` alimenta `energiaLivre().tomadas[id].itens`.
+  Save: mesma versão, só com chaves novas e `energia.desligados` (opcional).
+- **3D** (`src/cena/aparelhos3d.js`): forma simples ao lado da tomada, fio, plugue e LED; fora da mira e sem colisão.
+- **e2e**: `SO_R23=1 node testes/e2e/livre.e2e.mjs pc|toque`. Dev: `sim.aparelhos.plugar('p3', 'geladeira')`.
