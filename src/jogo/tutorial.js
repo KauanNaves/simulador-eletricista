@@ -292,14 +292,14 @@ export function avaliarPasso(ctx, i) {
       r.push(iL, iR);
       r.push(lig('tomF', p.tugFase, cxT, [`mod:${cxT}:F`], 'fase da tomada'), lig('tomN', p.tugNeutro, cxT, [`mod:${cxT}:N`], 'neutro da tomada'), lig('tomPE', p.tugTerra, cxT, [`mod:${cxT}:PE`], 'terra da tomada'));
       const chave = (x) => (x.id.startsWith('tom') ? 'tomada' : x.id.startsWith('int') ? 'interruptor' : 'luz');
-      return r.map((x) => ({ ...x, mundo: alvoMundo(ctx, chave(x)) }));
+      return r.map((x) => ({ ...x, mundo: alvoMundo(ctx, chave(x)), abrir: x.feito ? null : P.dicas.abrir }));
     }
     case 'quadroCircuitos': {
       const fN = furos(p.barraN), fT = furos(p.barraT);
       const luzFase = p.luzFase ?? p.faseDireta;
       const L = (id, fio, bornes, n) => itemLigacao(ctx, id, P.subs[id], fio, QUADRO, bornes, n);
       return naCaixa([L('luzDj', luzFase, p.luzId ? [`dj:${p.luzId}:out`] : [], 'fase da luz'), L('luzN', p.luzNeutro, fN, 'neutro da luz'),
-        L('tugDj', p.tugFase, p.tugId ? [`dj:${p.tugId}:out`] : [], 'fase da tomada'), L('tugN', p.tugNeutro, fN, 'neutro da tomada'), L('tugPE', p.tugTerra, fT, 'terra da tomada')], 'quadro');
+        L('tugDj', p.tugFase, p.tugId ? [`dj:${p.tugId}:out`] : [], 'fase da tomada'), L('tugN', p.tugNeutro, fN, 'neutro da tomada'), L('tugPE', p.tugTerra, fT, 'terra da tomada')], 'quadro').map((x) => ({ ...x, abrir: x.feito ? null : P.dicas.abrir }));
     }
     case 'entrada': {
       const tem = estado.instalacao.eletrodutos.some((e) => (e.de === 'PD' && e.ate === 'QD') || (e.de === 'QD' && e.ate === 'PD'));
