@@ -1033,7 +1033,7 @@ async function rabichoNoBocal(g, tag) {
   // Rodada 24: Remover tira so o item apontado. Bocal na mira: sai o bocal; caixa, conduites, fios e emendas ficam.
   const conta = () => sim((cx) => { const e = window.sim.estado(); const c = e.montagem.caixas[cx]; return { modulo: !!c?.modulo, emendas: c?.emendas?.length ?? 0, fios: e.livre.fios.length, conduites: e.instalacao.eletrodutos.length, caixa: e.instalacao.caixas.some((k) => k.id === cx) }; }, cxL);
   const c0 = await conta();
-  const mira = async () => { await g.olharPara(L.posicao, L.normal, 90); return sim(() => window.sim.dica()); };
+  const mira = async () => { await g.olharPara(L.pos, L.normal, 90); return sim(() => window.sim.dica()); };
   const dMod = await mira();
   await g.clicar();
   const c1 = await conta();
