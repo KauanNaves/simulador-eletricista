@@ -866,6 +866,27 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none !important; color: var(--texto);
 }
 .livre-dica.erro { color: #ffb3aa; }
+/* Rodada 23: choque (um clarao so, que some) e aparelho queimado no menu da tomada. */
+.livre-choque {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+  text-align: center;
+  font-weight: 700;
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 0 1px 4px #000, 0 0 14px #000;
+  background: radial-gradient(closest-side, transparent 45%, rgba(150, 205, 255, 0.75));
+  animation: livre-choque 2.2s ease-out forwards;
+}
+.livre-choque[hidden] { display: none; }
+@keyframes livre-choque { 0% { opacity: 1; } 60% { opacity: 0.85; } 100% { opacity: 0; } }
+.apar-card.queimado .livre-card-icone { filter: brightness(0.35); }
+.apar-card .apar-queimado { font-size: 11px; line-height: 1.2; color: #ffb3aa; }
 .livre-dica.aviso { border: 1px solid rgba(242, 183, 5, 0.45); white-space: normal; }
 .livre-orcamento { align-self: center; padding: 0 6px 0 4px; font-family: var(--mono); font-size: 0.72rem; color: var(--texto-2); white-space: nowrap; pointer-events: none; }
 .livre-item-nome {

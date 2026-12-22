@@ -3,6 +3,7 @@
 //   paginasGuia(regras)        -> paginas do Guia (aba do caderno), com busca simples (buscarGuia)
 //   cartaoAjuda(regras, dados) -> cartao curto da ajuda H (titulo, ate 5 linhas, pagina do guia)
 //   dadosDoItem(estado, fase, regras, item) -> os dados do item mirado (mundo ou close) para o cartao
+import { alvosDoItem, aparelhosQueimadosEm, textoDano, nomeDaPeca } from './danos.js';
 import { resolverLivre, energiaLivre, circuitosLivres, dadosChuveiro, ocupacaoEletroduto, dadosFornecimento, fornecimentoDe, geralDoQuadro, estadoComponente, PADRAO_LIVRE } from './livre.js';
 import { montagemDe, funcaoDaCor, QUADRO } from './montagem.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
@@ -360,7 +361,12 @@ function dadosDoBorne(estado, fase, regras, id, base) {
 
 /** Atalho: o cartao do item (ou null). */
 export function ajudaDoItem(estado, fase, regras, item) {
-  return cartaoAjuda(regras, dadosDoItem(estado, fase, regras, item));
+  const c = cartaoAjuda(regras, dadosDoItem(estado, fase, regras, item));
+  // Rodada 23: peca queimada (ou o que queimou dentro dela): o porque vem antes do resto.
+  const alvo = c && [...alvosDoItem(estado, item), ...aparelhosQueimadosEm(estado, item)][0];
+  if (!alvo) return c;
+  const t = textoDano(estado, alvo, regras);
+  return { ...c, linhas: [`${nomeDaPeca(estado, alvo, regras)}: ${t.curto}.`, t.causa, t.evitar, t.conserto, ...c.linhas].slice(0, 5) };
 }
 
 export { QUADRO, disjuntoresCircuito, valorDe };

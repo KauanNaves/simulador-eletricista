@@ -10,6 +10,7 @@ import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
 import { bancadaAtiva } from './bancada.js';
+import { danosDe, fraseDano, choqueNaPeca } from './danos.js';
 
 const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -29,6 +30,13 @@ export function inspecionarLivre(estado, fase, regras) {
   const m = montagemDe(estado);
   const pontos = estado.instalacao.pontos;
   const porId = new Map(pontos.map((p) => [p.id, p]));
+
+  // ---------- rodada 23: o que queimou (aparelho, lampada e resistencia saem nos avisos da energia, no fim) ----------
+  for (const alvo of Object.keys(danosDe(estado))) {
+    if (/^(ap|carga):/.test(alvo)) continue;
+    const v = choqueNaPeca(estado, fase, regras, alvo);
+    add(v ? 'choque' : 'queima', `${v ? `Cobre à mostra com ${Math.round(v)} V. ` : ''}${fraseDano(estado, alvo, regras, { conserto: true })}`, { ...(alvo.startsWith('cx-') ? { pontoId: alvo.slice(3) } : {}), ...(alvo.startsWith('Q') ? { componenteId: alvo } : {}) });
+  }
 
   // ---------- montagem das caixas (verificarMontagem: so caixas com modulo e com fios) ----------
   const fiosEm = new Set((estado.livre?.fios ?? []).flatMap((f) => [f.de, f.ate]));

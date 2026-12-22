@@ -6,7 +6,8 @@
 // Luzes de verdade: qualidade.luzesCasa para as lampadas acesas (as mais perto) + a lanterna (sem sombra) + o clarao.
 // A contagem nao muda durante o jogo (nao recompila shader). So desenha o que recebe (estado e energiaLivre).
 import * as THREE from 'three';
-import { ligarDisjuntor, acenderLampada, ligarInterruptor } from './pecas.js';
+import { ligarDisjuntor, acenderLampada, ligarInterruptor, queimarLampada, manchaFuligem } from './pecas.js';
+import { eletrodutosQueimados } from '../jogo/danos.js';
 import { idCaixa } from '../jogo/obra.js';
 import { pontoDaChave } from '../jogo/aparelhos.js';
 
@@ -125,6 +126,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   // ---------- chuveiro (corpo e agua) ----------
   const matChuveiro = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.35 });
   const matQuente = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.35, emissive: 0xff5a1a, emissiveIntensity: 0.8 });
+  const matChQueimado = new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.95 }); // rodada 23
   const matAgua = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35, depthWrite: false });
   const geoCorpo = new THREE.CylinderGeometry(8, 9, 6, 18);
   const geoBraco = new THREE.CylinderGeometry(1.1, 1.1, 30, 10).rotateX(Math.PI / 2).translate(0, 0, 15);
@@ -148,7 +150,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
     c.g.position.copy(v3(p.posicao));
     c.g.rotation.set(0, Math.atan2(p.normal.x, p.normal.z), 0);
     c.agua.visible = !!s?.ligado;
-    c.corpo.material = s?.aquecendo ? matQuente : matChuveiro;
+    c.corpo.material = s?.queimado ? matChQueimado : s?.aquecendo ? matQuente : matChuveiro;
   }
 
   // ---------- energia ----------
@@ -156,6 +158,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   /** Aplica a energia (energiaLivre) nas pecas da montagem; chamar depois de cada cena.desenharMontagem. */
   function aplicar(estado, energia) {
     ultimo = { estado, energia };
+    marcarConduites(estado);
     if (!m3d) return;
     const comp = energia.componentes;
     const q = m3d.estacao('quadro');
@@ -173,6 +176,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
       if (est?.modulo && (tipo === 'bocal' || tipo === 'plafon')) {
         acenderLampada(est.modulo, acesas.has(p.id) || fracas.has(p.id));
         if (fracas.has(p.id) && est.modulo.userData.partes?.halo) est.modulo.userData.partes.halo.visible = false;
+        if (estado.livre?.energia?.queimados?.[p.id]) queimarLampada(est.modulo);
       }
       if (est?.modulo && tipo?.startsWith('interruptor')) {
         const pos = energia.interruptores[p.id];
@@ -188,6 +192,69 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
       grupo.remove(c.g);
       chuveiros.delete(id);
     }
+  }
+
+  // ---------- rodada 23: marca do fio queimado no eletroduto e fumaca ----------
+  let manchas = new THREE.Group();
+  let chaveManchas = '';
+  /** Fuligem na parede no meio de cada conduite com fio queimado dentro (so refaz quando muda). */
+  function marcarConduites(estado) {
+    const ids = eletrodutosQueimados(estado);
+    const k = ids.join();
+    if (k === chaveManchas) return;
+    chaveManchas = k;
+    grupo.remove(manchas);
+    manchas.traverse((o) => o.geometry?.dispose());
+    manchas = new THREE.Group();
+    for (const id of ids) {
+      const cam = estado.instalacao.eletrodutos.find((e) => e.id === id)?.caminho ?? [];
+      // O trecho mais comprido de parede ou laje, no meio.
+      const trecho = cam.slice(1).map((b, i) => ({ a: cam[i], b, n: b.normal ?? cam[i].normal, d: Math.hypot(b.x - cam[i].x, b.y - cam[i].y, b.z - cam[i].z) })).sort((x, y) => y.d - x.d)[0];
+      if (!trecho?.n) continue;
+      const m = manchaFuligem(0.2, 0.26);
+      m.position.copy(v3({ x: (trecho.a.x + trecho.b.x) / 2, y: (trecho.a.y + trecho.b.y) / 2, z: (trecho.a.z + trecho.b.z) / 2 }, trecho.n, 3));
+      orientar(m, trecho.n);
+      if (trecho.n.y === 1) m.rotation.set(-Math.PI / 2, 0, 0);
+      m.renderOrder = 3;
+      manchas.add(m);
+    }
+    grupo.add(manchas);
+  }
+  let texFumaca = null;
+  let fumacas = []; // { mat, sprites, t, dur }
+  /** Fumaca curta nos lugares do dano: 4 sprites com um material so; some sozinha. */
+  function fumaca(estado, lugares, dur = 2.5) {
+    texFumaca ??= texturaBrilho('rgba(120,116,112,0.9)', 'rgba(96,92,88,0.45)');
+    for (const onde of (lugares ?? []).slice(0, 3)) {
+      const pos = posDoLugar(estado, onde);
+      if (!pos) continue;
+      const mat = new THREE.SpriteMaterial({ map: texFumaca, transparent: true, depthWrite: false, opacity: 0 });
+      const sprites = [0, 1, 2, 3].map((i) => {
+        const s = new THREE.Sprite(mat);
+        s.userData = { pos: pos.clone(), i };
+        grupo.add(s);
+        return s;
+      });
+      fumacas.push({ mat, sprites, t: 0, dur });
+    }
+  }
+  function animarFumaca(dt) {
+    if (!fumacas.length) return;
+    for (const f of fumacas) {
+      f.t += dt;
+      const u = Math.min(1, f.t / f.dur);
+      f.mat.opacity = 0.55 * Math.min(1, u * 6) * (1 - u);
+      for (const s of f.sprites) {
+        const { pos, i } = s.userData;
+        s.position.set(pos.x + Math.sin(i * 2.1 + u * 3) * 0.025, pos.y + 0.03 * i + u * (0.18 + 0.05 * i), pos.z + Math.cos(i * 1.7) * 0.02);
+        s.scale.setScalar(0.07 + 0.03 * i + u * 0.16);
+      }
+      if (u >= 1) {
+        for (const s of f.sprites) grupo.remove(s);
+        f.mat.dispose();
+      }
+    }
+    fumacas = fumacas.filter((f) => f.t < f.dur);
   }
 
   // ---------- faisca do desarme ----------
@@ -223,6 +290,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   const dirCam = new THREE.Vector3();
   function animar(dt) {
     tempo += dt;
+    animarFumaca(dt);
     // Luz de verdade nas lampadas acesas mais perto da camera.
     const { estado, energia } = ultimo;
     if (estado && energia) {
@@ -270,12 +338,12 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   cena.aoQuadro(animar);
 
   return {
-    grupo, definirFantasma, definirFantasmaQuadro, definirLed, aplicar, faisca, definirLanterna,
+    grupo, definirFantasma, definirFantasmaQuadro, definirLed, aplicar, faisca, fumaca, definirLanterna,
     get lanterna() {
       return lanternaLigada;
     },
     info: () => ({
-      luzes: luzes.map((l) => l.intensity), nLuzes, lanterna: lanternaLigada, luzesReais: nLuzes + 2, faiscas: faiscas.length, chuveiros: chuveiros.size,
+      luzes: luzes.map((l) => l.intensity), nLuzes, lanterna: lanternaLigada, luzesReais: nLuzes + 2, faiscas: faiscas.length, fumacas: fumacas.length, manchas: manchas.children.length, chuveiros: chuveiros.size,
       fantasma: fant.visible, fantasmaQuadro: fantQ.visible, padrao: padrao ? { estado: padrao.estado(), pos: { x: padrao.pos.x / CM, y: padrao.pos.y / CM, z: padrao.pos.z / CM } } : null,
     }),
   };

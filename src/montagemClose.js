@@ -7,6 +7,7 @@
 // etiquetar); segurar com o Desencapador na ponta = decapa (mm ao vivo, soltar fixa); segurar com a Chave no
 // parafuso = aperta (catraca, 0,6 s); arrastar a ponta com a Mao ate o borne = liga; arrastar um item do inventario
 // (ou um componente encaixado) ate o trilho = encaixa (fora do trilho = tira). Arrastar no vazio orbita; pinca da zoom.
+import { reporDanos, marcaDeTrocas, alvosDoItem, nomeDaPeca, textoDano, danoDe, borneQueimado } from './jogo/danos.js';
 import {
   colocarModulo, removerModulo, fixarModulo, soltarModulo, encaixarEspelho, decapar, ligar, desligar, apertar, encaixarComponente,
   removerComponente, etiquetar, fecharTampa, abrirTampa, montagemDe, QUADRO, colocarEmenda, removerEmenda, torcerEmenda, passarFita,
@@ -53,7 +54,7 @@ function gravarRabicho(r) {
 const ehToque = () => typeof document !== 'undefined' && document.documentElement.classList.contains('toque');
 
 /** jogo, cena (criarCena), fase, regras, raiz (#hud), som, aoMudar() (pede redesenho do 3D pela interacao). */
-export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null, medicao = null, ajuda = null }) {
+export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMudar = () => {}, etiquetas = null, faseAgora = () => fase, fioDaBarra = () => null, medicao = null, ajuda = null, danos = null }) {
   const close = cena.close;
   const m3d = cena.montagem3d;
   const ui = {
@@ -121,7 +122,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   function aplicar(fn, ...args) {
     const e0 = estado();
     // Rabicho (rodada 13): os fios do Livre tambem voltam no desfazer do close.
-    const antes = { montagem: e0.montagem, etiquetas: e0.etiquetas, ...(e0.livre ? { fios: e0.livre.fios } : {}) };
+    const antes = { trocas: marcaDeTrocas(e0), montagem: e0.montagem, etiquetas: e0.etiquetas, ...(e0.livre ? { fios: e0.livre.fios } : {}) };
     jogo.aplicar(fn, ...args);
     if (estado() === e0) return false;
     ui.historico = empilhar(ui.historico, antes);
@@ -132,7 +133,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const m = ui.historico[ui.historico.length - 1];
     if (!m) return avisar('Nada para desfazer.', 1200);
     ui.historico = ui.historico.slice(0, -1);
-    jogo.aplicar((e) => ({ ...e, montagem: m.montagem, ...(m.etiquetas !== undefined || e.etiquetas !== undefined ? { etiquetas: m.etiquetas ?? {} } : {}), ...(m.fios && e.livre ? { livre: { ...e.livre, fios: m.fios } } : {}) }));
+    jogo.aplicar((e) => {
+      const volta = { ...e, montagem: m.montagem, ...(m.etiquetas !== undefined || e.etiquetas !== undefined ? { etiquetas: m.etiquetas ?? {} } : {}), ...(m.fios && e.livre ? { livre: { ...e.livre, fios: m.fios } } : {}) };
+      return e.livre ? reporDanos(volta, e, m.trocas) : volta; // rodada 23: o que queimou nao volta bom
+    });
     selecionar(null);
     som.tocar('encaixe');
   }
@@ -387,6 +391,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   // ---------- acoes ----------
   function executar(acao) {
     if (!acao) return;
+    if (acao.fio && ['selecionar', 'ligar', 'desligar'].includes(acao.tipo)) danos?.choqueNaPonta(acao.fio); // rodada 23
     if (acao.tipo === 'selecionar') {
       selecionar(acao.fio);
       som.tocar('encaixe');
@@ -455,9 +460,16 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
   }
   /** Dica temporaria do close (passar o mouse ou tocar numa ponta de fio). */
   function mostrarDicaItem(item, ms = 1600) {
-    ui.dicaItem = { texto: dicaDoItem(item), ate: performance.now() + ms };
+    const k = alvosDoItem(estado(), item)[0];
+    ui.dicaItem = { texto: `${k ? '⚠ ' : ''}${dicaDoItem(item)}${k ? ` · ${textoDano(estado(), k, regras).curto}. ${textoDano(estado(), k, regras).causa}` : ''}`, ate: performance.now() + ms };
   }
-  const dicaAtual = (d) => (ui.dicaItem && performance.now() < ui.dicaItem.ate ? ui.dicaItem.texto : (ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui));
+  /** Rodada 23: peca queimada neste close (a primeira) na frente da dica normal. */
+  const dicaDano = () => {
+    if (estado().modo !== 'livre') return '';
+    const k = alvosDoItem(estado(), ui.onde === QUADRO ? { tipo: 'quadro' } : ui.onde === 'padrao' ? { tipo: 'padrao' } : { tipo: 'caixa', id: ui.onde })[0];
+    return k ? `⚠ ${nomeDaPeca(estado(), k, regras)}: ${textoDano(estado(), k, regras).curto} · ` : '';
+  };
+  const dicaAtual = (d) => (ui.dicaItem && performance.now() < ui.dicaItem.ate ? ui.dicaItem.texto : `${dicaDano()}${(ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui)}`);
 
   function botao(id) {
     const d = desc();
@@ -473,6 +485,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     } else if (id === 'soltar-modulo') {
       if (aplicar(soltarModulo, ui.onde)) som.tocar('catraca', { cliques: 5 });
     } else if (id === 'remover-modulo') {
+      if (danoDe(estado(), ui.onde)) danos?.choqueNaPeca(ui.onde);
       if (aplicar(removerModulo, ui.onde)) som.tocar('encaixe');
     } else if (id === 'fechar-tampa') {
       if (aplicar(fecharTampa)) {
@@ -503,6 +516,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       // Rodada 13: tira o fio inteiro da ponta na mao (as duas pontas, as ligacoes e a etiqueta). Ctrl+Z desfaz.
       const ponta = ui.selecionado;
       const nome = ponta && dicaComEtiqueta(estado(), { tipo: 'fio', id: ponta });
+      if (ponta) danos?.choqueNaPonta(ponta);
       if (ponta && aplicar(removerFio, ponta.split('@')[0])) {
         selecionar(null);
         som.tocar('encaixe');
@@ -517,7 +531,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       }
     } else if (id === 'remover-barramento' || id === 'remover-pente') {
       const lista = id === 'remover-barramento' ? d.barramentos : d.pentes;
-      const ultimo = lista?.at(-1);
+      const ultimo = lista?.find((k) => k.dano) ?? lista?.at(-1); // rodada 23: o queimado sai primeiro
       if (ultimo && aplicar(id === 'remover-barramento' ? removerBarramento : removerPente, ultimo.id)) {
         som.tocar('encaixe');
         avisar(`${id === 'remover-barramento' ? 'Barramento' : 'Pente'} ${ultimo.id} tirado${id === 'remover-barramento' ? ' (os fios dele ficam soltos)' : ''}. Ctrl+Z desfaz.`, 2000);
@@ -535,7 +549,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
         avisar('Emendas guardadas na caixa (as ligações ficam).', 2000);
       }
     } else if (id === 'remover-emenda') {
-      const ultima = d.emendas?.at(-1);
+      const ultima = d.emendas?.find((k) => k.dano) ?? d.emendas?.at(-1); // rodada 23: a queimada sai primeiro
       if (ultima && aplicar(removerEmenda, ui.onde, ultima.id)) {
         som.tocar('encaixe');
         avisar(`${ultima.tipo === 'conector' ? `Conector ${ultima.vias} vias` : 'Emenda torcida'} tirado da caixa (os fios ficam soltos).`, 2000);
@@ -955,11 +969,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     if (!c) return null;
     if (c.tipo === 'borne') {
       const l = (ui.onde === QUADRO ? montagemDe(estado()).quadro : montagemDe(estado()).caixas[ui.onde])?.ligacoes?.find((k) => k.borne === c.id);
-      return { alvoId: c.id, no: c.id, fio: l ? fioDaPontaId(l.fio) : null, rotulo: c.rotulo || c.id.split(':').at(-1), cobre: true };
+      return { alvoId: c.id, no: c.id, fio: l ? fioDaPontaId(l.fio) : null, rotulo: `${c.rotulo || c.id.split(':').at(-1)}${borneQueimado(estado(), c.id) ? ' (queimado)' : ''}`, cobre: true };
     }
     if (c.tipo === 'ponta' || c.tipo === 'fio') {
       const p = noDaPonta(estado(), c.id);
-      return { alvoId: c.id, no: p.no, fio: fioDaPontaId(c.id), rotulo: fioDaPontaId(c.id), cobre: p.decapeMm > 0 };
+      return { alvoId: c.id, no: p.no, fio: fioDaPontaId(c.id), rotulo: `${fioDaPontaId(c.id)}${danoDe(estado(), fioDaPontaId(c.id)) ? ' (queimado)' : ''}`, cobre: p.decapeMm > 0 };
     }
     if (c.tipo === 'emenda') return { alvoId: c.id, no: `EM:${c.id.replace('/', ':')}`, fio: null, rotulo: 'emenda', cobre: true };
     return null;
@@ -1313,6 +1327,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     get medicao() {
       return ui.medicao;
     },
+    avisar,
     limparSondas: () => {
       ui.sondas = [];
       ui.medidaChave = null;

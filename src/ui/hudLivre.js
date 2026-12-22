@@ -128,12 +128,13 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   const inspecao = h('div', { class: 'livre-inspecao', role: 'dialog', 'aria-label': 'Inspeção NBR 5410', hidden: true },
     h('div', { class: 'livre-mat-topo' }, h('h2', {}, 'Inspeção · NBR 5410'), fecharInsp), resumoInsp, listaInsp);
   const NOME_TIPO = { choque: 'Choque', desarme: 'Desarma', queima: 'Queima', aquecimento: 'Esquenta', fora_da_norma: 'Fora da norma', incompleto: 'Incompleto', aviso: 'Aviso', acabamento: 'Acabamento' };
-  function abrirInspecao(itens) {
+  function abrirInspecao(itens, rodape = '') {
     if (!itens) return fecharInspecao();
     material.hidden = true;
     inspecao.hidden = false;
     const max = 8;
     resumoInsp.textContent = itens.length ? `${itens.length} problema${itens.length > 1 ? 's' : ''} no que está montado. Nada aqui trava o jogo.` : 'Nenhum problema no que está montado ✓';
+    if (rodape) resumoInsp.textContent += ` ${rodape}.`; // rodada 23: prejuizo com o que queimou
     listaInsp.replaceChildren(...itens.slice(0, max).map((i) => h('li', { class: `insp-${i.tipo}` }, h('strong', {}, NOME_TIPO[i.tipo] ?? i.tipo), ' ', i.texto)));
     if (itens.length > max) listaInsp.append(h('li', { class: 'insp-mais' }, `… e mais ${itens.length - max}`));
     setTimeout(() => fecharInsp.focus(), 0);

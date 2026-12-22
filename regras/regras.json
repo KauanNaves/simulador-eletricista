@@ -322,6 +322,16 @@
       "fio": { "referenciaC": 30, "servicoC": 70, "sobrecargaC": 100, "sobrecargaS": 1800, "curtoC": 160, "fusaoC": 1083, "kAdiabatico": 115, "massaIsolacao": 2.5, "rapidoVezesIz": 5, "carregadoFrac": 0.3 },
       "borne": { "kPorW": 9, "tauS": 90, "limiteC": 150 },
       "eletronico": { "minV": 90, "maxV": 264 }
+    },
+    "danos": {
+      "descricao": "Rodada 23: danos permanentes (src/jogo/danos.js). avisoFioC/avisoBorneC: cheiro de queimado antes do dano. contatoFiosOhm: dois fios de capa derretida encostados no mesmo eletroduto. Precos em R$. Tudo a validar pelo Kauan (VALIDACAO.md, itens 210-219).",
+      "avisoFioC": 100,
+      "avisoBorneC": 100,
+      "contatoFiosOhm": 0.02,
+      "precoResistencia": 45,
+      "precoPadrao": 260,
+      "choqueIntervaloS": 6,
+      "fumacaS": 2.5
     }
   },
   "caderno": {

@@ -3,6 +3,8 @@
 // HUD limpo (src/ui/hudLivre.js e o menu ☰), interacao (src/interacaoLivre.js), close da montagem, som, toque e save.
 import { criarJogo, alternarVista } from './jogo/estado.js';
 import { avancarFisica } from './jogo/fisica.js';
+import { criarDanosLivre } from './danosLivre.js';
+import { textoDano, textoPrejuizo, trocarPeca, precoDaPeca } from './jogo/danos.js';
 import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
   PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre, definirFornecimento, fornecimentoDe, dadosFornecimento, FORNECIMENTOS } from './jogo/livre.js';
@@ -204,7 +206,17 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     dados: (pontoId) => energiaLivre(jogo.estado, fase, regras).tomadas[pontoId]?.itens ?? null,
     aoAbrir: (v) => aoPainel(v),
     aoFechar: (voltar) => voltar && !toque && !cena.close.ativo && cena.controles.travar(),
+    dano: (id) => {
+      const t = textoDano(jogo.estado, `ap:${id}`, regras);
+      return t && { texto: `${t.causa} ${t.evitar}`, preco: precoDaPeca(jogo.estado, `ap:${id}`, regras) };
+    },
     acoes: {
+      /** Rodada 23: compra outro igual no lugar do queimado. */
+      novo(id) {
+        jogo.aplicar(trocarPeca, `ap:${id}`);
+        som?.tocar('encaixe');
+        salvarDepois();
+      },
       plugar(chave, id) {
         const r = plugarAparelho(jogo.estado, chave, id, regras);
         if (r.erro) return r.erro;
@@ -235,7 +247,13 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   let montagemClose = null;
   // Visor da medicao (rodada 15): o mesmo painel no mundo e no close; trocar o modo tira as pontas de prova.
   const medicaoUi = criarMedicaoUi(raizHud, { aoModo: () => montagemClose?.limparSondas() });
+  const avisarDano = (t, ms) => {
+    interacao.avisar(t, ms);
+    montagemClose?.avisar(t, ms); // no close, o aviso aparece la
+  };
+  const danos = criarDanosLivre({ jogo, fase, regras, som, livre3d, avisar: avisarDano, ouvintes: ouvintesFisica, raiz: raizHud });
   interacao = criarInteracaoLivre({
+    danos,
     medicao: medicaoUi,
     jogo, cena, hud: hudLivre, livre3d, fase, faseAgora, regras, som, dev,
     pronto: () => iniciado && vivo,
@@ -250,7 +268,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     interacao.avisar(v ? 'Lanterna ligada.' : 'Lanterna desligada.', 1000);
     return livre3d.lanterna;
   }
-  montagemClose = criarMontagemClose({ jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora, fioDaBarra: () => {
+  montagemClose = criarMontagemClose({ danos, jogo, cena, fase, regras, raiz: raizHud, som, aoMudar: () => interacao.redesenhar(), etiquetas: editorEtiqueta, faseAgora, fioDaBarra: () => {
     const it = interacao.itemDaBarra?.();
     return it?.tipo === 'fio' ? it.dados : null;
   }, medicao: medicaoUi, ajuda: { aoH: (item, pos) => mostrarAjuda(item, pos), aoC: () => (caderno.aberto ? caderno.fechar() : abrirCaderno(ajuda.aberto ? ajuda.pagina : null)) } });
@@ -269,7 +287,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {
-    hudLivre.abrirInspecao(inspecionarLivre(jogo.estado, fase, regras));
+    hudLivre.abrirInspecao(inspecionarLivre(jogo.estado, fase, regras), textoPrejuizo(jogo.estado));
     tut?.registrar(EVENTOS.inspecao);
   }
   function alternarPlanta() {
@@ -369,7 +387,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     if (iniciado && vivo) salvarLivre(storage, fase.id, jogo.estado, { barra: interacao.ui.barra, caderno: caderno.caderno, portas: cena.portas?.estados ?? null, ...(tut ? { tutorial: tut.progresso } : {}) });
   }
   jogo.assinar((novo, ant) => {
-    if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento) salvarDepois();
+    if (novo.instalacao !== ant.instalacao || novo.montagem !== ant.montagem || novo.livre?.fios !== ant.livre?.fios || novo.livre?.fornecimento !== ant.livre?.fornecimento || novo.livre?.danos !== ant.livre?.danos) salvarDepois();
   });
   let tSalvar = null;
   function salvarDepois() {
@@ -395,6 +413,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       else jogo.aplicar(() => novo);
     } else fisicaParada = antes;
     if (eventos.length) for (const fn of ouvintesFisica) fn(eventos, jogo.estado);
+    danos.conferir();
   }, regras.livre.fisica.passoS * 1000);
   const salvarAoEsconder = () => document.visibilityState === 'hidden' && salvarAgora();
   window.addEventListener('pagehide', salvarAgora);
@@ -513,6 +532,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     document.removeEventListener('visibilitychange', salvarAoEsconder);
     document.removeEventListener('keydown', aoTecla);
     window.removeEventListener('touchstart', ativarToque, { capture: true });
+    danos.destruir();
     interacao.destruir();
     toque?.zerar();
     cena.destruir();
@@ -613,6 +633,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     circuitos: () => circuitosLivres(jogo.estado, fase, regras),
     inspecao: () => inspecionarLivre(jogo.estado, fase, regras),
     abrirInspecao,
+    danos: { lista: () => jogo.estado.livre?.danos ?? {}, prejuizo: () => jogo.estado.livre?.prejuizo ?? null, info: () => danos.info(), eventos: (evs) => ouvintesFisica.forEach((fn) => fn(evs, jogo.estado)) },
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
     montagemClose: { entrar: (o) => montagemClose.entrar(o), bancada: () => montagemClose.bancada(), focarEmenda: (id) => montagemClose.focarEmenda(id), sairDoFoco: () => montagemClose.sairDoFoco(), filtrar: (id) => montagemClose.filtrar(id), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),

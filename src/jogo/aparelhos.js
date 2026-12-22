@@ -103,7 +103,10 @@ export function plugarAparelho(estado, chave, id, regras) {
   }
   if ((def.plugue ?? 10) > tomadaA) return { estado, erro: `${def.nome}: o plugue de ${def.plugue} A (pino grosso) não entra na ${onde}. Precisa de uma tomada de 20 A.` };
   const limpo = tirarAparelho(estado, chave);
-  return { estado: comEnergia(limpo, (e) => ({ ...e, aparelhos: { ...e.aparelhos, [chave]: id } })) };
+  // Rodada 23: o seu aparelho que queimou (danos.js) continua queimado em qualquer tomada, ate trocar.
+  const d = estado.livre?.danos?.[`ap:${id}`]?.dados;
+  const queimado = d ? { [chave]: { tensaoV: d.tensaoV, nominalV: d.nominalV } } : {};
+  return { estado: comEnergia(limpo, (e) => ({ ...e, aparelhos: { ...e.aparelhos, [chave]: id }, ...(d ? { queimados: { ...e.queimados, ...queimado } } : {}) })) };
 }
 
 /** Botao do aparelho: liga ou desliga sem tirar da tomada. */

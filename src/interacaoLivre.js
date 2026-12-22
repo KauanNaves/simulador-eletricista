@@ -20,6 +20,7 @@ import { montagemDe, QUADRO, colocarEmenda } from './jogo/montagem.js';
 import { nomeComponente } from './ui/closeLogica.js';
 import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta, contextoEtiqueta, dicaEmenda, fioDaPonta } from './jogo/etiquetas.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
+import { alvosDoItem, tirarDanificado, reporDanos, nomeDaPeca, textoDano, fraseDano, danoDe, precoDaPeca } from './jogo/danos.js';
 import { RAIO_JOGADOR_CM } from './cena/controles.js';
 
 const LIMITE_DESFAZER = 60;
@@ -27,7 +28,7 @@ const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'et
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {}, aoTomada = null }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {}, aoTomada = null, danos = null }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -100,7 +101,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       return false;
     }
     // A energia (geral, disjuntores, interruptores) fica como esta: so a obra volta.
-    jogo.aplicar(() => ({ ...e, livre: { ...e.livre, energia: estado().livre.energia } }));
+    // Rodada 23: o que queimou continua queimado (e o prejuizo tambem).
+    jogo.aplicar((atual) => reporDanos({ ...e, livre: { ...e.livre, energia: atual.livre.energia } }, atual));
     avisar('Desfeito.', 1000);
     return true;
   }
@@ -173,7 +175,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const p = no && no !== QUADRO_ID && no !== PADRAO_ID && moduloDe(no)?.tipo === 'tomada' ? pontoDaCaixa(no) : null;
       if (!p) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
       const t = testarTomada(med, p.id, opcMed);
-      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: t.id !== 'correta', sub: `${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
+      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: t.id !== 'correta', sub: `${danoDe(estado(), no) ? 'Borne queimado · ' : ''}${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
     }
     if (f === 'detector') {
       let alvoDet = null;
@@ -191,7 +193,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (modo === 'A') {
       if (!alvo?.fioPonta) return { ferramenta: 'multimetro', modo, leitura: '', sub: 'Alicate: mire num fio' };
       const fio = fioDaPontaId(alvo.fioPonta);
-      return { ferramenta: 'multimetro', modo, leitura: medirCorrente(med, fio).texto, sub: `Fio ${fio}` };
+      return { ferramenta: 'multimetro', modo, leitura: medirCorrente(med, fio).texto, sub: `Fio ${fio}${danoDe(estado(), fio) ? ' (queimado)' : ''}` };
     }
     return { ferramenta: 'multimetro', modo, leitura: '', sub: tx('Clique numa caixa ou no quadro para medir de perto · R troca o modo', 'Usar numa caixa ou no quadro: mede de perto') };
   }
@@ -234,6 +236,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (porta) return alternarPortaMirada();
     if (alvo?.acionar) {
       const id = alvo.acionar;
+      if (danoDe(estado(), id)) return void (som?.tocar('encaixe', { volume: 0.3 }), avisar(fraseDano(estado(), id, regras, { conserto: true }), 6000));
       const antes = estadoComponente(estado(), id);
       jogo.aplicar(alternarComponente, id);
       const s = estadoComponente(estado(), id);
@@ -264,6 +267,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         return;
       }
       if (mod?.tipo === 'chuveiro') {
+        if (estado().livre?.energia?.queimados?.[p.id]) return avisar('A resistência do chuveiro queimou (tensão errada). Mire com Remover para trocar.', 3600);
         const ev0 = estado().livre?.energia?.eventos ?? 0;
         jogo.aplicar(alternarAparelho, p.id);
         const en = energiaLivre(estado(), fase, regras);
@@ -281,8 +285,22 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     avisar(tx('Mire num disjuntor, interruptor, tomada ou caixa e clique.', 'Mire num disjuntor, interruptor, tomada ou caixa e toque em Usar.'), 1800);
   }
 
+  /** Rodada 23: a peca queimada na mira (sai antes de qualquer outra coisa) ou null. */
+  const danoMirado = () => alvosDoItem(estado(), itemMirado() ?? (noMirado() === PADRAO_ID ? { tipo: 'padrao' } : null))[0] ?? null;
+  const trocaNoLugar = (k) => k === PADRAO_LIVRE || k.startsWith('carga:');
+  function removerQueimado(k) {
+    const nome = nomeDaPeca(estado(), k, regras);
+    const preco = trocaNoLugar(k) ? precoDaPeca(estado(), k, regras) : 0;
+    danos?.choqueNaPeca(k);
+    if (!obra(tirarDanificado, k)) return;
+    som?.tocar('encaixe');
+    avisar(preco ? `${nome}: peça nova no lugar (R$ ${preco}).` : `Saiu: ${nome}. ${k.startsWith('cx-') ? 'A caixa e os fios ficaram: escolha a peça nova no Material e mire na caixa.' : 'Agora ponha outro.'}`, 4200);
+  }
+
   function removerMirado() {
     if (!alvo) return avisar('Mire no que quer tirar.', 1400);
+    const queimada = danoMirado();
+    if (queimada) return removerQueimado(queimada);
     if (alvo.acionar === PADRAO_LIVRE || alvo.tipo === 'padrao') return avisar('O padrão de entrada é da concessionária: não sai.', 1600);
     if (alvo.acionar) {
       if (obra(removerComponenteLivre, alvo.acionar)) {
@@ -713,6 +731,15 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
 
   /** Dica da mira com a etiqueta do item mirado (ex.: "Fio 2,5 mm² preto · FAS"). */
   function dicaContextual(it, en) {
+    const k = danoMirado();
+    if (!k) return dicaDoItem(it, en);
+    // Rodada 23: queimado na mira: o que foi e o que fazer.
+    const t = `${alvo?.tipo === 'eletroduto' ? 'Cheiro de queimado aqui dentro: ' : ''}${nomeDaPeca(estado(), k, regras)}: ${textoDano(estado(), k, regras).curto}`;
+    if (it?.dados?.ferramenta === 'remover') return { texto: `${t} — ${tx('clique', 'usar')}: ${trocaNoLugar(k) ? 'troca por peça nova' : 'tira só essa peça'}`, erro: true };
+    const d = dicaDoItem(it, en);
+    return { ...d, erro: true, texto: `⚠ ${t} · ${tx('H', 'segure')}: por quê${d.texto && it?.dados?.ferramenta !== 'mao' ? ` — ${d.texto}` : ''}` };
+  }
+  function dicaDoItem(it, en) {
     const d = dicaBase(it, en);
     const item = itemMirado();
     if (!item || it?.dados?.ferramenta === 'etiqueta') return d;
