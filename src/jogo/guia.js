@@ -446,13 +446,17 @@ export function textosTutorial(regras) {
     desarmado: (nome) => `${nome} está desarmado: arrume o motivo e rearme (Mão na alavanca).`,
   };
   const fim = { titulo: 'Banheiro pronto!', texto: 'Luz e tomada em circuitos separados, geral 2P e DR 30 mA, cores e bitolas certas.', livre: 'Jogar livre nesta casa', recomecar: 'Recomeçar tutorial' };
+  // Contracoes ("em a saida" -> "na saida", "de o borne" -> "do borne"): os nomes de borne vem com artigo.
+  const contrair = (x, mapa) => String(x).replace(/^(uma|um|a|o) /, (k) => mapa[k.trim()]);
+  const em = (x) => contrair(x, { a: 'na ', o: 'no ', um: 'num ', uma: 'numa ' });
+  const de = (x) => contrair(x, { a: 'da ', o: 'do ', um: 'de um ', uma: 'de uma ' });
   const ponta = {
     descascar: (nome) => `Desencapador: segure na ponta (${nome}) até descascar ~11 mm.`,
-    ligar: (nome, borne) => `Mão: pegue a ponta (${nome}) e toque em ${borne}.`,
-    trocar: (nome, borne) => `A ponta (${nome}) está no borne errado: leve-a para ${borne}.`,
-    apertar: (borne) => `Chave de fenda: segure no parafuso de ${borne} (conector: toque na alavanca laranja).`,
+    ligar: (nome, borne) => `Mão: pegue a ponta (${nome}) e toque ${em(borne)}.`,
+    trocar: (nome, borne) => `A ponta (${nome}) está no lugar errado: leve-a para ${borne}.`,
+    apertar: (borne) => `Chave de fenda: segure no parafuso ${de(borne)} (conector: toque na alavanca laranja).`,
     falta: (nome) => `Falta o fio: ${nome} (passo "Passar os fios").`,
-    rabicho: (cor, de, ate) => `Close do quadro → Rabicho… ${cor} → Criar; ponta 1 em ${de}, ponta 2 em ${ate}. Descasque, ligue e aperte.`,
+    rabicho: (cor, a, b) => `Close do quadro → Rabicho… ${cor} → Criar; ponta 1 ${em(a)}, ponta 2 ${em(b)}. Descasque, ligue e aperte.`,
   };
   return { passos, erros, fim, ponta, pular: 'Pular este passo? Os próximos podem depender dele (o tutorial segue mesmo assim).', sair: 'Tutorial encerrado: a casa continua aqui no Livre (☰ → Recomeçar tutorial).', retomar: (n, total, titulo) => `Tutorial: passo ${n}/${total} · ${titulo}` };
 }
