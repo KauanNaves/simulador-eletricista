@@ -8,7 +8,7 @@ cada valor novo vira item no `VALIDACAO.md`. Nada de Date.now()/Math.random() na
 |---|---|---|
 | A Física | `rede.js`, novo `termica.js`, `energizar`/montagem da rede em `livre.js`, laço de tempo em `partidaLivre.js` | menu de aparelhos, visual de dano |
 | B Danos (depois de A entrar na main) | novo `danos.js`, visual e som do dano, troca de peças, Inspeção/guia/multímetro com dano | solucionador |
-| C Aparelhos (em paralelo com A) | novo `aparelhos.js`, `regras.livre.aparelhos`, novo `src/ui/aparelhosUi.js`, 3D dos aparelhos | `rede.js`, `energizar` |
+| C Aparelhos (em paralelo com A) | novo `aparelhos.js`, `regras.livre.aparelhos`, novo `src/ui/aparelhosUi.js` (aparelho é só simulado, sem 3D) | `rede.js`, `energizar` |
 
 ## Aparelho (C define, A consome)
 `{ id, nome, categoria, potenciaW, tensaoV: 127|220|'bivolt', fp (0..1, padrão 1), partida: { fator, segundos } | null,

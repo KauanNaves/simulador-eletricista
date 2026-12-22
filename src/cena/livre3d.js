@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { ligarDisjuntor, acenderLampada, ligarInterruptor } from './pecas.js';
 import { idCaixa } from '../jogo/obra.js';
 import { pontoDaChave } from '../jogo/aparelhos.js';
-import { criarAparelhos3d } from './aparelhos3d.js';
 
 const CM = 0.01;
 const v3 = (p, n = { x: 0, y: 0, z: 0 }, d = 0) => new THREE.Vector3((p.x + n.x * d) * CM, (p.y + n.y * d) * CM, (p.z + n.z * d) * CM);
@@ -152,16 +151,11 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
     c.corpo.material = s?.aquecendo ? matQuente : matChuveiro;
   }
 
-  // Rodada 23: aparelhos ligados nas tomadas (fora da mira e sem colisao).
-  const aparelhos = criarAparelhos3d({ cena, fase });
-  grupo.add(aparelhos.grupo);
-
   // ---------- energia ----------
   let ultimo = { estado: null, energia: null };
   /** Aplica a energia (energiaLivre) nas pecas da montagem; chamar depois de cada cena.desenharMontagem. */
   function aplicar(estado, energia) {
     ultimo = { estado, energia };
-    aparelhos.aplicar(estado, energia);
     if (!m3d) return;
     const comp = energia.componentes;
     const q = m3d.estacao('quadro');
@@ -281,7 +275,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
       return lanternaLigada;
     },
     info: () => ({
-      luzes: luzes.map((l) => l.intensity), nLuzes, lanterna: lanternaLigada, luzesReais: nLuzes + 2, faiscas: faiscas.length, chuveiros: chuveiros.size, aparelhos: aparelhos.info(),
+      luzes: luzes.map((l) => l.intensity), nLuzes, lanterna: lanternaLigada, luzesReais: nLuzes + 2, faiscas: faiscas.length, chuveiros: chuveiros.size,
       fantasma: fant.visible, fantasmaQuadro: fantQ.visible, padrao: padrao ? { estado: padrao.estado(), pos: { x: padrao.pos.x / CM, y: padrao.pos.y / CM, z: padrao.pos.z / CM } } : null,
     }),
   };
