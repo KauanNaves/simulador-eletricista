@@ -44,3 +44,12 @@ e o material novo entra no custo. Ctrl+Z não desfaz dano.
   `{ tensaoV, nominalV, pontoId, aparelhoId }`. No disparo de um curto, fio e borne trazem só `tempC`.
 - `livre.danos[fioId].tipo === 'fio-rompido'` já abre o circuito em `redeDoLivre`. Peça trocada: chame `esquecerFisica(estado, alvo)`
   (`livre.js`), porque o módulo novo na mesma caixa tem os mesmos ids de borne.
+
+## Como ficaram os danos (agente B)
+- `src/jogo/danos.js` (puro): `aplicarEventos(estado, eventos, fase, regras)` grava `livre.danos[alvo] = { tipo, causa, dados, peca }`. O alvo é a **peça**, não o borne:
+  `F3` (fio/rabicho), `Q2`, `PADRAO`, `cx-p3` (módulo), `em:cx-p3:EM1`, `barra:B1`, `carga:p3` (lâmpada/resistência), `ap:tv` (aparelho).
+- Consequência na rede em `redeDoLivre`: borne queimado = contato aberto; `dados.modo` `aberto`/`colado` no disjuntor; `contatosEntreFios` liga dois fios
+  derretidos no mesmo eletroduto. O dano sai quando a peça sai (`acertarDanos`, no começo de `energizar`).
+- Desfazer: passe por `reporDanos(volta, atual, trocas)`. `livre.trocas` conta a geração da peça em cada alvo e `livre.sucata` guarda o dano das que saíram
+  (os dois não são lidos do save). `livre.prejuizo = { material, aparelhos }` só cresce.
+- Na tela: `src/danosLivre.js` (aviso, fumaça, choque), `derreterPeca`/`fioCurvo({ dano })`/`manchaFuligem` em `pecas.js`. Debug: `sim.danos`.

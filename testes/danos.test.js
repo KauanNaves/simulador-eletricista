@@ -14,6 +14,7 @@ import {
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
 import { ajudaDoItem } from '../src/jogo/guia.js';
 import { noDaPonta, testarTomada } from '../src/jogo/medicao.js';
+import { contextoTutorial, estadoDoTutorial, criarProgresso } from '../src/jogo/tutorial.js';
 import { fase, montarLuz, ligarTudo, colocar, comQuadro, caboDeEntrada, rabichoQuadro, fio, ligarPonta, GERAL_2P, POS } from './fixtures/livreDoZero.js';
 
 /** Circuito de um ponto (casa 220 V monofasica): geral C40, disjuntor 1P C e dois fios no mesmo conduite. */
@@ -212,6 +213,17 @@ describe('custo, textos e avisos', () => {
     expect(orcamentoLivre(novo, fase, regras).total).toBeCloseTo(total, 1);
     expect(novo.livre.prejuizo.material).toBe(preco);
   });
+  it('tutorial: o cartao explica o que queimou, aponta a troca e segue depois dela', () => {
+    const { e, cx } = circuito('tomada-20');
+    const cartao = (x) => estadoDoTutorial(contextoTutorial(x, fase, regras), { ...criarProgresso(), passo: 12 });
+    const ruim = cartao(com(e, ev('borne-queimado', `mod:${cx}:F`, 'mau-contato', { correnteA: 18 })));
+    expect(ruim.erros[0].texto).toMatch(/borne queimado.*18 A.*tire com Remover/);
+    expect(ruim.material[0]).toBe('ferr:remover');
+    expect(ruim.alvo.mundo.pos).toBeTruthy();
+    const bom = cartao(energizar(tirarDanificado(com(e, ev('borne-queimado', `mod:${cx}:F`)), cx), fase, regras));
+    expect(bom.material).not.toContain('ferr:remover');
+    expect(bom.erros.some((x) => /queimado/.test(x.texto))).toBe(false);
+  });
   it('Inspecao e ajuda (H) dizem a causa; conduite aponta o fio queimado', () => {
     const { e, fF, q } = circuito('tomada-20', { correnteA: 40 });
     const x = com(e, ev('fio-isolacao', fF, 'sobrecarga', { correnteA: 38 }), ev('protecao-danificada', q, 'borne-queimado'));
@@ -258,7 +270,7 @@ describe('vivendo o erro', () => {
     e = viver(e, 15).e;
     expect(Object.keys(danosDe(e))).toEqual([cx]);
     expect(danoDe(e, cx).dados.motivo).toBe('frouxo');
-    expect(fraseDano(e, cx, regras)).toMatch(/Borne queimou com 2\d.* A: parafuso frouxo/);
+    expect(fraseDano(e, cx, regras)).toMatch(/Esquentou com 2\d.* A: parafuso frouxo/);
     e = energizar(tirarDanificado(e, cx), fase, regras);
     e = colocarPonto(e, fase, 'chuveiro', null, { caixaId: cx }).estado;
     for (const [p, b] of [[fF, 'F'], [fN, 'N']]) e = ligarPonta(e, `${p}@${cx}`, `mod:${cx}:${b}`);

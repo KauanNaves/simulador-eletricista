@@ -238,7 +238,7 @@ export function alvosDoItem(estado, item) {
     case 'emenda': return [`em:${String(item.id).replace('/', ':')}`].filter((k) => danos[k]);
     case 'borne': return [alvoDoBorne(item.id)].filter((k) => danos[k]);
     case 'eletroduto': return fios.filter((f) => f.eletrodutos.includes(item.id) && fio(f)).map((f) => f.id);
-    case 'quadro': return [...Object.keys(danos).filter((k) => k.startsWith('barra:')), ...fios.filter((f) => (f.de === QUADRO || f.ate === QUADRO) && fio(f)).map((f) => f.id), ...Object.keys(danos).filter((k) => /^Q\d/.test(k))];
+    case 'quadro': return [...Object.keys(danos).filter((k) => /^(Q\d|barra:)/.test(k)), ...fios.filter((f) => (f.de === QUADRO || f.ate === QUADRO) && fio(f)).map((f) => f.id)];
     case 'caixa': {
       const cx = item.id, p = cx.slice(3);
       return [...[`carga:${p}`, cx].filter((k) => danos[k]), ...Object.keys(danos).filter((k) => k.startsWith(`em:${cx}:`)), ...fios.filter((f) => (f.de === cx || f.ate === cx) && fio(f)).map((f) => f.id)];
@@ -310,7 +310,7 @@ export function lugaresDoAlvo(estado, alvo) {
   const f = estado.livre.fios.find((k) => k.id === alvo);
   return f ? [...new Set([f.de, f.ate])] : [];
 }
-export const nomeDoLugar = (estado, onde) => (onde === QUADRO ? 'quadro' : onde === PADRAO_LUGAR ? 'padrão de entrada' : `${(NOME_PONTO[estado.instalacao.pontos.find((p) => idCaixa(p.id) === onde)?.tipo] ?? 'caixa').toLowerCase()} ${onde.slice(3)}`);
+export const nomeDoLugar = (estado, onde) => (onde === QUADRO ? 'quadro' : onde === PADRAO_LUGAR ? 'padrão de entrada' : `${(NOME_PONTO[estado.instalacao.pontos.find((p) => idCaixa(p.id) === onde)?.tipo] ?? 'caixa').toLowerCase()} ${onde.slice(3).replace(/^.*-/, '')}`);
 
 // ---------- choque ----------
 /** Tensao (V) numa ponta de fio que a mao encosta (cobre a mostra, ou capa derretida), se der choque; senao 0. */
@@ -370,7 +370,7 @@ export function textoDano(estado, alvo, regras) {
     return { curto: 'queimado', causa: `Feito para ${k.nominalV} V, recebeu ${Math.round(k.tensaoV)} V.`, evitar: `Confira a tensão com o multímetro antes de ligar${k.tensaoV < 200 ? ' (neutro solto também sobe a tensão)' : ''}.`, conserto: ap ? 'Troque no menu da tomada.' : 'Mire com Remover para trocar.' };
   }
   const motivo = { frouxo: 'parafuso frouxo', aberto: 'alavanca aberta', 'pouco-cobre': 'pouco cobre no borne' }[k.motivo] ?? 'corrente demais no contato';
-  const doBorne = { causa: `Borne queimou${k.correnteA > 0 ? ` com ${A(k.correnteA)}` : ''}: ${motivo}.`, evitar: { 'pouco-cobre': 'Descasque 10 a 12 mm.', corrente: 'Ligue menos carga nele.', aberto: 'Feche a alavanca de cada via.' }[k.motivo] ?? 'Aperte cada parafuso até a catraca travar.' };
+  const doBorne = { causa: `Esquentou${k.correnteA > 0 ? ` com ${A(k.correnteA)}` : ' demais'}: ${motivo}.`, evitar: { 'pouco-cobre': 'Descasque 10 a 12 mm.', corrente: 'Ligue menos carga nele.', aberto: 'Feche a alavanca de cada via.' }[k.motivo] ?? 'Aperte cada parafuso até a catraca travar.' };
   if (alvo === PADRAO) return { curto: 'queimado', conserto: 'Mire com Remover: a concessionária troca.', ...(k.bornes ? doBorne : { causa: `Curto de ${A(k.correnteA)}, acima do que ele corta.`, evitar: 'Desfaça o curto antes de religar.' }) };
   if (d.tipo === 'protecao-danificada') {
     const conserto = 'Tire com Remover e encaixe outro.';

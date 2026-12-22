@@ -1159,7 +1159,8 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
   g.add(iso, cobre, alvoPonta);
   const params = { de: de.clone(), ate: ate.clone(), dirDe: dirDe.clone().normalize(), dirAte: dirAte.clone().normalize(), cor, secaoMm2, decapeMm, folga, etiqueta };
   // Rodada 23: capa derretida: cobre a mostra por dentro da isolacao murcha (dano: 'fio-isolacao' | 'fio-rompido').
-  const cobreNu = dano ? new THREE.Mesh(undefined, M().cobre) : null;
+  if (dano) M().cobreNu ??= new THREE.MeshStandardMaterial({ color: 0xf08a4a, roughness: 0.4, metalness: 0.15, emissive: 0x5c2608 });
+  const cobreNu = dano ? new THREE.Mesh(undefined, M().cobreNu) : null;
   if (dano) {
     iso.material = materialChamuscado(materialFio(cor));
     g.add(cobreNu);
@@ -1191,7 +1192,7 @@ export function fioCurvo({ de, ate, dirDe = new THREE.Vector3(0, 0, 1), dirAte =
     iso.geometry = new THREE.TubeGeometry(curva, partes, ext * CM, 8, false);
     if (dano) {
       cobreNu.geometry?.dispose();
-      cobreNu.geometry = new THREE.TubeGeometry(curva, partes, rc * CM, 8, false);
+      cobreNu.geometry = new THREE.TubeGeometry(curva, partes, rc * 1.25 * CM, 8, false);
       derreterTubo(iso.geometry, cobreNu.geometry, curva, partes, dano === 'fio-rompido');
     }
     // No tubo u corre ao longo e v em volta (no cilindro e o contrario): troca para a listra ficar longitudinal.
@@ -1361,7 +1362,7 @@ function derreterTubo(iso, nu, curva, partes, rompido) {
   const comp = curva.getLength();
   const cores = new Float32Array(iso.attributes.position.count * 3);
   const p = new THREE.Vector3(), q = new THREE.Vector3();
-  const trechos = [[0.022, 0.011], [0.062, 0.008]];
+  const trechos = [[0.024, 0.014], [0.068, 0.01]];
   for (let i = 0; i <= partes; i++) {
     const s = (1 - i / partes) * comp; // m ate a ponta
     curva.getPointAt(i / partes, p);
@@ -1421,7 +1422,8 @@ export function derreterPeca(peca, nomes = []) {
   const inv = peca.matrixWorld.clone().invert();
   const p = new THREE.Vector3(), alvoP = new THREE.Vector3(), rel = new THREE.Matrix4(), relInv = new THREE.Matrix4();
   const caixa = new THREE.Box3();
-  const RAIO = 0.058;
+  const din = peca.userData.larguraModulos > 0;
+  const RAIO = din ? 0.08 : 0.055;
   const malhas = [];
   peca.traverse((o) => o.isMesh && o.geometry?.attributes.position && o.material?.isMeshStandardMaterial && !o.material.transparent && malhas.push(o));
   for (const o of malhas) {
@@ -1441,10 +1443,10 @@ export function derreterPeca(peca, nomes = []) {
       const f = entre01(1 - d / RAIO); // 1 no borne, 0 longe
       const n = ruido(Math.round(p.x * 2e4), Math.round(p.y * 2e4), Math.round(p.z * 2e4));
       const claro = 1 - 0.92 * entre01(f * 1.7);
-      cores.set([claro, claro * (1 - 0.1 * f), claro * (1 - 0.2 * f)], i * 3);
+      cores.set([claro, claro * (1 - 0.35 * f), claro * (1 - 0.6 * f)], i * 3); // do branco ao marrom e ao preto
       if (f > 0) {
-        p.lerp(alvoP, 0.16 * f * (0.5 + n)); // murcha para o borne
-        p.y -= 0.0035 * f * n; // escorre
+        p.lerp(alvoP, (din ? 0.3 : 0.18) * f * f * (0.4 + n)); // murcha para o borne
+        p.y -= (din ? 0.007 : 0.0035) * f * f * n; // escorre
         p.applyMatrix4(relInv);
         pos.setXYZ(i, p.x, p.y, p.z);
       }
@@ -1457,7 +1459,6 @@ export function derreterPeca(peca, nomes = []) {
   // Pingos de plastico e fuligem na frente (a que se ve no mundo).
   const mat = M().fita;
   const frente = caixa.max.z;
-  const din = peca.userData.larguraModulos > 0;
   pontos.forEach((b, i) => {
     for (let k = 0; k < 5; k++) {
       const r = 0.0014 + ruido(i, k) * 0.0016;

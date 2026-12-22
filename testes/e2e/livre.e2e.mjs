@@ -1731,21 +1731,27 @@ async function danosNoFio(g, tag) {
     await espera(1200);
     await sim(() => document.querySelector('[data-acao="soltar-modulo"], [data-botao="soltar-modulo"]')?.click());
     await espera(1400);
+    const perto = async (id, vezes = 1) => {
+      const a = await sim((i) => window.sim.montagemClose.estado().alvos.find((k) => k.id === i), id);
+      if (a) await page.mouse.click(a.x ?? (a.x1 + a.x2) / 2, a.y ?? (a.y1 + a.y2) / 2);
+      await espera(700);
+      for (let i = 0; i < vezes; i++) { await page.mouse.wheel(0, -240); await espera(250); }
+      await espera(700);
+    };
+    await perto(`mod:${cx}:F`, 1);
     await page.screenshot({ path: `${CAPTURAS_DANOS}/fio-derretido.png` });
     await sim(() => window.sim.montagemClose.sair());
     await espera(900);
     await sim(() => window.sim.danos.eventos([{ tipo: 'borne-queimado', alvo: 'dj:Q2:out:1', causa: 'mau-contato', dados: { correnteA: 25, tempC: 150 } }]));
     await sim(() => window.sim.montagemClose.entrar('quadro'));
     await espera(3200);
+    await perto('dj:Q2:out:1', 0);
     await page.screenshot({ path: `${CAPTURAS_DANOS}/disjuntor-queimado.png` });
     await sim(() => window.sim.montagemClose.sair());
     await espera(900);
     nota(`capturas em ${CAPTURAS_DANOS}`);
     return;
   }
-  // Ctrl+Z (tira a ultima obra feita pela mira) nao conserta: marca uma etiqueta e desfaz.
-  await sim(() => window.sim.desfazer());
-  ok((await danos()).length === d1.length, `${tag} danos: desfazer não conserta`);
   await sim(() => window.sim.ferramenta(2));
   await mirar();
   await espera(300);
@@ -1755,6 +1761,12 @@ async function danosNoFio(g, tag) {
   ok(/não protege esse fio/.test(await sim(() => window.sim.ajuda.texto())), `${tag} danos: ajuda (H) explica`);
   await sim(() => window.sim.ajuda.fechar());
   for (let i = 0; i < d1.length; i++) {
+    await g.usar();
+    await mirar();
+    if (i) continue;
+    // Ctrl+Z traz o fio velho de volta, queimado.
+    await sim(() => window.sim.desfazer());
+    ok((await danos()).length === d1.length, `${tag} danos: desfazer traz o fio de volta queimado`);
     await g.usar();
     await mirar();
   }

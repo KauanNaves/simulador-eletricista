@@ -349,3 +349,16 @@ Pedido do Kauan: um arsenal de itens para ligar na tomada, com um menu que apare
 195. **Benjamim (3 tomadas) e extensão (4 tomadas)**: 10 A no total, só na tomada da parede, sem um dentro do outro. Acima de 10 A o jogo avisa que esquenta; a Inspeção lembra que é para uso rápido.
 196. **Circuito próprio**: ar-condicionado, forno elétrico e cooktop dividindo o circuito com outros pontos geram aviso na Inspeção.
 197. **Preço dos aparelhos** (`preco`): só informativo, não entra no orçamento da obra.
+
+## Danos dos erros (rodada 23) — a validar pelo Kauan
+Pedido do Kauan: "colocar no jogo as consequências dos erros de forma real, por exemplo, fio derretido, tem que trocar e colocar outro; equipamentos na tomada foram danificados; disjuntor derreteu, coisas assim". Valores em `regras.livre.danos`; lógica em `src/jogo/danos.js`. **Comportamentos escolhidos pelo mais provável na prática e preços de memória: todos a validar.**
+210. **Fio com a capa derretida** continua conduzindo, com cobre à mostra (choque). **Dois fios derretidos no mesmo eletroduto se encostam** (contato de **0,02 Ω**): curto, e religar desarma de novo até trocar. Um só derretido não dá curto. Fio com o cobre fundido = circuito aberto.
+211. **Borne queimado** (tomada, interruptor, bocal, chuveiro, conector, barramento): a peça está perdida e o contato fica **aberto** (na vida real pode ficar intermitente). O fio continua com tensão até a ponta.
+212. **Disjuntor, DR ou DDR com borne queimado**: derrete e **não liga mais**.
+213. **Disjuntor que cortou um curto acima da capacidade (3 kA)**: os **contatos soldam**; ele não corta mais nem protege, e só a proteção de trás desliga. O do padrão, danificado, fica aberto.
+214. **Lâmpada e resistência do chuveiro** com tensão errada queimam e só voltam trocando (Remover troca no lugar): lâmpada pelo preço do catálogo, **resistência R$ 45,00**. Ligar e desligar não conserta mais.
+215. **Aparelho queimado** é o do jogador: não liga em nenhuma tomada até ser trocado no menu (preço do item 197).
+216. **Padrão queimado**: a concessionária troca, **R$ 260,00** (Remover no padrão).
+217. **Cheiro de queimado antes do dano**: aviso a partir de **100 °C** no fio ou no borne, só se ele for mesmo passar do limite. Num borne muito ruim sobram poucos segundos de jogo.
+218. **Prejuízo**: soma o preço da peça quando ela queima (o fio inteiro, por metro) e aparece na Inspeção, separado em material e aparelhos. Nunca volta. A peça nova entra no custo normal.
+219. **Choque**: encostar em ponta descascada, ou de fio derretido, com **50 V ou mais** dá um clarão e um aviso (no máximo um a cada **6 s**). Não machuca nem desarma o DR (simplificação).
