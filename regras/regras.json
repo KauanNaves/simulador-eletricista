@@ -263,7 +263,7 @@
       "hasteTerra": { "comprimentoM": 2.4, "diametro": "5/8\"", "nota": "haste cobreada (NBR 13571); terra pela haste: resistencia em fisica.entrada.hasteOhm" }
     },
     "fisica": {
-      "descricao": "Rodada 23: leis da fisica do Livre (rede.js, termica.js, fisica.js). fatorTempo: 1 s de jogo = 60 s reais (menos na partida de motor). passoS: intervalo do laco. Tudo a validar pelo Kauan (VALIDACAO.md, itens 171-182).",
+      "descricao": "Rodada 23: leis da fisica do Livre (rede.js, termica.js, fisica.js). fatorTempo: 1 s de jogo = 60 s reais (menos na partida de motor). passoS: intervalo do laco. Tudo a validar pelo Kauan (VALIDACAO.md, itens 171-183).",
       "fatorTempo": 60,
       "passoS": 0.25,
       "ambienteC": 30,

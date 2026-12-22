@@ -527,7 +527,8 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
         som?.tocar('disjuntorDesarma');
         if (u?.motivo === 'curto') som?.tocar('faisca');
         const porque = { curto: `curto-circuito (${u.entre === 'fases' ? 'fase com fase: F1 com F2' : `fase com ${u.entre === 'terra' ? 'o terra' : 'o neutro'}`})`, sobrecarga: 'sobrecarga', fuga: 'fuga de corrente (o neutro ou a fase saiu do DR)' }[u?.motivo] ?? 'desarme';
-        avisar(`${nomeAcionavel(u?.protecaoId)} desarmou: ${porque}.`, 3600);
+        const nomes = [u?.protecaoId, ...(u?.outros ?? [])].map(nomeAcionavel);
+        avisar(`${nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)} desarmaram` : `${nomes[0]} desarmou`}: ${porque}.`, 3600);
       }
     }
     eventosVistos = ev;

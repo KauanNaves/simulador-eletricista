@@ -51,6 +51,7 @@ describe('resolverRede', () => {
   it('curto fase-neutro sem carga: o disjuntor do circuito desarma (o geral fica)', () => {
     const rede = lampadaComInterruptor({ neutroEm: 'BN' });
     fio(rede, 'f-curto', 'Q1:out', 'BN');
+    rede.chaves[0].ohm = 1; // rodada 23: a impedancia do caminho limita o curto a 220 A (> 7,5 x 10 A, < 7,5 x 40 A)
     const r = resolverRede(rede);
     expect(r.desarmes).toHaveLength(1);
     expect(r.desarmes[0]).toMatchObject({ protecaoId: 'Q1', motivo: 'curto', entre: 'neutro' });
@@ -136,11 +137,11 @@ describe('resolverRede', () => {
     return resolverRede(r);
   };
 
-  it('sobrecarga: chuveiro de 5500 W num disjuntor de 16 A desarma', () => {
+  it('sobrecarga: chuveiro de 5500 W num disjuntor de 16 A nao desarma na hora (o tempo e da termica)', () => {
     const r = chuveiro(16, 17.5);
-    expect(r.desarmes[0]).toMatchObject({ protecaoId: 'Q1', motivo: 'sobrecarga' });
-    expect(r.desarmes[0].correnteA).toBeCloseTo(25);
-    expect(r.cargas.CH.ligada).toBe(false);
+    expect(r.desarmes).toEqual([]);
+    expect(r.protecoes.Q1.correnteA).toBeCloseTo(25);
+    expect(r.cargas.CH.ligada).toBe(true);
   });
 
   it('disjuntor maior que o fio: nao desarma, mas o fio esquenta', () => {
@@ -196,8 +197,8 @@ describe('rede do Livre: o padrao de entrada e a unica fonte', () => {
     const { e, q, pI, pL, geral } = montarLuz();
     const { r } = resolver(ligarTudo(e, q, pI));
     expect(r.cargas[`carga:${pL}`]).toMatchObject({ ligada: true });
-    expect(r.cargas[`carga:${pL}`].tensaoV).toBeCloseTo(220);
-    expect(r.nos[`dj:${geral}:out:1`]).toBeCloseTo(220);
+    expect(r.cargas[`carga:${pL}`].tensaoV).toBeCloseTo(220, 0);
+    expect(r.nos[`dj:${geral}:out:1`]).toBeCloseTo(220, 0);
     expect(r.desarmes).toEqual([]);
   });
 });

@@ -27,3 +27,17 @@ A só emite e registra; B transforma em dano permanente.
 ## Dano (B cria)
 `livre.danos = { [alvoId]: { tipo, causa, dados } }`. Peça danificada não volta sozinha: tem de ser removida e trocada,
 e o material novo entra no custo. Ctrl+Z não desfaz dano.
+
+## Como ficou a física (agente A) — o que o agente B usa
+- `src/jogo/fisica.js`: `avancarFisica(estado, dt, regras, fase)`. `dt` em segundos de jogo (1 s = `fisica.fatorTempo` s reais). Sem
+  mudança devolve o **mesmo** estado. O que é instantâneo (magnético, DR, sobretensão) acontece em `energizar` e fica em
+  `energia.pendentes` até o próximo `avancarFisica`, que entrega tudo em `eventos`.
+- `energia.termica` tem ainda `isolacao` (dose 0..1 acima de 100 °C), `partidas` (motores) e `registro`
+  (`{ 'fio-isolacao:F3': true }`: cada limite só vira evento uma vez). Item ausente = temperatura ambiente. Protegida de Ctrl+Z.
+- Ouvir na partida: `ouvintesFisica.add((eventos, estado) => ...)` em `partidaLivre.js` (`sim.fisica.ao` no debug; `sim.fisica.avancar(s)`
+  adianta o tempo num e2e). O tique que só muda temperatura usa `jogo.trocarEmSilencio`: **não** chama os ouvintes de `assinar`.
+- Dados: `desarme` `{ motivo, entre, correnteA, residualMa, magnetico, partida, lugares }`; fio `{ tempC, correnteA }`; borne
+  `{ tempC, correnteA, onde }`; `protecao-danificada` causa `curto` ou `borne-queimado`; `carga-queimada` (alvo = pontoId)
+  `{ tensaoV, nominalV, aparelhoId }`. No disparo de um curto, fio e borne trazem só `tempC`.
+- `livre.danos[fioId].tipo === 'fio-rompido'` já abre o circuito em `redeDoLivre`. Peça trocada: chame `esquecerFisica(estado, alvo)`
+  (`livre.js`), porque o módulo novo na mesma caixa tem os mesmos ids de borne.

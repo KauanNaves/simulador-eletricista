@@ -274,7 +274,8 @@ export function resolverRede(rede, opcoes = {}) {
   }
   for (const k of cargas) {
     const va = ps.V.get(k.a), vb = ps.V.get(k.b);
-    const d = va && vb ? subtrair(va, vb) : cx();
+    let d = va && vb ? subtrair(va, vb) : cx();
+    if (abs(d) < 1e-9) d = cx(); // sobra de arredondamento: sem corrente
     const v = abs(d);
     const g = k.P / k.vRef ** 2, h = -g * k.tan;
     const i = cx(d.re * g - d.im * h, d.re * h + d.im * g);

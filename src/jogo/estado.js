@@ -180,6 +180,10 @@ export function criarJogo(fase, { depois = null } = {}) {
       for (const fn of ouvintes) fn(estado, anterior);
       return estado;
     },
+    /** Rodada 23: troca o estado sem avisar ninguem (tique da fisica: so as temperaturas mudaram, nada para redesenhar). */
+    trocarEmSilencio(novo) {
+      estado = novo;
+    },
     assinar(fn) {
       ouvintes.add(fn);
       return () => ouvintes.delete(fn);
