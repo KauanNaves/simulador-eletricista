@@ -10,6 +10,7 @@ import { resolverRede } from './rede.js';
 import { ondeDoBorne, ondeDoFio } from './montagem.js';
 import { idCaixa } from './obra.js';
 import { comoCx, subtrair, abs } from './complexo.js';
+import { borneQueimado } from './danos.js';
 
 export const MEDICAO_PADRAO = Object.freeze({ limiteEnergizadoV: 5, bipOhm: 50, limiteDetectorV: 50, limiteLedV: 50 });
 const cfg = (o) => ({ ...MEDICAO_PADRAO, ...(o ?? {}) });
@@ -121,7 +122,7 @@ export function noDaPonta(estado, pontaId) {
   const local = onde === 'quadro' ? m?.quadro : m?.caixas?.[onde];
   const decapeMm = Number(local?.decapados?.[pontaId]) || 0;
   const l = (local?.ligacoes ?? []).find((k) => k.fio === pontaId);
-  return { no: l && decapeMm > 0 ? l.borne : `ponta:${pontaId}`, decapeMm, ligada: !!l };
+  return { no: l && decapeMm > 0 && !borneQueimado(estado, l.borne) ? l.borne : `ponta:${pontaId}`, decapeMm, ligada: !!l };
 }
 /** Id do fio de uma ponta ('F4@cx-p3#1' -> 'F4'). */
 export const fioDaPontaId = (pontaId) => String(pontaId).split('@')[0];
