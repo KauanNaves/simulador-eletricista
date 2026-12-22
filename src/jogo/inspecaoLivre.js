@@ -5,6 +5,7 @@
 import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro } from './livre.js';
+import { aparelhosDoPonto, correnteDaTomada, tomadasDoModulo, adaptadorDe } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
@@ -126,15 +127,21 @@ export function inspecionarLivre(estado, fase, regras) {
       add('aviso', `Fases desequilibradas: F1 ${Math.round(a)} W × F2 ${Math.round(b)} W (${Math.round((Math.abs(a - b) / Math.max(a, b)) * 100)} % de diferença) — passe circuitos para a ${nomeF(menor)} (boa prática: equilibrar as fases).`);
     }
   }
-  // Rodada 16: ar-condicionado so em tomada de 20 A e em circuito proprio (aviso).
+  // Rodada 16: aparelho de plugue 20 A so em tomada de 20 A (save antigo); os de potencia alta, em circuito proprio.
+  // Rodada 23: vale para as duas da tomada dupla e o que esta no benjamim; benjamim/extensao fixo vira aviso.
   for (const c of circs) {
     for (const id of c.pontos) {
-      const ap = estado.livre?.energia?.aparelhos?.[id];
-      const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === ap);
-      if (!def?.pedeTomada20) continue;
       const mod = m.caixas[idCaixa(id)]?.modulo;
-      if (mod?.tipo !== 'tomada' || mod.correnteA !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
-      if (c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
+      for (const { chave } of aparelhosDoPonto(estado, id, mod, regras)) {
+        const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === estado.livre.energia.aparelhos[chave]);
+        if (!def) continue;
+        if (def.plugue === 20 && correnteDaTomada(mod, regras) !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
+        if (def.pedeTomada20 && c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
+      }
+      for (const t of tomadasDoModulo(id, mod)) {
+        const ad = adaptadorDe(regras, estado.livre?.energia?.aparelhos?.[t.chave]);
+        if (ad) add('aviso', `${ad.nome} na tomada ${id}: serve para uso rápido e soma até ${ad.correnteMaxA} A. Para uso fixo, faça mais tomadas.`, { pontoId: id });
+      }
     }
   }
   const comProtecao = new Set(circs.flatMap((c) => c.pontos));
