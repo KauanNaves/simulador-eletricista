@@ -598,6 +598,8 @@ async function cenarioPc(g) {
   const depois = await sim(() => window.sim.energia());
   ok(depois.componentes.Q2 === 'desarmado' && depois.ultimo?.motivo === 'curto' && !depois.luzes.length, `${tag}: curto de propósito desarmou o Q2 e a lâmpada apagou (${JSON.stringify(depois.componentes)})`);
   await sim(() => window.sim.removerFio('F9'));
+  // Rodada 23: curto perto do quadro passa do magnetico do geral e do padrao: caem juntos e o jogador rearma os tres.
+  await sim(() => { const s = window.sim; if (s.energia().componentes.PADRAO === 'desarmado') s.padrao(); if (s.energia().componentes.Q1 === 'desarmado') s.acionar('Q1'); });
   await page.keyboard.press('Digit1');
   await g.mirarAcionavel('Q2');
   await g.clicar();
@@ -1187,6 +1189,7 @@ async function cenarioToque(g) {
   await sim(() => { window.sim.fio(1.5, 'preto', 'quadro', 'cx-luz-1'); window.sim.ligarPonta('F9@cx-luz-1', 'mod:cx-luz-1:N'); window.sim.ligarPonta('F9@quadro', 'dj:Q2:out'); });
   await espera(300);
   ok((await sim(() => window.sim.energia().componentes.Q2)) === 'desarmado', `${tag}: curto desarma o Q2`);
+  await sim(() => { const s = window.sim; if (s.energia().componentes.PADRAO === 'desarmado') s.padrao(); if (s.energia().componentes.Q1 === 'desarmado') s.acionar('Q1'); }); // rodada 23: o geral e o padrao podem cair junto
   // Rodada 11: rota e etiqueta pelo toque (campo grande).
   await g.conferirRota(tag, 'E2');
   await g.conferirRota(tag, 'E3');
