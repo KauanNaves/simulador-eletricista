@@ -1,7 +1,7 @@
 // Etapas 2 e 3: marcar pontos e chumbar caixinhas. Funcoes puras sobre o estado (sem three.js, sem DOM).
 // Tudo em cm. Os pontos ficam em estado.instalacao.pontos no formato do motor; as caixas em
 // estado.instalacao.caixas ({ id, pontoId, tipo }), que o motor usa nas boas praticas.
-import { PISO_ELETRODUTO, BALCAO } from './planta/catalogo.js';
+import { PISO_ELETRODUTO, BALCAO, nomeBaixa } from './planta/catalogo.js';
 
 export const FERRAMENTAS_PONTO = Object.freeze([
   { tecla: '1', tipo: 'tomada', nome: 'Tomada' },
@@ -24,6 +24,8 @@ const ALTURA_MIN_CM = 5;
 export const PROFUNDIDADE_PISO_CM = PISO_ELETRODUTO.profundidadeCm;
 /** Folga minima entre a caixa e o topo do balcao (o tampo fica em cima). */
 export const FOLGA_TOPO_BALCAO_CM = BALCAO.folgaTopoCm;
+/** Pilar e estrutura: nao se rasga. */
+export const ERRO_PILAR = 'Pilar é estrutura: não se corta para embutir caixa. Use a parede.';
 
 const dentro = (v, a, b, tol = TOL_CM) => v >= a - tol && v <= b + tol;
 const perto = (a, b, tol = TOL_CM) => Math.abs(a - b) <= tol;
@@ -45,7 +47,7 @@ function paredeAtras(fase, a, normal, x, z) {
 }
 
 /**
- * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje'|'piso', normal, comodo, plano, topoCm, balcao? } ou null.
+ * Em que superficie esta a posicao (cm)? { tipo: 'parede'|'laje'|'piso', normal, comodo, plano, topoCm, balcao?, pilar? } ou null.
  * Parede = face interna de um comodo (geometria.areas, um ou mais retangulos por comodo); a normal aponta
  * para dentro do comodo. `plano` ({ eixo: 'x'|'z', valor }) e a face exata da parede (encaixar usa).
  * `topoCm`: ate onde a parede sobe (pe-direito; no balcao, a altura dele). Acima do balcao nao ha parede.
@@ -79,7 +81,7 @@ export function superficieEm(fase, pos) {
       if (!atras) continue;
       const topoCm = atras.balcao ? atras.alturaCm : fase.peDireitoCm;
       if (pos.y > topoCm + 0.5) continue; // acima do balcao: vao aberto
-      return { tipo: 'parede', normal, comodo: a.comodo, plano: { eixo, valor }, topoCm, ...(atras.balcao ? { balcao: true } : {}) };
+      return { tipo: 'parede', normal, comodo: a.comodo, plano: { eixo, valor }, topoCm, ...(atras.balcao ? { balcao: true } : {}), ...(atras.semTampo ? { semTampo: true } : {}), ...(atras.ilha ? { ilha: true } : {}), ...(atras.pilar ? { pilar: true } : {}) };
     }
   }
   return null;
@@ -112,8 +114,9 @@ export function validarMarcacao(fase, tipo, pos) {
   if (tipo === 'luz') return sup.tipo === 'laje' ? null : 'O ponto de luz vai na laje (teto).';
   if (sup.tipo === 'laje') return `${NOME_PONTO[tipo]} vai na parede, não na laje.`;
   if (sup.tipo === 'piso') return `${NOME_PONTO[tipo]} vai na parede (pelo piso só passa eletroduto).`;
+  if (sup.pilar) return ERRO_PILAR;
   if (pos.y < ALTURA_MIN_CM) return 'Muito perto do piso.';
-  if (sup.balcao && pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM) return `Muito perto do topo do balcão (deixe ${FOLGA_TOPO_BALCAO_CM} cm).`;
+  if (sup.balcao && pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM) return `Muito perto do topo ${nomeBaixa(sup).de} (deixe ${FOLGA_TOPO_BALCAO_CM} cm).`;
   if (tipo === 'chuveiro' && !naParedeDoBox(fase, pos, sup)) return 'O ponto do chuveiro vai numa parede do box.';
   return null;
 }

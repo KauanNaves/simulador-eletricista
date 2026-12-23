@@ -7,11 +7,11 @@ import { QUADRO_ID, PADRAO_ID, comprimentoM, TRACADO } from '../jogo/tracado.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { caixaEmbutir, destacarCaixa } from './pecas.js';
 import { definirAberturas } from './materiais.js';
+import { lugaresNaLaje, lateralDaPista, caminhoNaPista } from './lajeVisual.js';
 
 const ALCANCE_M = 4.5;
-// Eletrodutos na laje em camadas (so desenho), para os que se cruzam nao se atravessarem.
-// 3,4 cm > soma dos raios de dois eletrodutos de 32 mm.
-const PASSO_CAMADA_CM = 3.4;
+// Eletroduto embutido na laje (regras: obraCivil.tracado.laje): o eixo fica acima da face, entao so o dorso aparece.
+const LAJE = TRACADO.laje;
 
 const v3 = (p, d = { x: 0, y: 0, z: 0 }, s = 0) => new THREE.Vector3((p.x + d.x * s) * CM, (p.y + d.y * s) * CM, (p.z + d.z * s) * CM);
 
@@ -62,7 +62,7 @@ function texturasCorrugado() {
 }
 
 // Rasgo na parede para o eletroduto: faixa de bloco quebrado (mais escura) com borda irregular. Repete ao longo (v).
-function texturaRasgo() {
+function texturaRasgo([R, G, B] = [120, 66, 44]) {
   const W = 64, H = 256;
   const c = document.createElement('canvas');
   c.width = W;
@@ -83,9 +83,9 @@ function texturaRasgo() {
       if (u < be || u > 1 - bd) continue;
       const g = 0.8 + rnd() * 0.25;
       const meio = Math.abs(u - 0.5) * 2;
-      img.data[i] = 120 * g * (0.75 + meio * 0.3);
-      img.data[i + 1] = 66 * g * (0.75 + meio * 0.3);
-      img.data[i + 2] = 44 * g * (0.75 + meio * 0.3);
+      img.data[i] = R * g * (0.75 + meio * 0.3);
+      img.data[i + 1] = G * g * (0.75 + meio * 0.3);
+      img.data[i + 2] = B * g * (0.75 + meio * 0.3);
       img.data[i + 3] = 255;
     }
   }
@@ -190,13 +190,17 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
   const ns = new THREE.Vector2(1.6, 1.6);
   const mat = {
     tuboParede: new THREE.MeshStandardMaterial({ color: 0xf0c419, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5 }),
-    tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5 }),
+    // Um pouco de brilho proprio: embaixo da laje quase nao bate luz e o conduite embutido tem de continuar visivel.
+    tuboLaje: new THREE.MeshStandardMaterial({ color: 0xf07d1a, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5, emissive: 0xf07d1a, emissiveMap: corrugado, emissiveIntensity: 0.22 }),
     tuboQuente: new THREE.MeshStandardMaterial({ color: 0xd0180a, map: corrugado, normalMap: corrugadoN, normalScale: ns, roughness: 0.5, emissive: 0xff2a00, emissiveIntensity: 0.6 }),
     tuboPrevia: new THREE.MeshStandardMaterial({ color: 0xcfe8ff, map: corrugado, roughness: 0.55, transparent: true, opacity: 0.7 }),
-    rasgo: new THREE.MeshStandardMaterial({ map: texturaRasgo(), roughness: 0.95, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    rasgo: new THREE.MeshStandardMaterial({ depthWrite: false, map: texturaRasgo(), roughness: 0.95, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    // O mesmo rasgo no concreto da laje (cinza escuro) e a argamassa que chumba o tubo de tanto em tanto.
+    rasgoLaje: new THREE.MeshStandardMaterial({ depthWrite: false, map: texturaRasgo([158, 152, 142]), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    chumbamento: new THREE.MeshStandardMaterial({ color: 0xa39d93, roughness: 1 }),
     // Reboco/argamassa quebrada em volta do rasgo (faixa clara mais larga, borda irregular).
-    argamassa: new THREE.MeshStandardMaterial({ map: texturaArgamassa(), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    // Bucha/luva na caixa e abracadeira na laje (PVC cinza).
+    argamassa: new THREE.MeshStandardMaterial({ depthWrite: false, map: texturaArgamassa(), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    // Bucha/luva na caixa (PVC cinza).
     acessorio: new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.6 }),
     selecao: new THREE.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.9, depthTest: false }),
     fita: new THREE.MeshBasicMaterial({ map: texturaFita() }),
@@ -205,13 +209,15 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     pLaje: new THREE.MeshBasicMaterial({ color: 0xe0701a }),
     pPiso: new THREE.MeshBasicMaterial({ color: 0x8a4f1c }),
     // Canaleta aberta no contrapiso (ainda sem argamassa): fundo escuro e rebarba clara dos lados.
-    canaleta: new THREE.MeshStandardMaterial({ color: 0x2f2b27, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    rebarba: new THREE.MeshStandardMaterial({ color: 0xa79d8f, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    canaleta: new THREE.MeshStandardMaterial({ depthWrite: false, color: 0x2f2b27, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    rebarba: new THREE.MeshStandardMaterial({ depthWrite: false, color: 0xa79d8f, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     pParede: new THREE.MeshBasicMaterial({ color: 0xc99600 }),
     pSimbolo: new THREE.MeshBasicMaterial({ color: 0x1b1d21 }),
     pLuz: new THREE.MeshBasicMaterial({ color: 0xf2b705 }),
     pAlerta: new THREE.MeshBasicMaterial({ color: 0xd9302c }),
   };
+  // Decalques de rasgo: nao gravam profundidade e saem antes dos tubos (vistos de lado, cobriam o conduite).
+  const ORDEM = new Map([[mat.argamassa, 1], [mat.rebarba, 1], [mat.rasgo, 1.1], [mat.rasgoLaje, 1.1], [mat.canaleta, 1.1]]);
   const geo = {
     plano: new THREE.PlaneGeometry(1, 1),
     marca: new THREE.PlaneGeometry(0.4, 0.25).translate(0, 0.05, 0), // cruz no centro (0,0)
@@ -261,67 +267,19 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
   }
 
   // Posicao de desenho de um ponto do caminho: afastado da parede e/ou abaixo da laje.
-  // extraLaje: cm a mais abaixo da laje (camada do eletroduto, para os que se cruzam nao se atravessarem).
   // No contrapiso (y < 0): o tubo fica deitado na canaleta aberta, com o dorso um pouco acima do piso.
-  function deslocar(p, o, extraLaje = 0) {
+  function deslocar(p, o) {
     const naLaje = p.y >= pe - 0.5;
     const n = p.normal || { x: 0, y: 0, z: 0 };
     const deitado = n.y !== 0;
     const dx = deitado ? 0 : n.x * o;
     const dz = deitado ? 0 : n.z * o;
-    const y = p.y < 0 ? -0.25 * (o / 0.6) : p.y - (naLaje ? o + extraLaje : 0);
+    const y = p.y < 0 ? -0.25 * (o / 0.6) : p.y - (naLaje ? o : 0);
     return new THREE.Vector3((p.x + dx) * CM, y * CM, (p.z + dz) * CM);
   }
 
-  // Camada so visual: as pontas ficam na caixa/QD; numa caixa de laje o tubo desce para a camada
-  // num trecho curto (rampa) junto da caixa. Os comprimentos continuam saindo de e.caminho.
-  const RAMPA_CM = 12;
-  function comCamada(caminho, camadaCm) {
-    const r = caminho.map((p, i) => ({ p, extra: i === 0 || i === caminho.length - 1 ? 0 : camadaCm }));
-    if (!camadaCm || r.length < 2) return r;
-    const ehLaje = (p) => p.y >= pe - 0.5 && p.normal?.y === -1;
-    const rampa = (a, b) => {
-      const d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-      const t = Math.min(RAMPA_CM, d / 2) / d;
-      return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, normal: a.normal }, extra: camadaCm };
-    };
-    const n = r.length;
-    if (ehLaje(caminho[n - 1])) r.splice(n - 1, 0, rampa(caminho[n - 1], caminho[n - 2]));
-    if (ehLaje(caminho[0])) r.splice(1, 0, rampa(caminho[0], caminho[1]));
-    return r;
-  }
-
-  // Camada de cada eletroduto na laje: a menor que nao esteja ocupada por um eletroduto anterior
-  // cujo trecho na laje cruze ou encoste no dele (trechos ortogonais, folga = soma dos raios).
-  function camadasNaLaje(eletrodutos) {
-    const trechos = (e) => {
-      const r = [];
-      for (let i = 1; i < (e.caminho || []).length; i++) {
-        const a = e.caminho[i - 1];
-        const b = e.caminho[i];
-        if (a.y >= pe - 0.5 && b.y >= pe - 0.5) r.push({ x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x), z1: Math.min(a.z, b.z), z2: Math.max(a.z, b.z) });
-      }
-      return r;
-    };
-    const feitos = [];
-    const camadas = new Map();
-    for (const e of eletrodutos) {
-      const t = trechos(e);
-      const usadas = new Set();
-      for (const f of feitos) {
-        const m = (e.diametroMm + f.e.diametroMm) / 20;
-        if (t.some((a) => f.t.some((b) => a.x1 - m <= b.x2 && b.x1 - m <= a.x2 && a.z1 - m <= b.z2 && b.z1 - m <= a.z2))) usadas.add(camadas.get(f.e.id));
-      }
-      let k = 0;
-      while (usadas.has(k)) k++;
-      camadas.set(e.id, k);
-      feitos.push({ e, t });
-    }
-    return camadas;
-  }
-
   // ---------- eletroduto 3D (rodada 11) ----------
-  // Malhas mescladas por material: cada desenho junta as pecas (tubos, rasgos, abracadeiras) numa malha por material
+  // Malhas mescladas por material: cada desenho junta as pecas (tubos, rasgos, chumbamentos) numa malha por material
   // (poucas chamadas de desenho no perfil baixa). A mira acha o eletroduto pela face atingida (userData.alvoPorFace).
   function novoColetor() {
     return new Map(); // material -> [{ geo, alvo }]
@@ -344,6 +302,7 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
       descartaveis.push(g);
       const m = new THREE.Mesh(g, material);
       m.castShadow = sombra;
+      m.renderOrder = ORDEM.get(material) ?? 2;
       if (faixas.some((k) => k.alvo)) {
         m.userData.alvoPorFace = faixas;
         alvosEletrica.push(m);
@@ -364,29 +323,31 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
   };
 
   // Pontos 3D do eixo do tubo (metros) com a zona de cada um. Na parede o tubo fica dentro do rasgo (eixo um pouco
-  // atras da face); na laje fica aparente, encostado embaixo dela (camada extra para os que se cruzam); no
-  // contrapiso deitado na canaleta. Na quina parede/laje (e no pe da parede) o tubo sai do rasgo ao fazer a curva.
-  function pontos3d(vis, r, raioCm) {
+  // atras da face); na laje, embutido no concreto (eixo acima da face: so o dorso aparece; `fundo` entra um pouco
+  // mais, para os que se cruzam); no contrapiso deitado na canaleta. Na quina parede/laje a curva e fechada e fica
+  // dentro do rasgo; no pe da parede o tubo sai do rasgo ao fazer a curva.
+  function pontos3d(caminho, r, raioCm, fundo = 0) {
     const rec = r * 0.25;
     const offL = r;
     const V = (x, y, z) => new THREE.Vector3(x * CM, y * CM, z * CM);
     const out = [];
-    vis.forEach(({ p, extra }, i) => {
+    const yLaje = pe + r * (LAJE.embutidoRaio + fundo * LAJE.fundoExtraRaio);
+    caminho.forEach((p, i) => {
       const zona = zonaDe(p);
       const n = p.normal || { x: 0, y: 0, z: 0 };
-      if (zona === 'laje') return void out.push({ v: V(p.x, pe - offL - extra, p.z), zona });
+      if (zona === 'laje') return void out.push({ v: V(p.x, yLaje, p.z), zona });
       if (zona === 'piso') return void out.push({ v: V(p.x, -0.25 * r, p.z), zona });
       if (zona === 'parede') return void out.push({ v: V(p.x - n.x * rec, p.y, p.z - n.z * rec), zona });
-      const alto = zona === 'quina';
-      const yPlano = alto ? pe - offL - extra : -0.25 * r;
+      if (zona === 'quina') return void out.push({ v: V(p.x - n.x * rec, yLaje, p.z - n.z * rec), zona: 'laje', raio: LAJE.raioQuinaDiametros * 2 * r * CM });
+      const yPlano = -0.25 * r;
       const saida = (viz) => {
         const s = Math.min(2 * raioCm, Math.abs(viz.y - p.y) / 2);
-        return { v: V(p.x - n.x * rec, alto ? yPlano - s : yPlano + s, p.z - n.z * rec), zona: 'parede' };
+        return { v: V(p.x - n.x * rec, yPlano + s, p.z - n.z * rec), zona: 'parede' };
       };
-      const ant = vis[i - 1]?.p;
-      const prox = vis[i + 1]?.p;
+      const ant = caminho[i - 1];
+      const prox = caminho[i + 1];
       if (ant && zonaDe(ant) === 'parede') out.push(saida(ant));
-      out.push({ v: V(p.x + n.x * offL, yPlano, p.z + n.z * offL), zona: alto ? 'laje' : 'piso' });
+      out.push({ v: V(p.x + n.x * offL, yPlano, p.z + n.z * offL), zona: 'piso' });
       if (prox && zonaDe(prox) === 'parede') out.push(saida(prox));
     });
     return out;
@@ -411,7 +372,7 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
           atual = b.clone();
           continue;
         }
-        const d = Math.min(raioM * Math.tan(ang / 2), dIn.length() / 2, dOut.length() / 2);
+        const d = Math.min((pts[i].raio ?? raioM) * Math.tan(ang / 2), dIn.length() / 2, dOut.length() / 2);
         const ini = b.clone().sub(dIn.setLength(d));
         const fim = b.clone().add(dOut.setLength(d));
         if (ini.distanceTo(atual) > 1e-5) lista.push({ c: new THREE.LineCurve3(atual.clone(), ini), plano: pl });
@@ -431,7 +392,7 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
 
   const geoAnel = (raioM, alturaM) => new THREE.CylinderGeometry(raioM, raioM, alturaM, SEG.radial, 1, true);
   const Y_UP = new THREE.Vector3(0, 1, 0);
-  // Anel (bucha na entrada da caixa, abracadeira na laje) centrado em `c`, ao longo de `dir`.
+  // Anel (bucha na entrada da caixa) centrado em `c`, ao longo de `dir`.
   function anel(col, c, dir, raioM, alturaM) {
     const g = geoAnel(raioM, alturaM);
     const q = new THREE.Quaternion().setFromUnitVectors(Y_UP, dir.clone().normalize());
@@ -442,12 +403,12 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
   /**
    * Eletroduto: tubo continuo com curvas suaves (CurvePath de retas e Bezier), amarelo na parede e laranja na laje
    * e no piso. aparar: cm cortados no inicio/fim (o tubo entra pela orelha de cima/baixo da caixa, nao vai ate o
-   * centro). camadaCm: deslocamento extra abaixo da laje (so desenho). acessorios: bucha nas pontas e abracadeiras.
+   * centro). fundo: 0 a 2, o quanto entra a mais na laje (lajeVisual.js). acessorios: bucha nas pontas e chumbamentos.
    */
-  function tubos(col, caminhoDados, diametroMm, materialParede, materialLaje, alvo, aparar = [0, 0], camadaCm = 0, acessorios = true) {
+  function tubos(col, caminhoDados, diametroMm, materialParede, materialLaje, alvo, aparar = [0, 0], fundo = 0, acessorios = true) {
     const r = diametroMm / 20; // cm
     const raioCm = (TRACADO.raioCurvaDiametros * diametroMm) / 10;
-    const pts = pontos3d(comCamada(caminhoDados, camadaCm), r, raioCm);
+    const pts = pontos3d(caminhoDados, r, raioCm, fundo);
     if (pts.length < 2) return;
     const cortar = (i, j, cm) => {
       const d = pts[j].v.clone().sub(pts[i].v);
@@ -465,11 +426,16 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
       for (let k = 0; k < uv.count; k++) uv.setX(k, (u + uv.getX(k) * len) / 0.009); // um gomo a cada ~9 mm
       u += len;
       coletar(col, peca.plano ? materialLaje : materialParede, g, alvo);
-      // Abracadeiras na laje: aparente, presa a cada TRACADO.abracadeiraLajeCm nos trechos retos.
+      // Chumbamento: massa por cima do tubo na laje, a cada LAJE.chumbamentoCm nos trechos retos.
       if (acessorios && !peca.curva && peca.plano && peca.c.v1.y > (pe - 20) * CM) {
-        const passo = TRACADO.abracadeiraLajeCm * CM;
-        const dir = peca.c.v2.clone().sub(peca.c.v1);
-        for (let s = passo / 2; s < len - 0.05; s += passo) anel(col, peca.c.getPointAt(s / len), dir, rM * 1.14, 0.014);
+        const passo = LAJE.chumbamentoCm * CM;
+        const d = peca.c.v2.clone().sub(peca.c.v1);
+        for (let s = passo / 2; s < len - 0.05; s += passo) {
+          const c = peca.c.getPointAt(s / len);
+          const m = new THREE.SphereGeometry(1, 8, 6);
+          m.scale(0.034, rM * 0.95, rM * 1.9).rotateY(-Math.atan2(d.z, d.x)).translate(c.x, pe * CM, c.z);
+          coletar(col, mat.chumbamento, m);
+        }
       }
     }
     if (!acessorios) return;
@@ -516,6 +482,31 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     }
   }
 
+  // Rasgo na laje em volta de cada trecho embutido: concreto quebrado (escuro, borda irregular) sobre a faixa clara de
+  // argamassa, como na parede. O rasgo tambem e alvo da mira (o dorso do tubo que aparece e estreito).
+  function rasgosLaje(col, caminho, diametroMm, alvo, aparar) {
+    const larg = (diametroMm / 10 + 1.8) * CM;
+    for (let i = 1; i < caminho.length; i++) {
+      let a = caminho[i - 1], b = caminho[i];
+      if (a.y < pe - 0.5 || b.y < pe - 0.5) continue;
+      const cheio = Math.hypot(b.x - a.x, b.z - a.z);
+      // na caixa de laje o rasgo para antes da boca
+      const c1 = i === 1 && a.normal?.y === -1 ? aparar[0] : 0, c2 = i === caminho.length - 1 && b.normal?.y === -1 ? aparar[1] : 0;
+      if (cheio - c1 - c2 < 2) continue;
+      const em = (cm) => ({ x: a.x + ((b.x - a.x) * cm) / cheio, z: a.z + ((b.z - a.z) * cm) / cheio });
+      [a, b] = [em(c1), em(cheio - c2)];
+      const len = (cheio - c1 - c2) * CM;
+      const ang = Math.atan2(b.x - a.x, b.z - a.z);
+      for (const [w, material, y, al] of [[larg * 1.8, mat.argamassa, 0.0003, null], [larg, mat.rasgoLaje, 0.0006, alvo]]) {
+        const g = new THREE.PlaneGeometry(w, len + w * 0.5);
+        const uv = g.attributes.uv;
+        for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * ((len + w) / 0.4));
+        g.rotateX(Math.PI / 2).rotateY(ang).translate(((a.x + b.x) / 2) * CM, pe * CM - y, ((a.z + b.z) / 2) * CM);
+        coletar(col, material, g, al);
+      }
+    }
+  }
+
   // Canaleta quebrada no contrapiso sob cada trecho no piso (aberta: o eletroduto aparece la dentro).
   function canaletas(caminho, diametroMm) {
     const larg = diametroMm / 10 + 2.2; // cm, como o rasgo da parede
@@ -532,6 +523,7 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
         const o = new THREE.Mesh(g, m);
         o.rotation.y = ang;
         o.position.copy(meio).setY(y);
+        o.renderOrder = ORDEM.get(m);
         o.receiveShadow = true;
         grupo.add(o);
       }
@@ -634,18 +626,21 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
       const texto = `${p.tipo === 'luz' ? 'Luz' : `${NOME_PONTO[p.tipo]} ${p.alturaCm}`}${c ? ` · ${c.tipo}` : ''}`;
       rotulos.push({ texto, x: q.x, z: q.z + (p.normal.x ? 12 : 0) + (p.tipo === 'luz' ? -17 : 0), classe: `marca${alerta ? ' alerta' : ''}` });
     }
-    const camadas = camadasNaLaje(inst.eletrodutos);
+    const lugares = lugaresNaLaje(inst.eletrodutos, pe);
     const col = novoColetor();
     inst.eletrodutos.forEach((e) => {
       // O tubo entra pela orelha de cima (ou de baixo) da caixa: para na borda dela (caixa 4x2: ~5 cm de meia
       // altura), com a bucha; o rasgo vai ate a boca da caixa. Quadro e padrao: sai do topo.
       const ponta = (no) => (no === QUADRO_ID || no === PADRAO_ID ? 0 : 5.2);
       const aparar = [ponta(e.de), ponta(e.ate)];
-      const camada = camadas.get(e.id) * PASSO_CAMADA_CM;
+      const { fundo, pista } = lugares.get(e.id);
+      const visual = caminhoNaPista(e.caminho, pe, lateralDaPista(pista, LAJE.pistaCm)); // so desenho
+      const alvo = { tipo: 'eletroduto', id: e.id };
       const quente = aquecidos.has(e.id);
       rasgos(col, e.caminho, e.diametroMm, aparar.map((a) => (a ? 4.6 : 0)));
+      rasgosLaje(col, visual, e.diametroMm, alvo, aparar.map((v) => (v ? 7.5 : 0)));
       canaletas(e.caminho, e.diametroMm);
-      tubos(col, e.caminho, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, { tipo: 'eletroduto', id: e.id }, aparar, camada);
+      tubos(col, visual, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, alvo, aparar, fundo);
       for (let i = 1; i < e.caminho.length; i++) {
         const a = e.caminho[i - 1];
         const b = e.caminho[i];

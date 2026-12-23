@@ -71,6 +71,7 @@ export function segmentar(paredes) {
       const seg = {
         id: `${p.id}:${k}`, paredeId: p.id, eixo, linha, a, b, espessura: espessuraDe(p), virtual: !!p.virtual,
         balcao: !p.virtual && !!p.balcao, alturaCm: p.virtual ? null : alturaDe(p),
+        ...(!p.virtual && p.balcao && p.semTampo ? { semTampo: true } : {}),
         ...(eixo === 'x' ? { x1: a, z1: linha, x2: b, z2: linha } : { x1: linha, z1: a, x2: linha, z2: b }),
       };
       const chave = `${eixo}|${linha}|${a}|${b}`;
@@ -106,7 +107,11 @@ export function nosDosSegmentos(segs) {
       n.hh = hh;
       n.quadrado = { x1: n.x - hv, z1: n.z - hh, x2: n.x + hv, z2: n.z + hh };
       // So balcoes no encontro: o canto e baixo como eles (com parede inteira, o canto vai ate a laje).
-      if (reais.every((o) => o.seg.balcao)) n.quadrado.alturaCm = Math.max(...reais.map((o) => o.seg.alturaCm));
+      if (reais.every((o) => o.seg.balcao)) {
+        n.quadrado.alturaCm = Math.max(...reais.map((o) => o.seg.alturaCm));
+        // O tampo so passa pelo canto se um balcao com tampo chega nele nessa altura.
+        if (!reais.some((o) => !o.seg.semTampo && o.seg.alturaCm === n.quadrado.alturaCm)) n.quadrado.semTampo = true;
+      }
     }
   }
   return nos;
@@ -127,7 +132,7 @@ export function solidosDaPlanta(segs, nos) {
     const recuo = (n) => (s.eixo === 'x' ? n.hv : n.hh);
     const de = s.a + recuo(nA), ate = s.b - recuo(nB);
     if (ate - de <= 0.001) continue;
-    trechos.push({ paredeId: s.paredeId, eixo: s.eixo, linha: s.linha, espessura: s.espessura, de, ate, ...(s.balcao ? { balcao: true, alturaCm: s.alturaCm } : {}) });
+    trechos.push({ paredeId: s.paredeId, eixo: s.eixo, linha: s.linha, espessura: s.espessura, de, ate, ...(s.balcao ? { balcao: true, alturaCm: s.alturaCm, ...(s.semTampo ? { semTampo: true } : {}) } : {}) });
   }
   trechos.sort((p, q) => (p.paredeId < q.paredeId ? -1 : p.paredeId > q.paredeId ? 1 : p.de - q.de));
   const juntos = [];

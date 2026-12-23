@@ -1,7 +1,8 @@
 // Analise do projeto de planta (puro): paredes resolvidas, comodos, aberturas validadas, box, cotas,
 // pendencias e mobilia automatica. A interface redesenha a partir disto; a fase 3D sai daqui (fase.js).
 import { segmentar, nosDosSegmentos, solidosDaPlanta, regioesDaPlanta, uniaoMenos, areaRet, perimetro, contorno, cantosConvexos, contido, intersecta, pontasSoltas, eixoDe, ordenar } from './geometria.js';
-import { TIPOS_COMODO, medidasAbertura, nomeAbertura, PE_DIREITO, BOX_MIN, BOX_MAX } from './catalogo.js';
+import { TIPOS_COMODO, TIPOS_BLOCO, medidasAbertura, nomeAbertura, nomeBaixa, PE_DIREITO, BOX_MIN, BOX_MAX } from './catalogo.js';
+import { retanguloBloco } from './projeto.js';
 import { mobiliar } from './mobilia.js';
 
 export const AREA_MINIMA_COMODO_M2 = 0.5; // regiao menor que isso (vao entre paredes, shaft) nao e comodo
@@ -27,6 +28,23 @@ export function encaixarBox(interior, dica) {
   return null;
 }
 
+/**
+ * Pilares e ilhas como solidos: cada um cortado pelo que ja existe ali (parede inteira e, para a ilha, tambem
+ * parede baixa e pilar), para nada se sobrepor no 3D.
+ */
+function solidosDosBlocos(blocos, paredes) {
+  const lista = [];
+  for (const b of [...blocos].sort((p, q) => (p.tipo === q.tipo ? 0 : p.tipo === 'pilar' ? -1 : 1))) {
+    const r = retanguloBloco(b);
+    const corta = [...paredes, ...lista].filter((s) => (b.tipo === 'ilha' || !s.balcao) && intersecta(s, r));
+    uniaoMenos([r], corta).forEach((q, i) => lista.push({
+      id: i ? `${b.id}.${i + 1}` : b.id, tipo: 'bloco', blocoId: b.id, ...q,
+      ...(b.tipo === 'pilar' ? { pilar: true } : { balcao: true, ilha: true, alturaCm: b.alturaCm }),
+    }));
+  }
+  return lista;
+}
+
 /** Lados da parede: normal +z (parede em x) ou +x (parede em z). */
 const normalDoEixo = (eixo) => (eixo === 'x' ? { x: 0, z: 1 } : { x: 1, z: 0 });
 
@@ -35,7 +53,9 @@ export function analisarProjeto(projeto) {
   const diagonais = paredes.filter((p) => !eixoDe(p));
   const segmentos = segmentar(paredes);
   const nos = nosDosSegmentos(segmentos);
-  const solidos = solidosDaPlanta(segmentos, nos);
+  const blocos = projeto.blocos || [];
+  const solidosParede = solidosDaPlanta(segmentos, nos);
+  const solidos = [...solidosParede, ...solidosDosBlocos(blocos, solidosParede)];
   const { regioes: brutas, regiaoEm } = regioesDaPlanta(segmentos);
 
   // ---------- regioes com interior (ate a face das paredes) ----------
@@ -43,11 +63,13 @@ export function analisarProjeto(projeto) {
   for (const r of brutas) {
     const bb = bbox(r.celulas);
     const interior = uniaoMenos(r.celulas, solidos.filter((s) => intersecta(s, bb)));
-    const areaM2 = interior.reduce((s, q) => s + areaRet(q), 0) / 1e4;
-    if (areaM2 < AREA_MINIMA_COMODO_M2) continue;
+    // Area, perimetro (minimos da norma) e cotas sao os do comodo: pilar e ilha nao descontam.
+    const vazio = blocos.length ? uniaoMenos(r.celulas, solidosParede.filter((s) => intersecta(s, bb))) : interior;
+    const areaM2 = vazio.reduce((s, q) => s + areaRet(q), 0) / 1e4;
+    if (areaM2 < AREA_MINIMA_COMODO_M2 || !interior.length) continue;
     const maior = interior.reduce((m, q) => (areaRet(q) > areaRet(m) ? q : m), interior[0]);
     regioes.push({
-      id: r.id, celulas: r.celulas, interior, areaM2: arred(areaM2), perimetroCm: arred(perimetro(interior), 1),
+      id: r.id, celulas: r.celulas, interior, vazio, areaM2: arred(areaM2), perimetroCm: arred(perimetro(vazio), 1),
       bbox: bbox(interior), centro: { x: (maior.x1 + maior.x2) / 2, z: (maior.z1 + maior.z2) / 2 },
     });
   }
@@ -119,7 +141,7 @@ export function analisarProjeto(projeto) {
       continue;
     }
     if (p.balcao) {
-      aberturas.push({ ...info, erro: 'balcão não leva porta, janela nem quadro' });
+      aberturas.push({ ...info, erro: `${nomeBaixa(p).nome} não leva porta, janela nem quadro` });
       continue;
     }
     const trecho = solidos.find((s) => s.tipo === 'parede' && s.paredeId === p.id && inicio >= s.de - 0.01 && fim <= s.ate + 0.01);
@@ -150,6 +172,8 @@ export function analisarProjeto(projeto) {
   }
   const portas = aberturas.filter((a) => a.valida && a.tipo === 'porta');
   for (const p of portas) ligacoes.push([p.lados[1], p.lados[-1], 'porta']);
+  // Passagem sem porta: aberta como a divisao (numa parede externa, deixa o comodo aberto para fora).
+  for (const v of aberturas) if (v.valida && v.tipo === 'vao') ligacoes.push([v.lados[1], v.lados[-1], 'vao']);
   const alcance = (inicio, tipos) => {
     const vis = new Set(inicio);
     let mudou = true;
@@ -163,8 +187,8 @@ export function analisarProjeto(projeto) {
     }
     return vis;
   };
-  const fora = alcance(['exterior'], ['virtual', 'balcao']);
-  const acessivel = alcance([...fora], ['virtual', 'balcao', 'porta']);
+  const fora = alcance(['exterior'], ['virtual', 'balcao', 'vao']);
+  const acessivel = alcance([...fora], ['virtual', 'balcao', 'vao', 'porta']);
   for (const p of portas) {
     const fa = fora.has(p.lados[1]), fb = fora.has(p.lados[-1]);
     p.externa = fa !== fb;
@@ -179,7 +203,7 @@ export function analisarProjeto(projeto) {
   }
   for (const c of comodos) {
     if (fora.has(c.regiaoId) && c.tipo && c.tipo !== 'varanda') {
-      pend(`aberto-${c.regiaoId}`, `${c.nome} está aberto para fora pela divisão ou pelo balcão (só varanda pode).`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
+      pend(`aberto-${c.regiaoId}`, `${c.nome} está aberto para fora por divisão, passagem, meia-parede ou balcão (só varanda pode).`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
     } else if (!acessivel.has(c.regiaoId)) {
       pend(`sem-acesso-${c.regiaoId}`, `${c.nome}: sem porta, não dá para entrar.`, { tipo: 'regiao', regiaoId: c.regiaoId, x: c.regiao.centro.x, z: c.regiao.centro.z });
     }
@@ -205,6 +229,30 @@ export function analisarProjeto(projeto) {
     if (fora.has(q.lados[q.ladoFace])) pend(`quadro-fora-${q.id}`, 'O quadro está virado para fora: vire para dentro de um cômodo.', { tipo: 'abertura', id: q.id });
   }
 
+  // ---------- pilares e ilhas ----------
+  for (const b of blocos) {
+    const nome = TIPOS_BLOCO[b.tipo]?.nome ?? 'Bloco';
+    const r = retanguloBloco(b);
+    const alvo = { tipo: 'bloco', id: b.id, x: b.x, z: b.z };
+    const pontos = [[b.x, b.z], ...(b.tipo === 'pilar' ? [[r.x1, r.z1], [r.x2, r.z1], [r.x1, r.z2], [r.x2, r.z2]] : [])];
+    if (pontos.every(([x, z]) => regiaoUtil(x, z) === 'exterior')) {
+      pend(`bloco-fora-${b.id}`, `${nome} fora da casa: arraste para dentro ou apague.`, alvo);
+      continue;
+    }
+    const tampa = aberturas.find((a) => {
+      if (!a.valida || (a.tipo === 'janela' && b.tipo !== 'pilar')) return false;
+      const e = a.espessura / 2 + (a.tipo === 'janela' ? 1 : a.tipo === 'quadro' ? 50 : 40);
+      const z = a.eixo === 'x' ? { x1: a.inicio, z1: a.linha - e, x2: a.fim, z2: a.linha + e } : { x1: a.linha - e, z1: a.inicio, x2: a.linha + e, z2: a.fim };
+      if (a.tipo === 'quadro') {
+        // so a frente do quadro
+        if (a.eixo === 'x') z[(a.lado ?? 1) > 0 ? 'z1' : 'z2'] = a.linha;
+        else z[(a.lado ?? 1) > 0 ? 'x1' : 'x2'] = a.linha;
+      }
+      return intersecta(z, r);
+    });
+    if (tampa) pend(`bloco-tampa-${b.id}`, `${nome} na frente de ${tampa.nome.toLowerCase()}: afaste.`, alvo);
+  }
+
   // ---------- box ----------
   for (const c of comodos) {
     if (c.tipo !== 'banheiro') continue;
@@ -224,7 +272,7 @@ export function analisarProjeto(projeto) {
   // ---------- cotas: medidas internas de cada comodo (a maior parede em x e a maior em z) ----------
   const cotas = [];
   for (const c of comodos) {
-    const trechos = contorno(c.regiao.interior, solidos).filter((t) => t.parede && t.ate - t.de >= 30);
+    const trechos = contorno(c.regiao.vazio, solidosParede).filter((t) => t.parede && t.ate - t.de >= 30);
     for (const eixo of ['x', 'z']) {
       const t = trechos.filter((q) => q.eixo === eixo).sort((a, b) => b.ate - b.de - (a.ate - a.de) || (b.normal.x + b.normal.z) - (a.normal.x + a.normal.z))[0];
       if (!t) continue;
@@ -251,7 +299,7 @@ export function analisarProjeto(projeto) {
   }
 
   const analise = {
-    paredes, segmentos, nos, solidos, regioes, regiaoEm: regiaoUtil, comodos, aberturas, portas, quadros, fora, acessivel,
+    paredes, segmentos, nos, solidos, solidosParede, blocos, regioes, regiaoEm: regiaoUtil, comodos, aberturas, portas, quadros, fora, acessivel,
     pendencias, cotas, entrada, peDireitoCm: pe,
     areaTotalM2: arred(comodos.reduce((s, c) => s + c.regiao.areaM2, 0)),
   };

@@ -3,28 +3,32 @@
 //
 // Projeto = {
 //   versao: 2, id, nome, peDireitoCm, mobiliar,
-//   paredes:   [{ id, x1, z1, x2, z2, espessuraCm: 15 | 12, virtual?, balcao?, alturaCm? }]   // eixo; so horizontal ou vertical
-//              // virtual: Divisao (sem parede, espessura 0). balcao: meia-parede de 15 cm com alturaCm (90 a 120)
-//   aberturas: [{ id, tipo: 'porta' | 'janela' | 'quadro', modelo, paredeId, centro, dobradica?, lado? }]
+//   paredes:   [{ id, x1, z1, x2, z2, espessuraCm: 15 | 12, virtual?, balcao?, semTampo?, alturaCm? }]   // eixo; so horizontal ou vertical
+//              // virtual: Divisao (sem parede, espessura 0). balcao: parede baixa de 15 cm com alturaCm: com tampo e o
+//              // Balcao (90 a 120); com semTampo e a Meia-parede (60 a 180)
+//   blocos:    [{ id, tipo: 'pilar' | 'ilha', x, z, larguraCm, profundidadeCm, alturaCm? }]   // x, z: centro
+//   aberturas: [{ id, tipo: 'porta' | 'vao' | 'janela' | 'quadro', modelo, paredeId, centro, dobradica?, lado? }]
 //              // centro: coordenada ABSOLUTA ao longo da parede (x se horizontal, z se vertical)
 //              // lado: +1/-1 = para que lado da parede a folha abre (porta) ou a face do quadro
 //   comodos:   [{ id, x, z, tipo, box?: { x, z, larguraCm, profundidadeCm } }]   // etiqueta dentro da regiao
 // }
 import { eixoDe, ordenar, ESPESSURA } from './geometria.js';
-import { PASSO_CM, PE_DIREITO, BALCAO, alturaBalcao, medidasAbertura } from './catalogo.js';
+import { PASSO_CM, PE_DIREITO, BALCAO, BLOCO_MIN_CM, BLOCO_MAX_CM, alturaBalcao, alturaMeiaParede, alturaIlha, medidasAbertura } from './catalogo.js';
 
 /** v2 (rodada 9): balcao (balcao: true, alturaCm). A v1 abre igual (a linha virtual vira a Divisao). */
 export const VERSAO_PROJETO = 2;
 
 /** Campos de cada tipo de parede salva (o resto sai). */
 function camposDoTipo(n, campos) {
+  if (!n.semTampo || !n.balcao) delete n.semTampo;
   if (n.virtual) {
     delete n.balcao;
+    delete n.semTampo;
     delete n.alturaCm;
     n.espessuraCm = 0;
   } else if (n.balcao) {
     n.espessuraCm = BALCAO.espessuraCm;
-    n.alturaCm = alturaBalcao(campos.alturaCm ?? n.alturaCm);
+    n.alturaCm = (n.semTampo ? alturaMeiaParede : alturaBalcao)(campos.alturaCm ?? n.alturaCm);
   } else {
     delete n.virtual;
     delete n.balcao;
@@ -37,7 +41,7 @@ export const passo = (v, p = PASSO_CM) => Math.round(v / p) * p;
 
 export function criarProjeto({ id = `casa-${Date.now().toString(36)}`, nome = 'Minha casa', peDireitoCm = PE_DIREITO.padrao } = {}) {
   const agora = new Date().toISOString();
-  return { versao: VERSAO_PROJETO, id, nome, peDireitoCm, mobiliar: true, paredes: [], aberturas: [], comodos: [], criadoEm: agora, alteradoEm: agora };
+  return { versao: VERSAO_PROJETO, id, nome, peDireitoCm, mobiliar: true, paredes: [], aberturas: [], blocos: [], comodos: [], criadoEm: agora, alteradoEm: agora };
 }
 
 function proximoId(lista, prefixo) {
@@ -60,7 +64,7 @@ export function ortogonal(a, b) {
  * Adiciona parede de a ate b (ortogonalizada). Trechos que repetem parede colinear existente sao descartados.
  * Devolve { projeto, ids } (ids das paredes criadas; vazio se nada mudou).
  */
-export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa, virtual = false, balcao = false, alturaCm } = {}) {
+export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa, virtual = false, balcao = false, semTampo = false, alturaCm } = {}) {
   const fim = ortogonal(a, b);
   const nova = ordenar({ x1: a.x, z1: a.z, x2: fim.x, z2: fim.z });
   const eixo = eixoDe(nova);
@@ -90,7 +94,7 @@ export function adicionarParede(projeto, a, b, { espessuraCm = ESPESSURA.externa
   for (const [l1, l2] of livres) {
     const id = proximoId(paredes, 'p');
     const p = eixo === 'x' ? { id, x1: l1, z1: linha, x2: l2, z2: linha } : { id, x1: linha, z1: l1, x2: linha, z2: l2 };
-    paredes.push(virtual ? { ...p, espessuraCm: 0, virtual: true } : balcao ? camposDoTipo({ ...p, balcao: true }, { alturaCm }) : { ...p, espessuraCm });
+    paredes.push(virtual ? { ...p, espessuraCm: 0, virtual: true } : balcao ? camposDoTipo({ ...p, balcao: true, semTampo }, { alturaCm }) : { ...p, espessuraCm });
     ids.push(id);
   }
   return { projeto: tocar(projeto, { paredes }), ids };
@@ -109,6 +113,7 @@ export function alterarParede(projeto, id, campos) {
       if ('virtual' in campos || 'balcao' in campos || 'espessuraCm' in campos) {
         delete base.virtual;
         delete base.balcao;
+        delete base.semTampo;
         if (!campos.balcao) delete base.alturaCm;
       }
       const n = { ...base, ...campos };
@@ -243,7 +248,7 @@ export function posicaoNaParede(analise, paredeId, desejado, larguraCm, ignorarI
 }
 
 export function adicionarAbertura(projeto, dados) {
-  const id = proximoId(projeto.aberturas, dados.tipo === 'porta' ? 'porta' : dados.tipo === 'janela' ? 'janela' : 'qd');
+  const id = proximoId(projeto.aberturas, dados.tipo === 'porta' ? 'porta' : dados.tipo === 'vao' ? 'vao' : dados.tipo === 'janela' ? 'janela' : 'qd');
   const ab = { id, ...dados };
   return { projeto: tocar(projeto, { aberturas: [...projeto.aberturas, ab] }), id };
 }
@@ -254,6 +259,36 @@ export function alterarAbertura(projeto, id, campos) {
 
 export function apagarAbertura(projeto, id) {
   return tocar(projeto, { aberturas: projeto.aberturas.filter((a) => a.id !== id) });
+}
+
+// ---------------- blocos soltos: pilar e ilha ----------------
+
+const medidaBloco = (v) => Math.max(BLOCO_MIN_CM, Math.min(BLOCO_MAX_CM, Math.round(Number(v) || BLOCO_MIN_CM)));
+/** Bloco limpo (medidas na faixa; so a ilha tem altura propria: o pilar vai ate a laje). */
+export function normalizarBloco(b) {
+  const n = { id: b.id, tipo: b.tipo === 'ilha' ? 'ilha' : 'pilar', x: passo(b.x), z: passo(b.z), larguraCm: medidaBloco(b.larguraCm), profundidadeCm: medidaBloco(b.profundidadeCm) };
+  return n.tipo === 'ilha' ? { ...n, alturaCm: alturaIlha(b.alturaCm) } : n;
+}
+export const retanguloBloco = (b) => ({ x1: b.x - b.larguraCm / 2, z1: b.z - b.profundidadeCm / 2, x2: b.x + b.larguraCm / 2, z2: b.z + b.profundidadeCm / 2 });
+
+export function adicionarBloco(projeto, dados) {
+  const blocos = projeto.blocos ?? [];
+  const id = proximoId(blocos, dados.tipo === 'ilha' ? 'ilha' : 'pilar');
+  return { projeto: tocar(projeto, { blocos: [...blocos, normalizarBloco({ ...dados, id })] }), id };
+}
+export function alterarBloco(projeto, id, campos) {
+  return tocar(projeto, { blocos: (projeto.blocos ?? []).map((b) => (b.id === id ? normalizarBloco({ ...b, ...campos, id }) : b)) });
+}
+export function apagarBloco(projeto, id) {
+  return tocar(projeto, { blocos: (projeto.blocos ?? []).filter((b) => b.id !== id) });
+}
+/** Bloco sob o ponto (com tolerancia em cm); o menor primeiro (pilar em cima da ilha). */
+export function blocoProximo(projeto, x, z, tolCm = 0) {
+  const area = (b) => b.larguraCm * b.profundidadeCm;
+  return [...(projeto.blocos ?? [])].sort((a, b) => area(a) - area(b)).find((b) => {
+    const r = retanguloBloco(b);
+    return x >= r.x1 - tolCm && x <= r.x2 + tolCm && z >= r.z1 - tolCm && z <= r.z2 + tolCm;
+  }) ?? null;
 }
 
 // ---------------- comodos (etiquetas) e box ----------------

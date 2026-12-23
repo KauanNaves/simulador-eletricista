@@ -243,15 +243,15 @@ export function iniciarTracado(estado, fase, noId, diametroMm) {
  * se for vizinho na mesma parede e altura do ultimo ponto (horizontal curto); senao o clique escolhe por onde o
  * eletroduto passa: no alto daquela parede, na laje (ou no pe dela, no contrapiso, quando o caminho e pelo piso).
  */
-function passagemDe(fase, ultimo, alvo) {
-  if (!ehParede(alvo) || vizinhasNaParede(ultimo, alvo)) return alvo;
+function passagemDe(fase, ultimo, alvo, pilar = false) {
+  if (!ehParede(alvo) || (!pilar && vizinhasNaParede(ultimo, alvo))) return alvo; // no pilar nao se rasga: laje ou piso
   const pe = fase.peDireitoCm;
   const peloPiso = topoDe(alvo, fase) < pe - 0.5 || ehPiso(ultimo) || (ehParede(ultimo) && topoDe(ultimo, fase) < pe - 0.5);
   return peloPiso ? { x: alvo.x, y: -PROFUNDIDADE_PISO_CM, z: alvo.z, normal: { ...PISO } } : { x: alvo.x, y: pe, z: alvo.z, normal: { ...LAJE } };
 }
 function alvoDoClique(fase, ultimo, pos) {
   const sup = superficieEm(fase, pos);
-  return sup ? passagemDe(fase, ultimo, { ...encaixar(fase, pos, sup), normal: sup.normal }) : null;
+  return sup ? passagemDe(fase, ultimo, { ...encaixar(fase, pos, sup), normal: sup.normal }, !!sup.pilar) : null;
 }
 
 /** Ponto de passagem na parede, na laje ou no piso. Fora de superficie (ou sem rota): devolve o mesmo tracado. */

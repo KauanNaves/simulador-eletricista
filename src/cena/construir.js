@@ -56,6 +56,7 @@ export const PAREDE_SEM_ACABAMENTO = 'bloco';
  */
 function acabamento(bloco, face) {
   if (face === '+y') return 'corte';
+  if (bloco.pilar) return 'concreto';
   if (bloco.acabamentos) {
     const a = bloco.acabamentos[face] ?? 'reboco';
     return a === 'reboco' ? PAREDE_SEM_ACABAMENTO : a;
@@ -348,6 +349,7 @@ function moveisDaCasa(fase, { portasMoveis = false } = {}) {
     return obj;
   };
   for (const a of geo.aberturas || []) {
+    if (a.tipo === 'vao') continue; // passagem: so o vao com a verga (blocosDaFase)
     const onde = a.eixo === 'x' ? { x: (a.inicio + a.fim) / 2, z: a.linha } : { x: a.linha, z: (a.inicio + a.fim) / 2 };
     if (a.tipo === 'porta') {
       por(porta({ vaoCm: a.fim - a.inicio, alturaCm: a.alturaCm, espessuraParedeCm: a.espessuraCm, aberturaGraus: 90, dobradica: a.dobradica, semFolha: portasMoveis }), { ...onde, girarGraus: GIRO_NORMAL(a.eixo, a.lado) }, !portasMoveis);
@@ -400,6 +402,17 @@ function tamposDaFase(fase, mat) {
   return m;
 }
 
+/** Arremate de argamassa em cima das meias-paredes, numa malha so. */
+function arrematesDaFase(fase, mat) {
+  const as = fase.geometria.arremates || [];
+  if (!as.length) return null;
+  const m = new THREE.Mesh(mergeGeometries(as.map((a) => caixaCm(a).geometry)), mat.concreto);
+  m.name = 'arremates';
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
 // Junta no contrapiso onde passa uma Divisao (sem parede): marca de leve onde um comodo acaba e o outro comeca.
 const JUNTA_CM = 1.2;
 const materialJunta = new THREE.MeshStandardMaterial({ color: 0x3b3833, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -447,6 +460,8 @@ function construirCasa(fase, mat, opcoes = {}) {
   const grupoParedes = paredes(fase, mat);
   const tampos = tamposDaFase(fase, mat);
   if (tampos) grupoParedes.add(tampos);
+  const arremates = arrematesDaFase(fase, mat);
+  if (arremates) grupoParedes.add(arremates);
   obra.add(grupoParedes);
   obra.add(revestimentoBox(fase, mat));
   const moveis = moveisDaCasa(fase, opcoes);

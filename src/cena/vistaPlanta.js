@@ -23,6 +23,7 @@ function rotulosDaCasa(fase) {
   for (const a of geo.aberturas) {
     const meio = (a.inicio + a.fim) / 2;
     if (a.tipo === 'porta') r.push({ texto: `P${a.larguraCm}`, x: a.eixo === 'x' ? meio : a.linha, z: a.eixo === 'x' ? a.linha : meio, classe: 'cota' });
+    else if (a.tipo === 'vao') r.push({ texto: `Vão ${a.larguraCm}`, x: a.eixo === 'x' ? meio : a.linha, z: a.eixo === 'x' ? a.linha : meio, classe: 'cota' });
   }
   return r;
 }

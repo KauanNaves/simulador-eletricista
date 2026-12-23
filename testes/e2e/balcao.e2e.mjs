@@ -1,7 +1,7 @@
 // E2E da rodada 9 (balcao): fora do `npm test`, precisa de Chrome e de um servidor.
 // Uso: npx vite build && npx vite preview --port 4173 &
 //      node testes/e2e/balcao.e2e.mjs [url] [pasta-capturas|-]
-// No editor, pelo ponteiro: contorno 6 x 4 m, balcao de 110 cm no meio (ferramenta Parede, tipo Balcao), porta,
+// No editor, pelo ponteiro: contorno 6 x 4 m, balcao de 110 cm no meio (ferramenta Balcao), porta,
 // quadro e os tipos Sala e Cozinha -> sem pendencia (o balcao conta como divisao aberta por cima) -> Construir no
 // Livre. Na casa: o balcao e baixo, com tampo de granito; pela mira, tomada na face da cozinha (fica na cozinha) e
 // conduite do quadro ate ela (desce ao piso, anda no contrapiso, sobe no balcao: canaleta aberta no 3D); fios e
@@ -78,9 +78,9 @@ try {
   await page.locator('.ed-ferr[data-ferramenta="parede"]').click();
   await chip('Externa 15');
   for (const [x, z] of [[0, 0], [600, 0], [600, 400], [0, 400], [0, 0]]) await clicarCm(x, z);
-  await chip('Balcão');
+  await page.locator('.ed-ferr[data-ferramenta="balcao"]').click();
   const temAltura = await sim(() => !!document.querySelector('.ed-opcoes [data-campo="altura-balcao"]'));
-  ok(temAltura, 'editor: tipo Balcão mostra o controle de altura');
+  ok(temAltura, 'editor: ferramenta Balcão mostra o controle de altura');
   await clicarCm(300, 0);
   await clicarCm(300, 400);
   await clicarCm(300, 400); // termina
@@ -108,13 +108,17 @@ try {
   await page.locator('.ed-ferr[data-ferramenta="selecionar"]').click();
   await clicarCm(300, 300);
   const chips = await sim(() => [...document.querySelectorAll('.ed-opcoes .ed-chip')].map((c) => c.textContent));
-  ok(['Externa 15', 'Interna 12', 'Divisão (sem parede)', 'Balcão'].every((t) => chips.includes(t)), `editor: tipos de parede ao selecionar (${chips.join(', ')})`);
+  ok(['Externa 15', 'Interna 12', 'Divisão (sem parede)', 'Meia-parede', 'Balcão'].every((t) => chips.includes(t)), `editor: tipos de parede ao selecionar (${chips.join(', ')})`);
   await foto('1-editor-balcao');
 
   await page.locator('.ed-construir').click();
   const abriu = await page.waitForFunction(() => window.sim?.modo === 'livre' && window.sim.fase?.id === 'casa-casa-balcao', null, { timeout: 20000 }).then(() => true, () => false);
   ok(abriu, 'Construir: a casa abre no Livre');
   await espera(1500);
+  // Rodada 17: a casa nova pergunta o fornecimento.
+  const forn = page.getByText('220 V monofásico').first();
+  if (await forn.isVisible().catch(() => false)) await forn.click();
+  await espera(300);
 
   // ---------- 3D: balcao e tampo ----------
   const g3 = await sim(() => {
@@ -187,11 +191,15 @@ try {
     const eF = f(10, 'preto', 'padrao', 'quadro'), eN = f(10, 'azul-claro', 'padrao', 'quadro'), eT = f(10, 'verde-amarelo', 'padrao', 'quadro');
     s.ligarPonta(`${eF}@quadro`, 'dj:Q1:in:1');
     s.ligarPonta(`${eN}@quadro`, 'dj:Q1:in:2');
-    s.ligarPonta(`${eT}@quadro`, 'barra-terra:8');
+    // Rodada 16: quadro todo manual (barramentos, padrao e rabichos do geral).
+    s.barramento('neutro', 8, 64, -110); s.barramento('terra', 8, 64, -140);
+    s.ligarPonta(`${eF}@padrao`, 'mod:padrao:F'); s.ligarPonta(`${eN}@padrao`, 'mod:padrao:N'); s.ligarPonta(`${eT}@padrao`, 'mod:padrao:PE');
+    s.ligarPonta(`${eT}@quadro`, 'barra-terra-B2:8');
+    s.rabicho(6, 'preto', 'quadro', 'dj:Q1:out:1', 'dj:Q2:in'); s.rabicho(6, 'azul-claro', 'quadro', 'dj:Q1:out:2', 'barra-neutro-B1:8');
     const tF = f(2.5, 'preto', 'quadro', cx), tN = f(2.5, 'azul-claro', 'quadro', cx);
     s.ligarPonta(`${tF}@quadro`, 'dj:Q2:out');
     s.ligarPonta(`${tF}@${cx}`, `mod:${cx}:F`);
-    s.ligarPonta(`${tN}@quadro`, 'barra-neutro:1');
+    s.ligarPonta(`${tN}@quadro`, 'barra-neutro-B1:1');
     s.ligarPonta(`${tN}@${cx}`, `mod:${cx}:N`);
     s.acionar('Q1');
     s.acionar('Q2');

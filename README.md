@@ -20,14 +20,19 @@ Jogo de simulação de eletricista residencial (three.js, navegador e PWA).
 ## Editor de planta
 
 Tela própria (canvas 2D) com grade, unidades em cm e encaixe a cada 5 cm (no vértice ou no eixo de uma parede, se perto).
-Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas colunas; teclas 1–9 no PC):
+Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas colunas; teclas 1–9 no PC para as nove de sempre: Mover, Parede, Divisão, Porta, Janela, Quadro, Cômodo, Box e Apagar):
 
 | Ferramenta | O que faz |
 |---|---|
 | Mover | toca/clica: seleciona parede, porta, janela, quadro ou cômodo (as opções aparecem na barra de baixo); arrasta um vértice para mover (paredes ligadas seguem ortogonais e os T vão junto; vértice em T só desliza ao longo da parede); arrasta porta/janela/quadro ao longo da parede; arrastar o vazio move a vista |
-| Parede | toque ponto a ponto (cada toque fecha um trecho reto horizontal/vertical; tocar de novo no último ponto, voltar ao primeiro, Enter/Esc ou **Terminar** para) ou arraste de um ponto a outro. Tipo **Externa 15**, **Interna 12**, **Divisão (sem parede)** ou **Balcão** (meia-parede de bloco de 15 cm com tampo de granito; altura 110 cm, de 90 a 120 no deslizante; separa os cômodos como a divisão, sem pedir porta; não leva porta, janela nem quadro) |
+| Parede | toque ponto a ponto (cada toque fecha um trecho reto horizontal/vertical; tocar de novo no último ponto, voltar ao primeiro, Enter/Esc ou **Terminar** para) ou arraste de um ponto a outro. Tipo **Externa 15** ou **Interna 12**; com a parede selecionada, dá para trocar por qualquer outro tipo |
+| Meia-parede | desenha como a parede: bloco de 15 cm só com arremate em cima, altura 110 cm (de 60 a 180 no deslizante); separa os cômodos sem pedir porta e pode terminar solta; não leva porta, janela nem quadro |
+| Balcão | igual à meia-parede, com **tampo de granito**; altura 110 cm (de 90 a 120) |
 | Divisão | divide cômodos sem parede (sala/cozinha integradas, varanda): desenha como a parede, tracejada; cada lado vira um cômodo com nome e mínimos da norma próprios; no 3D, uma junta no contrapiso marca o limite |
 | Porta | 60, 70, 80, 90 cm (altura 210); depois de selecionada: dobradiça esquerda/direita e abre para dentro/fora |
+| Passagem | vão sem porta de 80, 90, 120, 150 ou 200 cm (altura 210, com verga); dá acesso ao cômodo; em parede externa só para varanda |
+| Pilar | toque no lugar (encaixa em canto e eixo de parede): 20×20, 15×30, 20×40, 30×30, 40×40, Girar; do piso à laje, em concreto; não aceita caixa nem quadro |
+| Ilha | toque dentro do cômodo: 120×60, 150×80, 180×90, 240×100, Girar; altura 90 cm (de 80 a 110), com tampo; a tomada nela recebe o conduíte pelo piso |
 | Janela | basculante 60×60 peitoril 150; correr 120×100 peitoril 110; correr 150×120 peitoril 100 |
 | Quadro | quadro de distribuição 30×40 sobreposto à face da parede, centro a 150 cm (Virar para o outro lado) |
 | Cômodo | toque dentro da região fechada e escolha o tipo: sala, quarto, cozinha, banheiro, área de serviço, circulação, varanda |

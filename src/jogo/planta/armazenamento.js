@@ -1,7 +1,7 @@
 // Projetos de planta salvos (storage injetado: o do navegador ou um objeto de teste). Tudo em try/catch:
 // sem storage (aba anonima, bloqueado) o editor funciona e so nao guarda. Exportar/importar em JSON.
-import { VERSAO_PROJETO } from './projeto.js';
-import { PE_DIREITO, alturaBalcao } from './catalogo.js';
+import { VERSAO_PROJETO, normalizarBloco } from './projeto.js';
+import { PE_DIREITO, TIPOS_BLOCO, alturaBalcao, alturaMeiaParede } from './catalogo.js';
 
 export const CHAVE_PROJETOS = 'simulador-eletricista:projetos';
 
@@ -61,6 +61,7 @@ export function migrarProjeto(p) {
 
 function tipoSalvo(w) {
   if (w.virtual) return { espessuraCm: 0, virtual: true };
+  if (w.balcao && w.semTampo) return { espessuraCm: 15, balcao: true, semTampo: true, alturaCm: alturaMeiaParede(w.alturaCm) };
   if (w.balcao) return { espessuraCm: 15, balcao: true, alturaCm: alturaBalcao(w.alturaCm) };
   return { espessuraCm: w.espessuraCm === 12 ? 12 : 15 };
 }
@@ -73,8 +74,11 @@ export function validarProjeto(p0) {
     .filter((w) => w && typeof w.id === 'string' && [w.x1, w.z1, w.x2, w.z2].every(num))
     .map((w) => ({ id: w.id, x1: w.x1, z1: w.z1, x2: w.x2, z2: w.z2, ...tipoSalvo(w) }));
   const aberturas = (Array.isArray(p.aberturas) ? p.aberturas : [])
-    .filter((a) => a && typeof a.id === 'string' && ['porta', 'janela', 'quadro'].includes(a.tipo) && typeof a.paredeId === 'string' && num(a.centro))
+    .filter((a) => a && typeof a.id === 'string' && ['porta', 'vao', 'janela', 'quadro'].includes(a.tipo) && typeof a.paredeId === 'string' && num(a.centro))
     .map((a) => ({ id: a.id, tipo: a.tipo, modelo: String(a.modelo ?? ''), paredeId: a.paredeId, centro: a.centro, ...(a.dobradica ? { dobradica: a.dobradica === 'direita' ? 'direita' : 'esquerda' } : {}), ...(a.lado === 1 || a.lado === -1 ? { lado: a.lado } : {}) }));
+  const blocos = (Array.isArray(p.blocos) ? p.blocos : [])
+    .filter((b) => b && typeof b.id === 'string' && Object.hasOwn(TIPOS_BLOCO, b.tipo) && [b.x, b.z, b.larguraCm, b.profundidadeCm].every(num))
+    .map(normalizarBloco);
   const comodos = (Array.isArray(p.comodos) ? p.comodos : [])
     .filter((c) => c && typeof c.id === 'string' && num(c.x) && num(c.z) && typeof c.tipo === 'string')
     .map((c) => ({ id: c.id, x: c.x, z: c.z, tipo: c.tipo, ...(c.box && [c.box.x, c.box.z, c.box.larguraCm, c.box.profundidadeCm].every(num) ? { box: { x: c.box.x, z: c.box.z, larguraCm: c.box.larguraCm, profundidadeCm: c.box.profundidadeCm } } : {}) }));
@@ -82,7 +86,7 @@ export function validarProjeto(p0) {
   return {
     versao: VERSAO_PROJETO, id: typeof p.id === 'string' && p.id ? p.id : `casa-${Date.now().toString(36)}`,
     nome: typeof p.nome === 'string' && p.nome ? p.nome.slice(0, 60) : 'Casa importada',
-    peDireitoCm: pe, mobiliar: p.mobiliar !== false, paredes, aberturas, comodos,
+    peDireitoCm: pe, mobiliar: p.mobiliar !== false, paredes, aberturas, blocos, comodos,
     criadoEm: typeof p.criadoEm === 'string' ? p.criadoEm : new Date().toISOString(),
     alteradoEm: typeof p.alteradoEm === 'string' ? p.alteradoEm : new Date().toISOString(),
   };

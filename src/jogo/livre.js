@@ -2,7 +2,8 @@
 // e orcamento. Puro (sem three.js, sem DOM). Contrato: docs/LIVRE.md.
 // Reaproveita o formato da Obra guiada (instalacao + montagem) para a cena e o close funcionarem iguais; os fios
 // do sandbox ficam em estado.livre.fios e montagem.fiosDaObra devolve as pontas deles (estado.modo === 'livre').
-import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO, FOLGA_TOPO_BALCAO_CM } from './obra.js';
+import { superficieEm, encaixar, proximoId, idCaixa, pontoProximo, NOME_PONTO, FOLGA_TOPO_BALCAO_CM, ERRO_PILAR } from './obra.js';
+import { nomeBaixa } from './planta/catalogo.js';
 import { QUADRO_ID, PADRAO_ID, grafoEletrodutos, comprimentoM, iniciarTracado, adicionarPassagem, concluirTracado } from './tracado.js';
 import {
   QUADRO, MODULOS, QUADRO_PADRAO, temEspelho, criarMontagem, montagemDe, bornesDoQuadro, encaixarComponente,
@@ -35,7 +36,7 @@ function entradaEm(fase, x, z, normal, P, origem) {
   const esp = fase.geometria.espessuraParedeCm ?? 15;
   const y = Math.min(P.alturaEntradaCm, fase.peDireitoCm - 20);
   const sup = superficieEm(fase, { x, y, z });
-  if (!sup || sup.tipo !== 'parede' || sup.normal.x !== normal.x || sup.normal.z !== normal.z) return null;
+  if (!sup || sup.tipo !== 'parede' || sup.pilar || sup.normal.x !== normal.x || sup.normal.z !== normal.z) return null;
   if (!foraDasAreas(fase, x - normal.x * (esp + 6), z - normal.z * (esp + 6))) return null; // parede interna
   const p = encaixar(fase, { x, y, z }, sup);
   return { ...p, normal: { ...normal }, comodo: sup.comodo, origem, fora: { x: p.x - normal.x * esp, z: p.z - normal.z * esp, normal: { x: -normal.x || 0, y: 0, z: -normal.z || 0 } } };
@@ -329,7 +330,8 @@ export function validarColocacao(estado, fase, chave, pos) {
   if (!sup) return 'Mire numa parede ou na laje.';
   if (item.onde === 'laje' && sup.tipo !== 'laje') return `${item.nome}: vai na laje (teto).`;
   if (item.onde === 'parede' && sup.tipo !== 'parede') return `${item.nome}: vai na parede${sup.tipo === 'piso' ? ' (pelo piso só passa conduíte)' : ''}.`;
-  if (sup.tipo === 'parede' && sup.balcao && (pos.y < 10 || pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM)) return `Muito perto do piso ou do topo do balcão (deixe 10 cm do piso e ${FOLGA_TOPO_BALCAO_CM} cm do topo).`;
+  if (sup.pilar) return ERRO_PILAR;
+  if (sup.tipo === 'parede' && sup.balcao && (pos.y < 10 || pos.y > sup.topoCm - FOLGA_TOPO_BALCAO_CM)) return `Muito perto do piso ou do topo ${nomeBaixa(sup).de} (deixe 10 cm do piso e ${FOLGA_TOPO_BALCAO_CM} cm do topo).`;
   if (sup.tipo === 'parede' && (pos.y < 10 || pos.y > fase.peDireitoCm - 12)) return 'Muito perto do piso ou do teto.';
   const p = encaixar(fase, pos, sup);
   if (pontoProximo(estado, p, 11)) return 'Já tem uma caixa aqui.';
@@ -431,14 +433,15 @@ export function validarQuadro(estado, fase, regras, modulos, pos) {
   if (livreDe(estado).quadro) return 'Já tem um quadro instalado: tire com Remover para trocar.';
   const l = lugarDoQuadro(fase, tipo, pos);
   if (!l) return 'O quadro vai embutido numa parede.';
-  if (l.sup.balcao) return 'O quadro vai numa parede inteira, não no balcão.';
+  if (l.sup.pilar) return 'Pilar é estrutura: o quadro vai numa parede, não no pilar.';
+  if (l.sup.balcao) return `O quadro vai numa parede inteira, não ${nomeBaixa(l.sup).em}.`;
   const { posicao: c, normal: n, sup } = l;
   const t = { x: n.z, z: -n.x }; // ao longo da parede
   const L = tipo.larguraCm, H = tipo.alturaCm;
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const q = { x: c.x + t.x * a * (L / 2), y: c.y + b * (H / 2), z: c.z + t.z * a * (L / 2) };
     const s2 = superficieEm(fase, q);
-    if (!s2 || s2.tipo !== 'parede' || s2.normal.x !== n.x || s2.normal.z !== n.z || s2.plano?.valor !== sup.plano?.valor) return `Não cabe aqui: o quadro tem ${L} × ${H} cm.`;
+    if (!s2 || s2.tipo !== 'parede' || s2.pilar || s2.normal.x !== n.x || s2.normal.z !== n.z || s2.plano?.valor !== sup.plano?.valor) return `Não cabe aqui: o quadro tem ${L} × ${H} cm.`;
   }
   const perto = (p, folga) => Math.abs((p.x - c.x) * n.x + (p.z - c.z) * n.z) < 3 && Math.abs((p.x - c.x) * t.x + (p.z - c.z) * t.z) < L / 2 + folga && Math.abs(p.y - c.y) < H / 2 + folga;
   if (estado.instalacao.pontos.some((p) => perto(p.posicao, 8))) return 'Muito perto de uma caixa.';

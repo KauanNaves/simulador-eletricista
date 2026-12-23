@@ -384,6 +384,9 @@
       "folgaTopoCm": 12,
       "tampo": { "espessuraCm": 3, "beiralCm": 3, "material": "granito escuro" }
     },
+    "meiaParede": { "alturaPadraoCm": 110, "alturaMinCm": 60, "alturaMaxCm": 180, "arremateCm": 2, "nota": "meia-parede sem tampo (so o arremate de argamassa em cima); no resto vale o mesmo do balcao. A validar pelo Kauan (VALIDACAO.md, itens 221-225)." },
+    "ilha": { "alturaPadraoCm": 90, "alturaMinCm": 80, "alturaMaxCm": 110, "nota": "ilha de cozinha: bloco solto com o tampo do balcao; o conduite chega pelo contrapiso." },
+    "pilar": { "nota": "pilar de estrutura: do piso a laje; nao se rasga para caixa, quadro nem conduite." },
     "eletrodutoPiso": { "profundidadeCm": 3, "nota": "eixo do eletroduto abaixo da face do contrapiso, na canaleta aberta (ainda sem argamassa)" },
     "tracado": {
       "descricao": "Rodada 11 (pedido do Kauan): rota do conduite como na obra. Da caixa sobe (ou desce) vertical, anda reto na laje (diagonal) ou no contrapiso e desce vertical na outra caixa. Na parede: so vertical; horizontal so curto, entre caixas vizinhas na mesma altura. A validar pelo Kauan (VALIDACAO.md, itens 96-103).",
@@ -394,7 +397,7 @@
       "diagonalNaLaje": true,
       "amostraDiagonalCm": 10,
       "raioCurvaDiametros": 6,
-      "abracadeiraLajeCm": 60,
+      "laje": { "embutidoRaio": 0.25, "fundoExtraRaio": 0.1, "pistaCm": 3.8, "raioQuinaDiametros": 2, "chumbamentoCm": 80, "nota": "so visual (pedido do Kauan, 23/12): conduite embutido na laje com o dorso a mostra. Em raios do tubo, quanto o eixo fica acima da face da laje; quem cruza outro entra um pouco mais; quem corre junto vai na pista ao lado." },
       "nota": "NBR 5410 6.2.11.1.6: entre duas caixas, no maximo 3 curvas de 90 graus ou equivalente (270 graus). Raio de curvatura do visual: 6x o diametro externo."
     }
   }

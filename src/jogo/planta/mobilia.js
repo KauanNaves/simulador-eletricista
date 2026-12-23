@@ -74,6 +74,9 @@ function zonasDoComodo(c, analise) {
       const folhaAqui = (a.lado ?? a.ladoDentro) === s;
       zonas.push(faixa(a.inicio - 10, a.fim + 10, folhaAqui ? a.larguraCm + 10 : 70));
       portas.push(centro);
+    } else if (a.tipo === 'vao') {
+      zonas.push(faixa(a.inicio - 5, a.fim + 5, 70));
+      portas.push(centro);
     } else if (a.tipo === 'quadro') {
       if ((a.lado ?? 1) === s) zonas.push(faixa(a.inicio - 20, a.fim + 20, 80));
     } else {
@@ -81,6 +84,8 @@ function zonasDoComodo(c, analise) {
     }
   }
   if (c.box) zonas.push({ x1: c.box.x - 5, z1: c.box.z - 5, x2: c.box.x + c.box.larguraCm + 5, z2: c.box.z + c.box.profundidadeCm + 5 });
+  // Em volta da ilha fica a circulacao.
+  for (const s of analise.solidos) if (s.ilha) zonas.push({ x1: s.x1 - 70, z1: s.z1 - 70, x2: s.x2 + 70, z2: s.z2 + 70 });
   return { zonas, janelas, portas };
 }
 
@@ -110,7 +115,7 @@ function mobiliarComodo(c, analise, casal) {
   const plano = PLANO[c.tipo];
   if (!plano) return [];
   const interior = c.regiao.interior;
-  const trechos = contorno(interior, analise.solidos).filter((t) => t.parede);
+  const trechos = contorno(interior, analise.solidosParede ?? analise.solidos).filter((t) => t.parede);
   const { zonas, janelas, portas } = zonasDoComodo(c, analise);
   const postos = [];
   for (const item of plano) {

@@ -35,7 +35,7 @@ export function blocosDaFase(fase) {
 
   for (const p of geo.paredes) {
     const h = p.alturaCm ?? pe;
-    const herda = p.acabamentos ? { acabamentos: p.acabamentos } : {};
+    const herda = { ...(p.acabamentos ? { acabamentos: p.acabamentos } : {}), ...(p.pilar ? { pilar: true } : {}) };
     const meus = p.canto ? [] : vaos.filter((v) => v.paredeId === p.id).sort((a, b) => a.inicio - b.inicio);
     if (!meus.length) {
       blocos.push({ id: p.id, tipo: 'parede', y1: 0, y2: h, x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, ...herda });

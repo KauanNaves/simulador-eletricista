@@ -8,7 +8,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { texturaPBR, texturaCanvas } from './texturas.js';
 import { recortarMalha, chaveAberturas } from './recorte.js';
 
-const MAX_AREAS = 24;
+const MAX_AREAS = 40; // pilar e ilha dividem o comodo em mais retangulos
 /** Antigo limite do discard; o recorte na malha nao tem limite (fica a constante para quem a importa). */
 export const MAX_ABERTURAS = 32;
 const aoUniforms = {
@@ -21,11 +21,11 @@ const aoUniforms = {
 
 /**
  * Informa ao AO de canto os comodos (cm) e o pe-direito (cm) da fase. Area com `bordas` (casa): so os lados
- * 'parede' escurecem (emenda de comodo em L e linha virtual nao).
+ * 'parede' escurecem (emenda de comodo em L e linha virtual nao); 'baixa' (balcao, meia-parede) so embaixo.
  */
 export function configurarAOCantos(fase) {
   const areas = fase.geometria.areas.slice(0, MAX_AREAS);
-  const b = (v) => (v == null || v === 'parede' ? 1 : 0);
+  const b = (v) => (v == null || v === 'parede' ? 1 : v === 'baixa' ? 0.5 : 0);
   areas.forEach((a, i) => {
     aoUniforms.uAreasAO.value[i].set(a.x / 100, a.z / 100, (a.x + a.larguraCm) / 100, (a.z + a.profundidadeCm) / 100);
     aoUniforms.uBordasAO.value[i].set(b(a.bordas?.x1), b(a.bordas?.z1), b(a.bordas?.x2), b(a.bordas?.z2));
@@ -76,11 +76,13 @@ float termoAO(float d, float w) { return 1.0 - w * uForcaAO * exp(-max(d, 0.0) /
 float aoCantos(vec3 p, vec3 n) {
   vec3 an = abs(n);
   float ao = termoAO(p.y, 1.0 - an.y) * termoAO(uPeAO - p.y, 1.0 - an.y);
+  // O comodo da face e o da frente dela (1 cm na direcao da normal).
+  vec2 q = p.xz + n.xz * 0.01;
   for (int i = 0; i < ${MAX_AREAS}; i++) {
     if (i >= uNAreasAO) break;
     vec4 a = uAreasAO[i];
-    if (p.x > a.x - 0.03 && p.x < a.z + 0.03 && p.z > a.y - 0.03 && p.z < a.w + 0.03) {
-      vec4 b = uBordasAO[i];
+    if (q.x > a.x && q.x < a.z && q.y > a.y && q.y < a.w) {
+      vec4 b = step(p.y < 1.0 ? 0.25 : 0.75, uBordasAO[i]);
       float dx = min(mix(9.0, p.x - a.x, b.x), mix(9.0, a.z - p.x, b.z));
       float dz = min(mix(9.0, p.z - a.y, b.y), mix(9.0, a.w - p.z, b.w));
       ao *= termoAO(dx, 1.0 - an.x) * termoAO(dz, 1.0 - an.z);

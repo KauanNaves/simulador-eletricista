@@ -2,10 +2,11 @@
 // portas (folha e arco), janelas, quadro, cotas, vertices, selecao, previa da parede e pendencias.
 import { paraTela } from './vista.js';
 import { TIPOS_COMODO } from '../jogo/planta/catalogo.js';
+import { retanguloBloco } from '../jogo/planta/projeto.js';
 import { folhaDaPorta } from '../jogo/planta/simbolos.js';
 
 const COR = {
-  papel: '#f2f0ea', grade: 'rgba(40, 50, 70, 0.07)', gradeForte: 'rgba(40, 50, 70, 0.16)', parede: '#2f3136', virtual: '#6b7280', balcao: '#8c7a66', tampo: '#3d3b40',
+  papel: '#f2f0ea', grade: 'rgba(40, 50, 70, 0.07)', gradeForte: 'rgba(40, 50, 70, 0.16)', parede: '#2f3136', virtual: '#6b7280', balcao: '#8c7a66', tampo: '#3d3b40', meia: '#a9a296', ilha: '#c9b9a4', pilar: '#55585f',
   cota: '#1d4ed8', texto: '#23262c', texto2: '#5d6068', selecao: '#f2b705', erro: '#d92d20', movel: 'rgba(80, 88, 100, 0.16)', movelBorda: 'rgba(60, 66, 76, 0.55)',
   box: 'rgba(29, 78, 216, 0.14)', janela: '#bcd7ea', quadro: '#f2b705',
 };
@@ -153,24 +154,26 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
 
   // ---------- paredes ----------
   ctx.beginPath();
-  for (const s of analise.solidos) if (!s.balcao) ret(ctx, v, s);
+  for (const s of analise.solidosParede) if (!s.balcao) ret(ctx, v, s);
   ctx.fillStyle = COR.parede;
   ctx.fill();
-  // Balcao (meia-parede): bloco mais claro com o contorno escuro do tampo e a altura no meio.
-  const balcoes = analise.solidos.filter((s) => s.balcao);
+  // Balcao e meia-parede: bloco mais claro (balcao com o contorno escuro do tampo) e a altura no meio.
+  const balcoes = analise.solidosParede.filter((s) => s.balcao);
   if (balcoes.length) {
-    ctx.beginPath();
-    for (const s of balcoes) ret(ctx, v, s);
-    ctx.fillStyle = COR.balcao;
-    ctx.fill();
-    ctx.strokeStyle = COR.tampo;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    for (const meia of [true, false]) {
+      ctx.beginPath();
+      for (const s of balcoes) if (!!s.semTampo === meia) ret(ctx, v, s);
+      ctx.fillStyle = meia ? COR.meia : COR.balcao;
+      ctx.fill();
+      ctx.strokeStyle = COR.tampo;
+      ctx.lineWidth = meia ? 0.75 : 1.5;
+      ctx.stroke();
+    }
     for (const s of balcoes) {
       if (s.tipo !== 'parede' || (s.ate - s.de) * v.escala < 70) continue;
       // a 1/4 do comprimento: no meio ficam as cotas dos comodos
       const m = s.eixo === 'x' ? paraTela(v, s.x1 + (s.x2 - s.x1) / 4, (s.z1 + s.z2) / 2) : paraTela(v, (s.x1 + s.x2) / 2, s.z1 + (s.z2 - s.z1) / 4);
-      texto(ctx, `Balcão ${s.alturaCm}`, m.x, m.y, { tam: 10, peso: 700, cor: '#4a3f33', fundo: 'rgba(242,240,234,0.9)' });
+      texto(ctx, `${s.semTampo ? 'Meia' : 'Balcão'} ${s.alturaCm}`, m.x, m.y, { tam: 10, peso: 700, cor: '#4a3f33', fundo: 'rgba(242,240,234,0.9)' });
     }
   }
   for (const s of analise.segmentos) {
@@ -184,6 +187,31 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  // ---------- ilhas e pilares ----------
+  for (const b of [...(projeto.blocos ?? [])].sort((p, q) => (p.tipo === q.tipo ? 0 : p.tipo === 'ilha' ? -1 : 1))) {
+    const r = retanguloBloco(b);
+    const sel = ui.selecao?.tipo === 'bloco' && ui.selecao.id === b.id;
+    const erro = destacar((al) => al.id === b.id) || ui.pendencias?.some((p) => p.alvo.tipo === 'bloco' && p.alvo.id === b.id);
+    ctx.beginPath();
+    ret(ctx, v, r);
+    ctx.fillStyle = b.tipo === 'ilha' ? COR.ilha : COR.pilar;
+    ctx.fill();
+    ctx.strokeStyle = erro ? COR.erro : sel ? COR.selecao : COR.tampo;
+    ctx.lineWidth = erro || sel ? 3 : 1.5;
+    ctx.stroke();
+    const a = paraTela(v, r.x1, r.z1), c = paraTela(v, r.x2, r.z2);
+    if (b.tipo === 'pilar') {
+      // X do corte, como no projeto de estrutura
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.moveTo(c.x, a.y);
+      ctx.lineTo(a.x, c.y);
+      ctx.strokeStyle = COR.papel;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (Math.min(c.x - a.x, c.y - a.y) > 24) texto(ctx, `Ilha\n${b.larguraCm}×${b.profundidadeCm}`, (a.x + c.x) / 2, (a.y + c.y) / 2, { tam: 10, peso: 700, cor: '#4a3f33' });
   }
   // parede selecionada
   const pSel = ui.selecao?.tipo === 'parede' ? analise.paredes.find((p) => p.id === ui.selecao.id) : null;
@@ -249,6 +277,24 @@ export function desenharPlanta(ctx, w, h, v, projeto, analise, ui) {
         ctx.strokeStyle = erro ? COR.erro : '#7a5a3a';
         ctx.stroke();
       }
+    } else if (a.tipo === 'vao') {
+      // passagem: vao aberto, com a verga tracejada nas duas faces
+      ctx.beginPath();
+      ret(ctx, v, vao);
+      ctx.fillStyle = COR.papel;
+      ctx.fill();
+      ctx.beginPath();
+      for (const s of [-1, 1]) {
+        const f = a.linha + (s * a.espessura) / 2;
+        const [p, q] = a.eixo === 'x' ? [paraTela(v, a.inicio, f), paraTela(v, a.fim, f)] : [paraTela(v, f, a.inicio), paraTela(v, f, a.fim)];
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = COR.virtual;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
     } else {
       ctx.beginPath();
       ret(ctx, v, vao);
