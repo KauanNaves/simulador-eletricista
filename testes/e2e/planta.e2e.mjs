@@ -157,7 +157,24 @@ async function rodar(tag, viewport, toque) {
       return { cx, e: es.map((e) => `${e.de}>${e.ate}:${e.caminho.some((p) => p.y < 0) ? 'piso' : 'laje'}`), itens: s.estado().instalacao.pontos.map((p) => `${p.id}@${p.comodo}`) };
     });
     ok(f.e.some((k) => k.endsWith('piso')) && f.e.filter((k) => k.endsWith('laje')).length >= 3, `${tag}: conduíte da ilha pelo piso e os outros pela laje (${f.e.join(' ')} · ${f.itens.join(' ')})`);
+    // Direto pela parede: prumo, nivel longe, L, por baixo do quadro e de costas; a porta no meio manda para a laje.
+    const direto = await sim(() => {
+      const s = window.sim;
+      const n0 = s.estado().instalacao.caixas.length;
+      const pos = [[7.5, 40, 200], [7.5, 40, 480], [7.5, 110, 480], [7.5, 200, 420], [444, 40, 450], [456, 40, 450], [120, 40, 592.5], [290, 40, 592.5]];
+      for (const p of pos) s.colocar('tomada-10', ...p);
+      const cx = s.estado().instalacao.caixas.slice(n0).map((c) => c.id);
+      const liga = (de, ate) => {
+        s.conduite(de, [], ate, 20);
+        const e = s.estado().instalacao.eletrodutos.at(-1);
+        return `${e.caminho.some((p) => p.y >= 269) ? 'laje' : e.caminho.some((p) => p.y < 0) ? 'piso' : 'parede'}:${e.caminho.length}`;
+      };
+      return { n: cx.length, r: [liga('QD', cx[0]), liga(cx[0], cx[1]), liga(cx[1], cx[2]), liga(cx[2], cx[3]), liga(cx[4], cx[5]), liga(cx[6], cx[7])] };
+    });
+    ok(direto.n === 8 && direto.r.join(' ') === 'parede:2 parede:2 parede:2 parede:3 parede:2 laje:4', `${tag}: conduíte direto pela parede (${direto.r.join(' ')})`);
+    await sim(() => window.sim.posicionar(260, 330, 80, -14));
     await espera(400);
+    await foto('7-direto-pela-parede');
     // Embutido: o tubo da laje atravessa a face; menos de 1 cm fica para fora.
     const dorso = await sim(() => {
       const c = window.sim.cena.cena3d.getObjectByName('eletrica');

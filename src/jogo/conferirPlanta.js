@@ -2,9 +2,7 @@
 // Ponto que nao esta mais numa parede/laje valida sai (com a caixa e os eletrodutos dela); ponto que mudou de
 // comodo (ids dos comodos podem mudar) e atualizado; eletroduto que saia do quadro antigo (quadro mudou de lugar) sai.
 import { superficieEm, validarMarcacao, removerPonto } from './obra.js';
-import { QUADRO_ID, noDoQuadro, removerEletroduto } from './tracado.js';
-
-const mesmo = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.z - b.z) < 0.5;
+import { QUADRO_ID, pontaNoQuadro, removerEletroduto } from './tracado.js';
 
 /** Devolve { estado, pontosRemovidos: [id], eletrodutosRemovidos: [id], mudou }. */
 export function conferirPlanta(estado, fase) {
@@ -23,10 +21,9 @@ export function conferirPlanta(estado, fase) {
     }
   }
   const eletrodutosRemovidos = [];
-  const qd = fase.geometria.quadro ? noDoQuadro(fase) : null;
   for (const el of e.instalacao.eletrodutos) {
     const c = el.caminho || [];
-    const ruim = (el.de === QUADRO_ID && !mesmo(c[0], qd)) || (el.ate === QUADRO_ID && !mesmo(c[c.length - 1], qd));
+    const ruim = (el.de === QUADRO_ID && !pontaNoQuadro(c[0], fase)) || (el.ate === QUADRO_ID && !pontaNoQuadro(c[c.length - 1], fase));
     if (ruim) eletrodutosRemovidos.push(el.id);
   }
   for (const id of eletrodutosRemovidos) e = removerEletroduto(e, id);

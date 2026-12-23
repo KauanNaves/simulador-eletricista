@@ -57,13 +57,13 @@ describe('rota de obra (rodada 11)', () => {
     expect(boaPraticaNaParede(c)).toBeNull();
     expect(curvasDe(c)).toMatchObject({ curvas: 2, graus: 180, excede: false });
   });
-  it('duas caixas proximas na mesma parede e altura: horizontal direto; longe ou em outra altura: pela laje', () => {
+  it('caixas na mesma parede: horizontal direto na mesma altura (perto ou longe); em outra altura, um L pela parede', () => {
     const de = { x: 20, y: 120, z: 0, normal: PAREDE_N };
     expect(rotaObra(de, { x: 80, y: 122, z: 0, normal: PAREDE_N }, fase).map(xyz)).toEqual([[80, 122, 0]]);
     const longe = rotaObra(de, { x: 180, y: 120, z: 0, normal: PAREDE_N }, fase);
-    expect(longe.map(xyz)).toEqual([[20, 270, 0], [180, 270, 0], [180, 120, 0]]);
+    expect(longe.map(xyz)).toEqual([[180, 120, 0]]);
     const alta = rotaObra(de, { x: 80, y: 250, z: 0, normal: PAREDE_N }, fase);
-    expect(alta.map(xyz)).toEqual([[20, 270, 0], [80, 270, 0], [80, 250, 0]]);
+    expect(alta.map(xyz)).toEqual([[20, 250, 0], [80, 250, 0]]);
     expect(boaPraticaNaParede([de, ...alta])).toBeNull();
   });
   it('parede -> laje: sobe vertical e vai reto (diagonal) ate o ponto da laje', () => {

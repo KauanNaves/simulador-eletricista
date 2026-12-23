@@ -331,14 +331,15 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     const offL = r;
     const V = (x, y, z) => new THREE.Vector3(x * CM, y * CM, z * CM);
     const out = [];
+    const raioFechado = LAJE.raioQuinaDiametros * 2 * r * CM;
     const yLaje = pe + r * (LAJE.embutidoRaio + fundo * LAJE.fundoExtraRaio);
     caminho.forEach((p, i) => {
       const zona = zonaDe(p);
       const n = p.normal || { x: 0, y: 0, z: 0 };
       if (zona === 'laje') return void out.push({ v: V(p.x, yLaje, p.z), zona });
       if (zona === 'piso') return void out.push({ v: V(p.x, -0.25 * r, p.z), zona });
-      if (zona === 'parede') return void out.push({ v: V(p.x - n.x * rec, p.y, p.z - n.z * rec), zona });
-      if (zona === 'quina') return void out.push({ v: V(p.x - n.x * rec, yLaje, p.z - n.z * rec), zona: 'laje', raio: LAJE.raioQuinaDiametros * 2 * r * CM });
+      if (zona === 'parede') return void out.push({ v: V(p.x - n.x * rec, p.y, p.z - n.z * rec), zona, raio: raioFechado }); // a curva cabe no rasgo
+      if (zona === 'quina') return void out.push({ v: V(p.x - n.x * rec, yLaje, p.z - n.z * rec), zona: 'laje', raio: raioFechado });
       const yPlano = -0.25 * r;
       const saida = (viz) => {
         const s = Math.min(2 * raioCm, Math.abs(viz.y - p.y) / 2);
@@ -631,13 +632,19 @@ export function criarEletrica(fase, obra, { qualidade = null } = {}) {
     inst.eletrodutos.forEach((e) => {
       // O tubo entra pela orelha de cima (ou de baixo) da caixa: para na borda dela (caixa 4x2: ~5 cm de meia
       // altura), com a bucha; o rasgo vai ate a boca da caixa. Quadro e padrao: sai do topo.
-      const ponta = (no) => (no === QUADRO_ID || no === PADRAO_ID ? 0 : 5.2);
-      const aparar = [ponta(e.de), ponta(e.ate)];
+      // Pelo lado, a caixa 4x2 e mais estreita.
+      const ponta = (no, p, viz) => {
+        if (no === QUADRO_ID || no === PADRAO_ID) return 0;
+        const deLado = p.normal?.y === 0 && Math.abs(viz.y - p.y) < 5.5 && Math.hypot(viz.x - p.x, viz.z - p.z) > 5.5;
+        return deLado && inst.caixas.find((c) => c.id === no)?.tipo === '4x2' ? 3 : 5.2;
+      };
+      const cam = e.caminho;
+      const aparar = [ponta(e.de, cam[0], cam[1]), ponta(e.ate, cam.at(-1), cam.at(-2))];
       const { fundo, pista } = lugares.get(e.id);
       const visual = caminhoNaPista(e.caminho, pe, lateralDaPista(pista, LAJE.pistaCm)); // so desenho
       const alvo = { tipo: 'eletroduto', id: e.id };
       const quente = aquecidos.has(e.id);
-      rasgos(col, e.caminho, e.diametroMm, aparar.map((a) => (a ? 4.6 : 0)));
+      rasgos(col, e.caminho, e.diametroMm, aparar.map((a) => Math.max(0, a - 0.6)));
       rasgosLaje(col, visual, e.diametroMm, alvo, aparar.map((v) => (v ? 7.5 : 0)));
       canaletas(e.caminho, e.diametroMm);
       tubos(col, visual, e.diametroMm, quente ? mat.tuboQuente : mat.tuboParede, quente ? mat.tuboQuente : mat.tuboLaje, alvo, aparar, fundo);

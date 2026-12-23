@@ -2,6 +2,7 @@
 // Funcoes puras (sem three.js, sem DOM), em cm. O eletroduto fica em estado.instalacao.eletrodutos
 // no formato do motor ({ id, diametroMm, circuitos }) mais o tracado: { de, ate, caminho: [{x,y,z,normal}] }.
 import { superficieEm, encaixar, proximoId, idCaixa, PROFUNDIDADE_PISO_CM } from './obra.js';
+import { rotasPelaParede, alinharNaParede } from './rotaParede.js';
 import regras from '../../regras/regras.json';
 
 /** Regras da rota (regras.json -> obraCivil.tracado; VALIDACAO.md itens 96-103). */
@@ -20,7 +21,6 @@ export const DIAMETROS = Object.freeze([
 const ehLaje = (p) => p.normal?.y === -1;
 const ehPiso = (p) => p.normal?.y === 1;
 const mesmoPonto = (a, b) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.z - b.z) < 0.5;
-const eixoNormal = (n) => (n.x !== 0 ? 'x' : 'z');
 const comp = (p) => ({ x: p.x, y: p.y, z: p.z, normal: { ...p.normal } });
 const LAJE = { x: 0, y: -1, z: 0 };
 const PISO = { x: 0, y: 1, z: 0 };
@@ -85,16 +85,12 @@ function topoDe(p, fase) {
   return superficieEm(fase, p)?.topoCm ?? fase.peDireitoCm;
 }
 const ehParede = (p) => !ehLaje(p) && !ehPiso(p);
-const mesmoPlano = (a, b) => {
-  if (a.normal.x !== b.normal.x || a.normal.z !== b.normal.z) return false;
-  const eixo = eixoNormal(a.normal);
-  return Math.abs(a[eixo] - b[eixo]) < 0.5;
+/** O ponto e o no do quadro (em cima da caixa)? Dele o eletroduto so sai na vertical. */
+const ehQuadro = (p, fase) => {
+  const q = noDoQuadro(fase);
+  return !!q && mesmoPonto(p, q);
 };
-/** Duas posicoes de parede vizinhas: mesma parede, mesma altura e perto (horizontal direto vale). */
-export function vizinhasNaParede(a, b) {
-  if (!ehParede(a) || !ehParede(b) || !mesmoPlano(a, b)) return false;
-  return Math.abs(a.y - b.y) <= TRACADO.toleranciaMesmaAlturaCm && Math.hypot(a.x - b.x, a.z - b.z) <= TRACADO.horizontalMaxParedeCm;
-}
+const pelaParede = (a, b, fase) => (ehParede(a) && ehParede(b) ? rotasPelaParede(a, b, fase, { quadroA: ehQuadro(a, fase), quadroB: ehQuadro(b, fase) }) : []);
 
 // A laje e o contrapiso cobrem a casa toda (comodos e paredes): o trecho reto tem de ficar dentro dela.
 function dentroDaCasa(fase, x, z) {
@@ -122,10 +118,9 @@ const trocarUltimo = (pts, q) => [...pts.slice(0, -1), q];
 
 /**
  * Rotas possiveis de `de` ate `ate` (boa pratica de obra), ou null se nao ha rota. Cada rota: pontos depois de `de`.
- * Da caixa na parede o eletroduto sai vertical: sobe ate a laje (ou desce ate o contrapiso, quando a parede e um
- * balcao ou o destino esta no piso), anda reto na laje/contrapiso ate em cima (embaixo) do destino e desce
- * (sobe) vertical. Na parede nunca ha diagonal nem horizontal longo: so o horizontal curto entre caixas
- * vizinhas na mesma parede e altura (TRACADO.horizontalMaxParedeCm).
+ * Na mesma parede (ou de costas nela) vai direto por ela quando nada atrapalha (rotaParede.js): reto ou em "L", nunca
+ * na diagonal. Senao, sai vertical: sobe ate a laje (ou desce ate o contrapiso, quando a parede e um balcao ou o
+ * destino esta no piso), anda reto na laje/contrapiso ate em cima (embaixo) do destino e desce (sobe) vertical.
  */
 function rotasPossiveis(de, ate, fase) {
   const pe = fase.peDireitoCm;
@@ -155,7 +150,7 @@ function rotasPossiveis(de, ate, fase) {
     return piso(de, p1).map((m) => [...trocarUltimo(m, p1), fim]);
   }
   // parede -> parede
-  const ops = vizinhasNaParede(de, ate) ? [[fim]] : [];
+  const ops = pelaParede(de, ate, fase).map((r) => trocarUltimo(r, fim));
   if (baixo(de) || baixo(ate)) {
     // balcao: nao chega na laje, vai pelo contrapiso
     const p0 = pe_(de), p1 = pe_(ate);
@@ -239,12 +234,16 @@ export function iniciarTracado(estado, fase, noId, diametroMm) {
 }
 
 /**
- * Ponto clicado (ja na superficie) -> ponto de passagem. Piso e laje valem como estao. Na parede, so vale ali mesmo
- * se for vizinho na mesma parede e altura do ultimo ponto (horizontal curto); senao o clique escolhe por onde o
+ * Ponto clicado (ja na superficie) -> ponto de passagem. Piso e laje valem como estao. Na parede, vale ali mesmo se da
+ * para chegar por ela desde o ultimo ponto (no prumo ou no nivel dele, se quase); senao o clique escolhe por onde o
  * eletroduto passa: no alto daquela parede, na laje (ou no pe dela, no contrapiso, quando o caminho e pelo piso).
  */
 function passagemDe(fase, ultimo, alvo, pilar = false) {
-  if (!ehParede(alvo) || (!pilar && vizinhasNaParede(ultimo, alvo))) return alvo; // no pilar nao se rasga: laje ou piso
+  if (!ehParede(alvo)) return alvo;
+  if (!pilar && ehParede(ultimo)) { // no pilar nao se rasga: laje ou piso
+    const reto = alinharNaParede(ultimo, alvo);
+    if (pelaParede(ultimo, reto, fase).length) return reto;
+  }
   const pe = fase.peDireitoCm;
   const peloPiso = topoDe(alvo, fase) < pe - 0.5 || ehPiso(ultimo) || (ehParede(ultimo) && topoDe(ultimo, fase) < pe - 0.5);
   return peloPiso ? { x: alvo.x, y: -PROFUNDIDADE_PISO_CM, z: alvo.z, normal: { ...PISO } } : { x: alvo.x, y: pe, z: alvo.z, normal: { ...LAJE } };
@@ -291,6 +290,23 @@ export const curvasDoEletroduto = (eletroduto) => curvasDe(eletroduto.caminho ||
 /** Eletrodutos com curvas demais entre caixas (NBR 5410: mais de 3 de 90 graus pede caixa de passagem). */
 export const eletrodutosComCurvasDemais = (estado) => (estado.instalacao.eletrodutos || []).filter((e) => curvasDoEletroduto(e).excede);
 
+/** Eletroduto que sai por baixo do quadro: a ponta fica na borda de baixo (o no do quadro e a de cima). Muda o caminho. */
+function sairPorBaixo(caminho, fase) {
+  const H = fase.geometria.quadro?.alturaCm ?? 0;
+  for (const fimDoCaminho of [false, true]) {
+    const i = fimDoCaminho ? caminho.length - 1 : 0;
+    const q = caminho[i], v = caminho[fimDoCaminho ? i - 1 : 1];
+    if (!ehQuadro(q, fase) || Math.hypot(v.x - q.x, v.z - q.z) > TRACADO.toleranciaMesmaAlturaCm || v.y > q.y - H + 0.5) continue;
+    if (caminho.length > 2 && Math.abs(v.y - (q.y - H)) < 0.5) caminho.splice(i, 1);
+    else caminho[i] = { ...q, y: q.y - H };
+  }
+}
+/** Ponta de eletroduto gravado encostada no quadro (em cima ou embaixo)? */
+export function pontaNoQuadro(p, fase) {
+  const q = noDoQuadro(fase);
+  return !!q && !!p && (mesmoPonto(p, q) || mesmoPonto(p, { ...q, y: q.y - fase.geometria.quadro.alturaCm }));
+}
+
 /** Termina no no `noId` e grava o eletroduto. No invalido ou igual ao inicio: estado igual. */
 export function concluirTracado(estado, fase, tracado, noId) {
   if (!tracado || noId === tracado.de) return estado;
@@ -301,6 +317,7 @@ export function concluirTracado(estado, fase, tracado, noId) {
   if (!rota) return estado;
   const caminho = [...tracado.caminho, ...rota];
   if (!mesmoPonto(caminho[caminho.length - 1], fim)) caminho.push(fim);
+  sairPorBaixo(caminho, fase);
   const eletroduto = {
     id: proximoId(estado.instalacao.eletrodutos, 'E'),
     diametroMm: tracado.diametroMm,
