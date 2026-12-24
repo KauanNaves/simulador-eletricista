@@ -11,6 +11,7 @@ import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
 import { bancadaAtiva } from './bancada.js';
 import { danosDe, fraseDano, choqueNaPeca } from './danos.js';
+import { alimentacaoDoQuadro, listaDe } from './alimentacao.js';
 
 const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -274,6 +275,25 @@ function quadroManual(estado, fase, regras, add) {
     const nos = [...pente].filter(([, v]) => v.penteId === p.id).map(([borne]) => borne);
     if (!nos.length) add('aviso', `Quadro: o pente ${p.id} não está encaixado em nenhum disjuntor.`);
     else if (!nos.some((n) => cx.fixo(n))) add('incompleto', `Quadro: pente ${p.id} sem alimentação — ligue um rabicho da saída do geral (ou do DR) num dos bornes dele.`);
+  }
+  // Rodada 26: a distribuicao da fase do geral para os outros disjuntores (alimentacao.js).
+  const al = alimentacaoDoQuadro(estado, fase, regras);
+  for (const p of al.pentesNos2Polos) {
+    add('desarme', p.geral
+      ? `Quadro: o pente ${p.penteId} encaixou também no geral ${p.componenteId} e juntou os dois polos dele (${biQ ? 'F1 com F2' : 'fase com neutro'}): dá curto. Comece o pente no disjuntor seguinte e alimente-o com um rabicho da saída do ${p.componenteId}.`
+      : `Quadro: o pente monofásico ${p.penteId} juntou os dois polos do ${p.componenteId}: dá curto ou deixa o circuito sem tensão. ${biQ ? 'Use o pente bifásico.' : `Deixe o ${p.componenteId} fora do pente.`}`, { componenteId: p.componenteId });
+  }
+  if (al.antesDoGeral.length) {
+    const n = al.antesDoGeral.length > 1;
+    add('choque', `Quadro: ${listaDe(al.antesDoGeral)} ${n ? 'recebem' : 'recebe'} a fase sem passar pelo geral ${al.geral} — com o geral desligado ${n ? 'eles continuam energizados' : 'ele continua energizado'}. Tire a fase da saída (embaixo) do ${al.geral}, não da entrada.`, { componenteId: al.antesDoGeral[0] });
+  }
+  if (al.semFase.length) {
+    const n = al.semFase.length > 1;
+    const emUso = al.semFase.some((id) => q.ligacoes.some((l) => l.borne.startsWith(`dj:${id}:out`)));
+    add(emUso ? 'incompleto' : 'aviso', `Quadro: ${listaDe(al.semFase)} sem fase na entrada — leve um rabicho (jumper) da saída do geral${n ? ` ao ${al.semFase[0]} e siga de uma entrada à outra, ou encaixe um pente (barramento de fase) por cima delas` : ' (ou de um disjuntor vizinho já alimentado, pela entrada)'}.`, { componenteId: al.semFase[0] });
+  }
+  for (const f of al.finos) {
+    add('aquecimento', `Quadro: o rabicho ${f.fioId} (${mm2(f.secaoMm2)} = ${String(f.izA).replace('.', ',')} A) leva ${f.papel === 'fase' ? 'a fase' : 'o neutro'} de ${listaDe(f.disjuntores)} (${f.somaA} A somados) e só o geral de ${f.geralA} A o protege: pode esquentar sem nada desarmar. ${f.secaoIdealMm2 ? `Use ${mm2(f.secaoIdealMm2)} ou mais.` : 'Nenhuma bitola do jogo aguenta: use um geral menor ou divida em dois rabichos.'}`);
   }
   // Neutro de circuito com DR ligado fora do DR (o DR desarma assim que a carga liga).
   const drs = drsDosComponentes(estado, fase, regras);

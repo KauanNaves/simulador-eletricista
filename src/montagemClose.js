@@ -26,6 +26,7 @@ import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta
 import { fiosDaObra } from './jogo/montagem.js';
 import { criarRabicho, removerFio, resolverLivre, colocarBarramento, removerBarramento, colocarPente, removerPente, validarBarramento, moverBarramento, moverPente,
   colocarCanaleta, removerCanaleta, pentearFios } from './jogo/livre.js';
+import { alimentacaoDoQuadro } from './jogo/alimentacao.js';
 import { medirTensao, medirContinuidade, medirCorrente, detectar, noDaPonta, fioDaPontaId, opcoesMedicao } from './jogo/medicao.js';
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 
@@ -469,7 +470,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     const k = alvosDoItem(estado(), ui.onde === QUADRO ? { tipo: 'quadro' } : ui.onde === 'padrao' ? { tipo: 'padrao' } : { tipo: 'caixa', id: ui.onde })[0];
     return k ? `⚠ ${nomeDaPeca(estado(), k, regras)}: ${textoDano(estado(), k, regras).curto} · ` : '';
   };
-  const dicaAtual = (d) => (ui.dicaItem && performance.now() < ui.dicaItem.ate ? ui.dicaItem.texto : `${dicaDano()}${(ui.onde === QUADRO ? dicaQuadro : dicaCaixa)(d, ui)}`);
+  const dicaAtual = (d) => (ui.dicaItem && performance.now() < ui.dicaItem.ate ? ui.dicaItem.texto : `${dicaDano()}${ui.onde === QUADRO ? dicaQuadro(d, { ...ui, alimentacao: estado().modo === 'livre' && !d.tampa ? alimentacaoDoQuadro(estado(), fase, regras) : null }) : dicaCaixa(d, ui)}`);
 
   function botao(id) {
     const d = desc();
@@ -595,6 +596,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       return;
     }
     if (desc().tampa) return avisar('Abra a tampa para mexer no trilho.');
+    if (item.irPara === 'pente') return armar({ pente: { fases: ui.penteFases } }); // rodada 26: barramento de fase
     if (item.barramento) {
       // Rodada 16: o barramento vai em posicao livre no fundo; o fantasma segue o ponteiro e o toque prende.
       ui.armado = ui.armado?.chave === item.chave ? null : item;

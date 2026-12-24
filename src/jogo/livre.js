@@ -191,12 +191,13 @@ export function catalogoLivre(regras) {
       add({ id: `barramento:${tipo}:${furos}`, categoria: 'quadro', grupo: 'Barramentos (neutro azul, terra verde)', tipo: 'pecaQuadro', nome: `Barramento ${tipo === 'neutro' ? 'de neutro (azul)' : 'de terra (verde)'} ${furos} furos`, preco: precoBarramento({ tipo, furos }, regras), dados: { barramento: { tipo, furos } } });
     }
   }
+  // Rodada 26: o pente e o barramento de fase; fica junto dos outros barramentos (Kauan nao achou a peca).
+  for (const fases of [1, 2]) {
+    add({ id: `pente:${fases}`, categoria: 'quadro', grupo: 'Barramento de fase (pente), corta de 2 a 12 polos', tipo: 'pecaQuadro', nome: `Pente ${fases === 1 ? 'monofásico' : 'bifásico'} (barramento de fase)`, preco: L.precos.pentePorPolo[fases], unidade: '/polo', dados: { pente: { fases, polos: 4 } } });
+  }
   // Rodada 19: organizar o quadro (canaleta e tampa cega de reserva).
   add({ id: 'canaleta', categoria: 'quadro', grupo: 'Organização do quadro', tipo: 'pecaQuadro', nome: 'Canaleta para quadro', preco: L.precos.canaleta?.preco ?? 0, dados: { canaleta: true } });
   add({ id: 'cega', categoria: 'quadro', grupo: 'Organização do quadro', tipo: 'pecaQuadro', nome: 'Tampa cega (reserva de 1 módulo)', preco: L.precos.tampaCega ?? 0, dados: { cega: true } });
-  for (const fases of [1, 2]) {
-    add({ id: `pente:${fases}`, categoria: 'quadro', grupo: 'Pente (barramento de fase), corta de 2 a 12 polos', tipo: 'pecaQuadro', nome: `Pente ${fases === 1 ? 'monofásico' : 'bifásico'}`, preco: L.precos.pentePorPolo[fases], unidade: '/polo', dados: { pente: { fases, polos: 4 } } });
-  }
   for (const polos of [1, 2]) {
     for (const curva of ['B', 'C']) {
       for (const a of L.disjuntoresA) {
@@ -1236,7 +1237,10 @@ function calcularEnergia(estado, fase, regras, r) {
  * Devolve { grupo(no) -> raiz, mesmo(a, b), fixo(no) -> 'REDE:F'|'REDE:F2'|'REDE:N'|'TERRA'|null }.
  */
 export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } = {}) {
-  const { rede } = redeDoLivre(estado, fase, regras);
+  return conexoesDaRede(redeDoLivre(estado, fase, regras).rede, { chavesFechadas });
+}
+/** O mesmo, de uma rede pronta. Rodada 26: `abertas` = protecoes que ficam abertas (ids); `semFio` = como se o fio nao existisse. */
+export function conexoesDaRede(rede, { chavesFechadas = false, abertas = [], semFio = null } = {}) {
   const pai = new Map();
   const achar = (x) => {
     let r = x;
@@ -1249,8 +1253,9 @@ export function conexoesLivre(estado, fase, regras, { chavesFechadas = false } =
     if (ra !== rb) pai.set(ra, rb);
   };
   // A ligacao neutro-terra do padrao fica fora: no quadro, neutro e terra sao barras diferentes.
-  for (const c of rede.condutores) if (!c.aterramento && !c.aberto && !c.dano) unir(c.a, c.b);
-  if (chavesFechadas) for (const c of rede.chaves) unir(c.a, c.b);
+  for (const c of rede.condutores) if (!c.aterramento && !c.aberto && !c.dano && c.id !== semFio) unir(c.a, c.b);
+  const cortadas = new Set(abertas.length ? rede.protecoes.filter((p) => abertas.includes(p.id)).flatMap((p) => p.chaves) : []);
+  if (chavesFechadas) for (const c of rede.chaves) if (!cortadas.has(c.id)) unir(c.a, c.b);
   const fixos = new Map();
   for (const n of ['TERRA', 'REDE:N', ...(rede.fixos['REDE:F2'] !== undefined ? ['REDE:F2'] : []), 'REDE:F']) fixos.set(achar(n), n);
   return { grupo: achar, mesmo: (a, b) => achar(a) === achar(b), fixo: (n) => fixos.get(achar(n)) ?? null };

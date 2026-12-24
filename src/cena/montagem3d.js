@@ -16,7 +16,7 @@ import {
   quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, definirEtiqueta,
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
-  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento, derreterPeca,
+  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento, penteDin, derreterPeca,
 } from './pecas.js';
 import REGRAS from '../../regras/regras.json';
 
@@ -109,13 +109,12 @@ function criarComponente(c) {
 }
 const chaveComponente = (c) => JSON.stringify(c);
 
-let matPente = null, matPente2 = null, matFantasma = null, matRealce = null;
+let matPente = null, matFantasma = null, matRealce = null;
 function materiais() {
   matPente ??= new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.55 });
-  matPente2 ??= new THREE.MeshStandardMaterial({ color: 0x5a2e2b, roughness: 0.55 }); // pente bifasico (rodada 16)
   matFantasma ??= new THREE.MeshStandardMaterial({ color: 0xffd34d, roughness: 0.5, transparent: true, opacity: 0.45, depthWrite: false, emissive: 0x6b4d00 });
   matRealce ??= new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthTest: false });
-  return { matPente, matPente2, matFantasma, matRealce };
+  return { matPente, matFantasma, matRealce };
 }
 
 // ---------- rodada 19: fios organizados no quadro (caminho em L, chicote, canaleta, tampa cega) ----------
@@ -655,18 +654,35 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     // Pente: barramento isolado nas entradas. Obra guiada: do geral ate o ultimo componente. Livre (rodada 16): so os
     // pentes que o jogador encaixou (cada um da posicao dele, cortado no numero de polos).
     const livreQ = !!fqAtual()?.livre;
-    const faixas = livreQ ? (desc.pentes ?? []).map((p) => [p.posicao * 18 + 2, (p.posicao + p.polos) * 18 - 2, p.fases]) : desc.trilho.length ? [[POSICAO_GERAL * 18 + 4, Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18)) - 4, 1]] : [];
-    est.pentesObj = new Map();
-    faixas.forEach(([x1, x2, fases], i) => {
-      const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), fases === 2 ? materiais().matPente2 : mp);
+    est.pentesObj ??= new Map();
+    if (!livreQ && desc.trilho.length) {
+      const x1 = POSICAO_GERAL * 18 + 4, x2 = Math.max(...desc.trilho.map((t) => (t.posicao + t.largura) * 18)) - 4;
+      const pente = new THREE.Mesh(new THREE.BoxGeometry((x2 - x1) / 1000, 0.0032, 0.006), mp);
       pente.position.set(((x1 + x2) / 2) / 1000, (4.45 * CM), (TRILHO_ALTURA_CM + 2.4) * CM);
       qd.userData.referencia.add(pente);
       est.extras.push(pente);
-      if (livreQ && desc.pentes?.[i]) {
-        pente.userData.pecaQuadro = { tipo: 'pente', id: desc.pentes[i].id };
-        est.pentesObj.set(desc.pentes[i].id, pente);
+    }
+    // Rodada 26: no Livre o pente e peca de verdade (barra e dentes a mostra); antes ficava dentro do corpo do disjuntor.
+    const vivosP = new Set();
+    for (const p of livreQ ? desc.pentes ?? [] : []) {
+      const chaveP = `${p.fases}:${p.polos}`;
+      let obj = est.pentesObj.get(p.id);
+      if (!obj || obj.userData.chavePente !== chaveP) {
+        obj?.parent?.remove(obj);
+        obj = penteDin({ fases: p.fases, polos: p.polos });
+        obj.userData.chavePente = chaveP;
+        obj.userData.pecaQuadro = { tipo: 'pente', id: p.id };
+        qd.userData.referencia.add(obj);
+        est.pentesObj.set(p.id, obj);
       }
-    });
+      obj.position.set(p.posicao * MODULO_DIN_CM * CM, 0, TRILHO_ALTURA_CM * CM);
+      vivosP.add(p.id);
+    }
+    for (const [id, obj] of [...est.pentesObj]) {
+      if (vivosP.has(id)) continue;
+      obj.parent?.remove(obj);
+      est.pentesObj.delete(id);
+    }
     // Barramentos: no Livre os do QDC somem (vem vazio) e entram os avulsos do jogador, na posicao escolhida.
     qd.userData.barraNeutro.visible = !livreQ;
     qd.userData.barraTerra.visible = !livreQ;
@@ -1187,9 +1203,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         p = barramento(peca.barramento);
         p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
       } else {
-        const w = peca.pente.polos * 18 - 4;
-        p = new THREE.Mesh(new THREE.BoxGeometry(w / 1000, 0.0032, 0.006), valido ? mf : mr);
-        p.userData.meioMm = w / 2 + 2;
+        p = penteDin(peca.pente);
+        p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
       }
       p.userData.chaveFantasma = chave;
       est.quadro.userData.referencia.add(p);
@@ -1197,7 +1212,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     }
     const f = est.fantasmaPeca;
     if (peca.barramento) f.position.set((onde.x / 10) * CM, (onde.y / 10 + 0.85) * CM, -0.7 * CM);
-    else f.position.set((onde * 18 + f.userData.meioMm) / 1000, 4.45 * CM, (TRILHO_ALTURA_CM + 2.6) * CM);
+    else f.position.set(onde * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 0.2) * CM);
   }
   /** Rodada 16 (e2e): ponto (mm, referencial do trilho, y = linha dos furos) do fundo do quadro na tela (px do cliente). */
   function telaDoQuadro(xMm, yMm) {

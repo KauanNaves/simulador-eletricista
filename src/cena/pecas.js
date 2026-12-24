@@ -64,6 +64,7 @@ function M() {
     brancoFosco: std(0xe6e5e0, 0.55),
     cinzaClaro: std(0xd6d6d2, 0.5),
     cinzaEscuro: std(0x34373b, 0.55),
+    vinho: std(0x6b2f2b, 0.55), // isolacao do pente bifasico
     preto: std(0x1c1d20, 0.5),
     alavancaDR: std(0x3a6db0, 0.45),
     botaoTeste: std(0xf2c11a, 0.45),
@@ -71,6 +72,7 @@ function M() {
     parafuso: std(0xcfd2d5, 0.28, 1),
     latao: std(0xc9a24a, 0.32, 1),
     cobre: std(0xd07a3e, 0.3, 1),
+    cobreFosco: std(0xd98247, 0.55, 0.15), // dentes do pente: metal puro fica preto sem reflexo
     terra: std(0x1f9a49, 0.45),
     neutro: std(0x2563c9, 0.45),
     janelaLigado: new THREE.MeshBasicMaterial({ color: 0xd8302a }),
@@ -402,6 +404,25 @@ export function dps({ kA = 20 } = {}) {
 }
 
 // ---------------- barramentos ----------------
+
+/**
+ * Rodada 26: pente (barramento de fase) por cima das entradas: barra isolada com um dente de cobre por polo, que desce
+ * no furo do borne, na frente do fio. Origem no comeco do 1o modulo, na altura do encaixe (como encaixarNoQuadro).
+ * fases 2: isolacao cor de vinho e a marca F1/F2 alternada na frente da barra.
+ */
+export function penteDin({ fases = 1, polos = 4 } = {}) {
+  return peca('penteDin', { fases, polos }, (c, m) => {
+    const L = MODULO_DIN_CM * polos;
+    const isolacao = fases === 2 ? m.vinho : m.cinzaEscuro;
+    c.cx(isolacao, [0.08, L - 0.08], [ALT_CORPO + 0.65, ALT_CORPO + 1.45], [2.66, 3.46], 0.08);
+    for (let p = 0; p < polos; p++) {
+      const x = (p + 0.5) * MODULO_DIN_CM;
+      c.cx(m.cobreFosco, [x - 0.24, x + 0.24], [ALT_CORPO - 0.18, ALT_CORPO + 0.7], [2.7, 2.92]);
+      if (fases === 2) c.cx(p % 2 ? m.vermelhoFerramenta : m.preto, [x - 0.3, x + 0.3], [ALT_CORPO + 0.9, ALT_CORPO + 1.2], [3.46, 3.47]);
+    }
+    return { extra: { fases, polos } };
+  });
+}
 
 /**
  * Rodada 16: bornes do padrao de entrada (caixa de medicao aberta): disjuntor do padrao com o borne de saida (F),
@@ -1552,6 +1573,8 @@ export const CATALOGO_PECAS = [
   { nome: 'Disjuntor 2P C32', criar: () => disjuntorDin({ polos: 2, correnteA: 32 }) },
   { nome: 'DR bipolar 40 A 30 mA', criar: () => drBipolar() },
   { nome: 'DPS 20 kA', criar: () => dps() },
+  { nome: 'Pente monofasico 4 polos', criar: () => penteDin({ fases: 1, polos: 4 }) },
+  { nome: 'Pente bifasico 4 polos', criar: () => penteDin({ fases: 2, polos: 4 }) },
   { nome: 'Barramento de terra', criar: () => barramento({ tipo: 'terra' }) },
   { nome: 'Barramento de neutro', criar: () => barramento({ tipo: 'neutro' }) },
   { nome: 'Quadro aberto', criar: () => quadroDistribuicao() },

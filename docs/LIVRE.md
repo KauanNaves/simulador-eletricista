@@ -254,8 +254,7 @@ poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` iten
   — a casa abre com o **quadro desligado** e o aviso "O quadro agora é todo manual: refaça as ligações".
 - **Simplificação**: **sem ponteira (terminal tubular)** — o fio do jogo é sólido (rígido), que vai direto no borne; o
   contato não piora sem ela.
-- **Limitações**: posição do barramento em passos de 5 mm e só no plano do fundo; o pente não tem dentes desenhados (barra
-  sobre as entradas; o bifásico é cor de vinho); pente e barramento saem pelo botão (o último), não pela Remover da mira.
+- **Limitações**: posição do barramento em passos de 5 mm e só no plano do fundo; pente e barramento saem pelo botão (o último), não pela Remover da mira.
 
 ## Arsenal (rodada 16)
 "Também verifique se tem algum componente faltando no arsenal." Regras: `VALIDACAO.md` itens 129–133; preços em
@@ -496,3 +495,20 @@ Coloque uma porta para que o jogador não fique tão preso, deixe a opção de a
   avisa o que vai junto e o 2º, no mesmo item em até 4 s, tira.
 - A mira identifica as peças do quadro por `userData.pecaQuadro`. No close, "Tirar emenda" age no conector em foco; "Tirar
   barramento" e "Tirar pente", na peça tocada por último.
+
+## Distribuição da fase: geral → outros disjuntores (rodada 26)
+Pergunta do Kauan: "a fase monofásica passa pelo geral e é distribuída para os outros disjuntores, como faço isso? Não temos
+nenhum barramento de fase". As peças já existiam (pente e rabicho, rodadas 13 e 16), mas estavam escondidas. Regras:
+`VALIDACAO.md` itens 231–234. Só no Livre.
+
+- **Como ligar**: *jumper* = rabicho da saída 1 do geral à entrada do 1º disjuntor e de uma entrada à outra (2 fios por
+  borne); ou *pente* por cima das entradas, começando **depois** do geral 2P, com um rabicho da saída do geral num borne dele.
+- **Achar a peça**: aba Barramento do close tem **Fase (pente)** primeiro (`irPara: 'pente'`), a aba virou **Pente (fase)**,
+  o botão do quadro é **Rabicho/jumper…** e, no Material, o pente vem junto dos barramentos.
+- **3D**: `penteDin({ fases, polos })` em `pecas.js` (barra isolada e um dente de cobre por polo). Antes a barra ficava dentro
+  do corpo dos disjuntores e não aparecia. A Obra guiada (pente automático) não mudou.
+- **Avisos**: `src/jogo/alimentacao.js` (puro) → `alimentacaoDoQuadro(estado, fase, regras)` = `{ geral, semFase,
+  antesDoGeral, pentesNos2Polos, finos }`, usado pela Inspeção (`quadroManual`) e pela dica do close (`dicaAlimentacao`).
+  Usa `conexoesDaRede(rede, { chavesFechadas, abertas, semFio })` (`livre.js`): a mesma união de nós com proteções abertas ou
+  sem um fio.
+- **Testes**: `testes/alimentacao.test.js`.

@@ -383,3 +383,12 @@ Pedido do Kauan: "melhora as passagens, às vezes dá para passar ele reto, mas 
 228. **Quando não dá**, continua pela laje (ou pelo piso, no balcão): porta, janela, passagem, quadro, pilar ou outra parede no meio do caminho.
 229. **Quadro**: o conduíte sai na vertical, **por cima ou por baixo**, o que der menos caminho (antes, só por cima). Para uma caixa ao lado, anda **15 cm** e vira. **Caixas de costas** na mesma parede (uma em cada cômodo): atravessa a parede.
 230. **Clique na parede durante o traçado**: vale **ali mesmo** se der para chegar pela parede desde o último ponto; a até 5 cm do prumo ou do nível, alinha sozinho. Em outra parede, continua virando um ponto na laje.
+
+## Distribuição da fase no quadro (24/12) — a validar pelo Kauan
+
+Pedido do Kauan: distribuir a fase do geral para os outros disjuntores. Lógica em `src/jogo/alimentacao.js`; testes em `testes/alimentacao.test.js`.
+
+231. **Disjuntor, DR ou DDR sem fase na entrada**: a Inspeção diz quais são e como resolver (jumper ou pente). É pendência se já tem fio na saída; senão, só aviso.
+232. **Fase antes do geral**: disjuntor que recebe a fase sem passar pelo geral (jumper ou pente saindo da **entrada** dele) = **choque**, porque continua energizado com o geral desligado. Um disjuntor que alimenta o próprio geral não conta.
+233. **Pente monofásico em cima do geral 2P** (ou de outra peça de 2 polos) junta os dois polos: fase com neutro (ou F1 com F2) = **curto**. O pente começa no disjuntor seguinte.
+234. **Bitola do jumper**: certa se o fio aguenta a corrente do **geral** ou a **soma dos disjuntores** que ele alimenta (eles desarmam antes de o fio passar do limite). Ex.: geral C40 e três C10 (30 A): 2,5 mm² (24 A) não serve, 4 mm² (32 A) serve. Vale para a fase e para o neutro. A validar: aceitar a soma dos disjuntores com derivação no caminho, ou exigir sempre a bitola do geral.

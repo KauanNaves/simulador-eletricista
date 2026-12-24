@@ -106,7 +106,7 @@ export function paginasGuia(regras) {
       { linhas: ['Emenda só dentro de caixa: dentro do conduíte o fio passa inteiro.', `No máximo ${regras.montagem.emendas.maxEmendasPorCaixa} emendas por caixa.`, `Conector de alavanca: descasque de ${regras.montagem.decape.idealMinMm} a ${regras.montagem.decape.idealMaxMm} mm. Emenda torcida: torça bem e passe fita.`] },
     ] },
     { id: 'quadro', titulo: 'Quadro (QDC)', secoes: [
-      { linhas: ['Geral 2P na entrada; neutro na barra azul, terra na barra verde.', 'A fase chega aos disjuntores pelo pente ou por rabicho; um disjuntor por circuito.', 'Etiquete cada disjuntor com o circuito (ex.: ILUM, TUG COZ, CHUV).', `Padrão de entrada: disjuntor de ${regras.livre.padrao.disjuntorA} A da concessionária.`] },
+      { linhas: ['Geral 2P na entrada; neutro na barra azul, terra na barra verde.', 'Um disjuntor por circuito. A fase sai do geral e chega aos outros de dois jeitos:', 'Jumper: rabicho da saída 1 do geral à entrada do 1º disjuntor e de uma entrada à outra (até 2 fios por borne).', 'Pente (barramento de fase): encaixa por cima das entradas, fora do geral 2P; um rabicho do geral alimenta todos.', 'O jumper tem que aguentar a corrente do geral, ou a soma dos disjuntores que ele alimenta.', 'Etiquete cada disjuntor com o circuito (ex.: ILUM, TUG COZ, CHUV).', `Padrão de entrada: disjuntor de ${regras.livre.padrao.disjuntorA} A da concessionária.`] },
     ] },
   ];
 }
@@ -238,7 +238,7 @@ export function cartaoAjuda(regras, d) {
     case 'barramento':
       return c(`Barramento ${d.id} · ${d.tipoBarra === 'terra' ? 'terra (verde)' : 'neutro (azul)'} · ${d.furos} furos`, [d.tipoBarra === 'terra' ? 'Junta os terras dos circuitos e o terra que vem da haste.' : 'Junta os neutros dos circuitos e o neutro que vem do geral.', 'Vira neutro ou terra pelo que se liga nele: a cor tem que bater.'], 'quadro');
     case 'pente':
-      return c(`Pente ${d.fases === 2 ? 'bifásico' : 'monofásico'} · ${d.polos} polos`, ['Leva a fase às entradas dos disjuntores vizinhos.', 'Precisa de um fio ou rabicho de alimentação num dos bornes.'], 'quadro');
+      return c(`Pente ${d.fases === 2 ? 'bifásico' : 'monofásico'} · ${d.polos} polos`, ['É o barramento de fase: leva a fase às entradas dos disjuntores vizinhos.', 'Precisa de um fio ou rabicho de alimentação num dos bornes.'], 'quadro');
     case 'borne':
       return c(`Borne ${d.rotulo}`, [d.texto ?? 'Ponto de ligação: descasque, ligue e aperte.'], d.pagina ?? 'quadro');
     default:

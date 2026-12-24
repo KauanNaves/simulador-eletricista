@@ -6,6 +6,7 @@
 import { QUADRO, GERAL_ETIQUETA, MODULOS, QUADRO_PADRAO } from '../jogo/montagem.js';
 import { NOME_PONTO } from '../jogo/obra.js';
 import { larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
+import { dicaAlimentacao } from '../jogo/alimentacao.js';
 
 export { descreverCaixa, descreverQuadro, textoEtiqueta, opcoesEtiqueta, rotuloBorne, larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
 
@@ -77,7 +78,7 @@ export const CATEGORIAS_QUADRO = Object.freeze([
  * filtro: { categoria: 'disjuntor'|'dr'|'idr'|'dps', polos: 1|2, curva: 'B'|'C' }.
  */
 /** Rodada 16 (Livre): o QDC vem vazio; o inventario do close tambem tem barramentos avulsos e o pente cortavel. */
-export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente' }, { id: 'organizar', nome: 'Organizar' }]);
+export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente (fase)' }, { id: 'organizar', nome: 'Organizar' }]);
 const real2 = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C', penteFases = 1, pentePolos = 4 } = {}) {
   const cat = regras.montagem.catalogo.quadro;
@@ -85,7 +86,9 @@ export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, c
   let r = [];
   if (categoria === 'barramento') {
     const P = regras.livre.precos.barramento;
-    return ['neutro', 'terra'].flatMap((tipo) => [8, 12].map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })));
+    const fase = { chave: 'barramento-fase', irPara: 'pente', nome: 'Fase (pente)', preco: regras.livre.precos.pentePorPolo[penteFases], precoTexto: `${real2(regras.livre.precos.pentePorPolo[penteFases])}/polo` };
+    // Rodada 26: o barramento de fase e o pente; o item leva para a aba dele (fases e polos).
+    return [fase, ...['neutro', 'terra'].flatMap((tipo) => [8, 12].map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })))];
   }
   if (categoria === 'organizar') {
     // Rodada 19: tampa cega (reserva de 1 modulo, vai no trilho como um disjuntor) e a canaleta (toque instala).
@@ -310,12 +313,14 @@ export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {})
 }
 
 /** Uma linha: o que fazer agora no quadro. */
-export function dicaQuadro(desc, { ferramenta = 'mao', selecionado = null } = {}) {
+export function dicaQuadro(desc, { ferramenta = 'mao', selecionado = null, alimentacao = null } = {}) {
   if (!desc.trilho.length) return 'Arraste um disjuntor (ou o DR) da barra de baixo até o trilho.';
   if (desc.barramentos && !desc.barramentos.length && !selecionado) return 'QDC vazio: em Barramento, escolha o de neutro (azul) e o de terra (verde) e toque no fundo do quadro.';
   if (desc.tampa) return 'Tampa fechada ✓ — volte (Esc) e conclua a etapa.';
   const r = dicaFios(desc, { ferramenta, selecionado }, () => null, 'na saída (embaixo) do disjuntor ou num furo da barra');
   if (r) return r;
+  const fase = dicaAlimentacao(alimentacao); // rodada 26 (Livre): a fase ainda nao chega em todos os disjuntores
+  if (fase) return fase;
   const semEtiqueta = desc.trilho.find((t) => t.circuitos.length && !t.etiqueta);
   if (semEtiqueta) return ferramenta === 'etiqueta' ? 'Toque no disjuntor para escolher a etiqueta.' : 'Pegue a Etiqueta e toque em cada disjuntor para identificar o circuito.';
   return 'Tudo ligado: toque em Fechar tampa.';
@@ -396,7 +401,7 @@ export function botoesRabicho(desc, { livre = false } = {}) {
   if (!livre || desc.fixado || desc.padrao || (desc.onde === QUADRO && desc.tampa)) return [];
   const tem = (desc.fios ?? []).some((k) => k.rabicho);
   // Rodada 19: "Rabicho" abre o seletor (bitola, cor e comprimento); o fio da barra deixou de mandar.
-  return [{ id: 'rabicho', texto: 'Rabicho…', ativo: true }, ...(tem ? [{ id: 'remover-rabicho', texto: 'Tirar rabicho', ativo: true }] : [])];
+  return [{ id: 'rabicho', texto: desc.onde === QUADRO ? 'Rabicho/jumper…' : 'Rabicho…', ativo: true }, ...(tem ? [{ id: 'remover-rabicho', texto: 'Tirar rabicho', ativo: true }] : [])];
 }
 
 /**
