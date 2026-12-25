@@ -22,7 +22,7 @@ export function rotuloCurto(item) {
   if (item.tipo === 'eletroduto') return item.nome.match(/([\d/]+")/)?.[1] ?? `Ø${d.diametroMm}`;
   if (item.tipo === 'componente') return item.dados.tipo === 'dps' ? 'DPS' : item.nome.replace('DR ', 'DR').replace(' A', 'A');
   if (item.tipo === 'ferramenta') return item.nome.split(' ')[0];
-  return { 'tomada-10': 'T 10A', 'tomada-20': 'T 20A', 'interruptor-simples': 'Int.', 'interruptor-paralelo': 'Paral.', 'luz-teto': 'Luz', arandela: 'Arand.', chuveiro: 'Chuv.', 'caixa-4x2': '4×2', 'caixa-4x4': '4×4', 'caixa-octogonal': 'Oct.' }[d.chave] ?? item.nome;
+  return { 'tomada-10': 'T 10A', 'tomada-20': 'T 20A', 'interruptor-simples': 'Int.', 'interruptor-paralelo': 'Paral.', 'interruptor-intermediario': 'Interm.', 'interruptor-duplo': '2 S', 'interruptor-tomada': 'S+T10', 'tomada-dupla': '2T 10A', 'luz-teto': 'Luz', arandela: 'Arand.', chuveiro: 'Chuv.', 'caixa-4x2': '4×2', 'caixa-4x4': '4×4', 'caixa-octogonal': 'Oct.' }[d.chave] ?? d.curto ?? item.nome;
 }
 
 /**

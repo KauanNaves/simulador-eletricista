@@ -6,6 +6,7 @@
 // mostra a carga de F1 e F2. "Importar do quadro" cria linhas a partir do que esta ligado em cada disjuntor.
 // E so sugestao: nada aqui trava o jogo. O caderno fica fora do estado do jogo (o Ctrl+Z nao mexe nele).
 import { circuitosLivres, dadosChuveiro, dadosFornecimento } from './livre.js';
+import { correnteDaTomada } from './aparelhos.js';
 import { montagemDe } from './montagem.js';
 import { idCaixa } from './obra.js';
 import { etiquetaDe } from './etiquetas.js';
@@ -281,7 +282,11 @@ export function circuitosDoQuadro(estado, fase, regras) {
       const mod = m.caixas[idCaixa(pid)]?.modulo;
       if (!mod) continue;
       if (mod.tipo === 'bocal' || mod.tipo === 'plafon') cargas.push({ tipo: 'luz', nome: 'Lâmpada', potenciaW: Number(mod.potenciaW) || regras.livre.cargas.lampadaW });
-      else if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla') cargas.push({ tipo: 'tomada', nome: `Tomada ${mod.correnteA ?? 10} A`, potenciaW: regras.livre.cargas.tugVA, tomadaA: Number(mod.correnteA) || 10 });
+      else if (c.tomadas[pid]) {
+        // Rodada 27: conjunto = um ponto de tomada; vale a maior corrente entre as tomadas deste circuito.
+        const tomadaA = Math.max(...c.tomadas[pid].map((k) => correnteDaTomada(mod, regras, k)));
+        cargas.push({ tipo: 'tomada', nome: `Tomada ${tomadaA} A`, potenciaW: regras.livre.cargas.tugVA, tomadaA });
+      }
       else if (mod.tipo === 'chuveiro') {
         const ch = dadosChuveiro(mod, regras);
         cargas.push({ tipo: 'chuveiro', nome: `Chuveiro ${ch.tensaoV} V`, potenciaW: ch.potenciaW });

@@ -13,6 +13,7 @@ import { sincronizarComprimentos } from './circuitos.js';
 import { distribuirCircuitos, fiosPuxados } from './fios.js';
 import { distanciasAoQuadro } from './tracado.js';
 import { nomeCircuito, nomePonto, num } from '../../motor/util.js';
+import { MODULOS_CONJUNTOS, cabeNaCaixa, partesDoModulo, temTecla } from './conjuntos.js';
 
 export const QUADRO = 'quadro'; // `onde` das pontas que chegam no quadro
 export const GERAL_ETIQUETA = 'geral';
@@ -94,7 +95,7 @@ export const MODULOS = Object.freeze({
     nome: 'Interruptor + tomada',
     bornes: [
       { nome: 'L', rotulo: 'L', papel: 'chave', pos: { x: -8, y: 20 } }, { nome: 'R', rotulo: '↑', papel: 'chave', pos: { x: 8, y: 20 } },
-      { nome: 'F', rotulo: 'L', papel: 'fase', pos: { x: -9, y: -10 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: -10 } }, { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 0, y: -22 } },
+      { nome: 'F', rotulo: 'F', papel: 'fase', pos: { x: -9, y: -10 } }, { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 9, y: -10 } }, { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 0, y: -22 } },
     ],
   },
   'interruptor-duplo': {
@@ -137,12 +138,14 @@ export const MODULOS = Object.freeze({
       { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 0, y: 20 } },
     ],
   },
+  // Rodada 27: conjuntos de teclas e tomadas no 4x2 e no 4x4 (receitas em conjuntos.js).
+  ...MODULOS_CONJUNTOS,
 });
 /** Rodada 16: modulos que so existem no Livre (a Obra guiada e o catalogo da montagem nao mudam). */
-export const MODULOS_SO_LIVRE = Object.freeze(new Set(['interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha']));
+export const MODULOS_SO_LIVRE = Object.freeze(new Set(['interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', ...Object.keys(MODULOS_CONJUNTOS)]));
 export const TIPOS_MODULO = Object.freeze(Object.keys(MODULOS).filter((t) => !MODULOS_SO_LIVRE.has(t)));
 const CORRENTES_TOMADA = [10, 20];
-const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', 'chuveiro']);
+const COM_ESPELHO = new Set(['tomada', 'interruptor-simples', 'interruptor-paralelo', 'interruptor-intermediario', 'tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', 'cego', 'pulsador', 'campainha', 'chuveiro', ...Object.keys(MODULOS_CONJUNTOS)]);
 export const temEspelho = (tipoModulo) => COM_ESPELHO.has(tipoModulo);
 
 // Componentes do trilho. largura em modulos DIN (18 mm).
@@ -459,6 +462,12 @@ export function posicaoBorne(estado, borne) {
 }
 
 // ---------- etapa 7: modulos ----------
+/** Contatos de cada tecla do modulo: [[ [ids dos bornes do polo 1], [do polo 2]? ], ...] (pulsador: uma tecla so). */
+function contatosDoModulo(modulo, bornes) {
+  const id = (nome) => bornes.find((b) => b.nome === nome)?.id;
+  if (!temTecla(modulo)) return [[bornes.filter((b) => b.papel === 'chave').map((b) => b.id)]];
+  return partesDoModulo(modulo).filter((q) => q.tecla).map((q) => [...new Set(q.bornes.map((b) => b.polo))].map((polo) => q.bornes.filter((b) => b.polo === polo).map((b) => id(b.nome))));
+}
 function normalizarModulo(modulo) {
   const tipo = typeof modulo === 'string' ? modulo : modulo?.tipo;
   if (!MODULOS[tipo]) return null;
@@ -471,7 +480,7 @@ function normalizarModulo(modulo) {
 export function colocarModulo(estado, cx, modulo) {
   if (!(estado.instalacao.caixas || []).some((c) => c.id === cx)) return estado;
   const novo = normalizarModulo(modulo);
-  if (!novo) return estado;
+  if (!novo || !cabeNaCaixa(novo, estado.instalacao.caixas.find((c) => c.id === cx).tipo)) return estado;
   const atual = caixaDe(estado, cx).modulo;
   if (atual && atual.tipo === novo.tipo && atual.correnteA === novo.correnteA) return estado;
   return comCaixa(estado, cx, (c) => ({ ...c, modulo: novo, ligacoes: soEmendas(c.ligacoes), fixado: false, espelho: false }));
@@ -937,7 +946,8 @@ export function verificarMontagem(estado, fase, regras) {
       add('incompleto', alvo, 'montagem_modulo', `${lugar}: a caixa ficou sem módulo, só com as pontas de fio.`);
       continue;
     }
-    if (!(modulosOk[ponto.tipo] ?? []).includes(c.modulo.tipo)) {
+    // No Livre qualquer modulo serve em qualquer caixa (o ponto segue o modulo); o pedido e so da Obra guiada.
+    if (estado.modo !== 'livre' && !(modulosOk[ponto.tipo] ?? []).includes(c.modulo.tipo)) {
       add('incompleto', alvo, 'montagem_modulo', `${lugar}: foi montado o módulo "${MODULOS[c.modulo.tipo].nome}" na caixa — este ponto pede ${(modulosOk[ponto.tipo] ?? []).map((t) => `"${MODULOS[t]?.nome ?? t}"`).join(' ou ')}.`);
       continue;
     }
@@ -973,10 +983,14 @@ export function verificarMontagem(estado, fase, regras) {
     if (bornes.some((b) => b.papel === 'terra') && terraSolto && !nosTerras.some((p) => p.funcao === 'terra')) {
       add('choque', alvo, 'montagem_terra', `${lugar}: o terra chegou na caixa mas não foi ligado no borne de terra (PE).`);
     }
-    // Interruptor: neutro nao passa por ele; fase de um lado e neutro do outro e curto ao ligar.
-    if (nasChaves.some((p) => p.funcao === 'neutro')) {
+    // Interruptor: neutro nao passa por ele; fase e neutro no MESMO contato fecham curto ao ligar. Rodada 27: cada tecla
+    // do conjunto e cada polo do bipolar sao contatos separados; o bipolar pode cortar a fase e o neutro juntos.
+    const contatos = contatosDoModulo(c.modulo, bornes).map((polos) => polos.map((ids) => ids.flatMap((id) => porBorne.get(id) ?? [])));
+    const temN = (ps) => ps.some((p) => p.funcao === 'neutro');
+    const temF = (ps) => ps.some((p) => p.funcao === 'fase');
+    if (contatos.some((polos) => polos.some((ps) => temN(ps) && (polos.length < 2 || temF(ps) || !polos.some((k) => k !== ps && k.some((p) => vivo(p.funcao))))))) {
       add('fora_da_norma', alvo, 'montagem_interruptor', `${lugar}: o neutro foi ligado no interruptor — o interruptor corta a fase (retorno), nunca o neutro.`);
-      if (nasChaves.some((p) => p.funcao === 'fase')) add('desarme', alvo, 'montagem_curto', `${lugar}: fase e neutro nos bornes do interruptor — ao ligar, fecha um curto e o disjuntor desarma.`);
+      if (contatos.flat().some((ps) => temN(ps) && temF(ps))) add('desarme', alvo, 'montagem_curto', `${lugar}: fase e neutro nos bornes do interruptor — ao ligar, fecha um curto e o disjuntor desarma.`);
     }
     // Luz comandada: o centro do bocal recebe o retorno; a fase direto deixa a luz sempre acesa.
     const comandada = inst.pontos.some((k) => k.tipo === 'interruptor' && k.comandaId === ponto.id);

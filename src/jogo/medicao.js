@@ -79,11 +79,15 @@ export const LEGENDA_TESTADOR = Object.freeze({
   '000': { id: 'sem-energia', texto: 'sem energia' },
 });
 
-/** Testador de tomada: { leds: [bool, bool, bool], padrao: '110', id, texto, tensaoV, tensaoTexto ('127 V' | '220 V' | '') }. */
-export function testarTomada(med, pontoId, opcoes) {
+/**
+ * Testador de tomada: { leds: [bool, bool, bool], padrao: '110', id, texto, tensaoV, tensaoTexto ('127 V' | '220 V' | '') }.
+ * bornes (rodada 27): nomes dos bornes da tomada testada num conjunto (aparelhos.tomadasDoModulo: { F: 'F2', N: 'N2', PE: 'PE2' }).
+ */
+export function testarTomada(med, pontoId, opcoes, bornes = null) {
   const o = cfg(opcoes);
   const cx = idCaixa(pontoId);
-  const d2 = (a, b) => diferencaV(med, `mod:${cx}:${a}`, `mod:${cx}:${b}`);
+  const no = (n) => `mod:${cx}:${bornes?.[n] ?? n}`;
+  const d2 = (a, b) => diferencaV(med, no(a), no(b));
   const leds = LEDS_TESTADOR.map(({ par: [a, b] }) => (d2(a, b) ?? 0) >= o.limiteLedV);
   const padrao = leds.map((l) => (l ? '1' : '0')).join('');
   const d = LEGENDA_TESTADOR[padrao] ?? { id: 'ligacao-errada', texto: 'ligação errada' };

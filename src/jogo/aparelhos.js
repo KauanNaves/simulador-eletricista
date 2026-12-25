@@ -2,10 +2,11 @@
 // benjamim/extensao e as contas de corrente. Logica pura, sem DOM. Dados: regras.livre.aparelhos.
 //
 // energia.aparelhos[chave] = id do aparelho (true = generico dos saves antigos). A chave diz a tomada:
-//   'p3'     a tomada do ponto (na dupla, a de cima)      'p3#2'    a de baixo da tomada dupla
+//   'p3'     a tomada do ponto (na dupla, a de cima)      'p3#2'    a 2a do conjunto (na dupla, a de baixo), 'p3#3'...
 //   'p3/1'   1a tomada do benjamim/extensao ligado em 'p3' (e 'p3#2/1' no de baixo)
 // energia.desligados[chave] = true: esta na tomada, mas desligado no botao dele. A carga na rede e `carga:${chave}`
 // e energia.queimados usa a mesma chave. Save antigo (so 'p3') continua valendo sem migrar.
+import { tomadasDe } from './conjuntos.js';
 
 /** Id do ponto de uma chave de tomada ('p3#2/1' -> 'p3'). */
 export const pontoDaChave = (chave) => String(chave ?? '').split(/[#/]/)[0];
@@ -17,14 +18,21 @@ const comEnergia = (estado, fn) => ({ ...estado, livre: { ...estado.livre, energ
 const moduloDoPonto = (estado, pontoId) => estado.montagem?.caixas?.[`cx-${pontoId}`]?.modulo ?? null;
 const rotuloTensao = (t) => (t === 'bivolt' ? 'bivolt' : `${t} V`);
 
-/** Tomadas (femeas) de um modulo: [{ chave, nome, F, N }] (F e N = bornes do modulo). Sem tomada: []. */
+/**
+ * Tomadas (femeas) de um modulo: [{ chave, nome ('Tomada' ou 'De cima'...), F, N, PE (bornes do modulo), correnteA }].
+ * Rodada 27: vale para todo conjunto com tomada (conjuntos.js); a 1a fica com o id do ponto, as outras com '#2', '#3'...
+ */
 export function tomadasDoModulo(pontoId, mod) {
-  if (mod?.tipo === 'tomada' || mod?.tipo === 'interruptor-tomada') return [{ chave: pontoId, nome: 'Tomada', F: 'F', N: 'N' }];
-  if (mod?.tipo === 'tomada-dupla') return [{ chave: pontoId, nome: 'De cima', F: 'F1', N: 'N1' }, { chave: `${pontoId}#2`, nome: 'De baixo', F: 'F2', N: 'N2' }];
-  return [];
+  return tomadasDe(mod).map((t, i) => {
+    const borne = (local) => t.bornes.find((b) => b.local === local).nome;
+    return { chave: i ? `${pontoId}#${i + 1}` : pontoId, nome: t.posicao ? t.posicao[0].toUpperCase() + t.posicao.slice(1) : 'Tomada', F: borne('F'), N: borne('N'), PE: borne('PE'), correnteA: t.correnteA };
+  });
 }
-/** Corrente nominal (A) da tomada do modulo: 10 ou 20. */
-export const correnteDaTomada = (mod, regras) => Number(mod?.correnteA) || regras.montagem.tomada.correntesA[0];
+/** Corrente nominal (A) da tomada do modulo: 10 ou 20. chave ('p3#2'): qual delas (sem chave, a primeira). */
+export function correnteDaTomada(mod, regras, chave = null) {
+  const ts = tomadasDe(mod);
+  return (ts[(Number(tomadaDaChave(chave).split('#')[1]) || 1) - 1] ?? ts[0])?.correnteA ?? regras.montagem.tomada.correntesA[0];
+}
 
 export const adaptadorDe = (regras, id) => (regras.livre.aparelhos?.adaptadores ?? []).find((a) => a.id === id) ?? null;
 
@@ -91,7 +99,7 @@ export function plugarAparelho(estado, chave, id, regras) {
   const adaptador = adaptadorDe(regras, id);
   const def = adaptador ?? (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === id);
   if (!def) return { estado, erro: 'Aparelho desconhecido.' };
-  let tomadaA = correnteDaTomada(mod, regras);
+  let tomadaA = correnteDaTomada(mod, regras, parede);
   let onde = `tomada de ${tomadaA} A`;
   if (chave !== parede) {
     const base = adaptadorDe(regras, energiaDe(estado).aparelhos?.[parede]);
@@ -134,8 +142,8 @@ export function detalharTomadas(estado, pontoId, mod, regras, { cargas = {}, dV 
       tensaoAgoraV: queimado ? en.queimados[chave].tensaoV : c?.tensaoV ?? 0, correnteA: Number(c?.correnteA) || 0,
     };
   };
-  const tomadaA = correnteDaTomada(mod, regras);
   return tomadasDoModulo(pontoId, mod).map((t) => {
+    const tomadaA = t.correnteA;
     const aparelho = um(t.chave);
     const bocas = aparelho?.adaptador
       ? Array.from({ length: aparelho.bocas }, (_, i) => ({ chave: `${t.chave}/${i + 1}`, nome: `Tomada ${i + 1}`, tomadaA: aparelho.correnteMaxA, aparelho: um(`${t.chave}/${i + 1}`) }))

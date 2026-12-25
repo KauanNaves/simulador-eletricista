@@ -4,6 +4,7 @@
 // encaixe no trilho, dica do proximo passo e etiquetas. A parte de DOM fica em closeUi.js; a cena em
 // src/cena/montagem3d.js; o controlador em src/montagemClose.js.
 import { QUADRO, GERAL_ETIQUETA, MODULOS, QUADRO_PADRAO } from '../jogo/montagem.js';
+import { cabeNaCaixa, precoModulo, temTecla, temTomada } from '../jogo/conjuntos.js';
 import { NOME_PONTO } from '../jogo/obra.js';
 import { larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
 import { dicaAlimentacao } from '../jogo/alimentacao.js';
@@ -43,19 +44,32 @@ export function inventarioEmendas(regras) {
 const NOME_CURTO_MODULO = {
   'interruptor-simples': 'Interruptor simples',
   'interruptor-paralelo': 'Interruptor paralelo',
+  'interruptor-duplo': 'Interruptor duplo: 2 simples',
+  'interruptor-tomada': 'Interruptor simples + tomada 10 A',
+  'tomada-dupla': 'Tomada dupla 10 A',
   bocal: 'Bocal E27',
   plafon: 'Plafon E27',
   chuveiro: 'Chuveiro (conector)',
 };
 
-/** Modulos do catalogo: [{ chave, modulo: { tipo, correnteA? }, nome, preco, precoTexto }]. */
-export function inventarioModulos(regras, { livre = false } = {}) {
+/** Rodada 27: abas da lista de modulos da caixa no Livre (sao muitos conjuntos para uma fila so). */
+export const CATEGORIAS_CAIXA = Object.freeze([
+  { id: 'tomadas', nome: 'Tomadas' },
+  { id: 'interruptores', nome: 'Interruptores' },
+  { id: 'int-tomada', nome: 'Interruptor + tomada' },
+  { id: 'outros', nome: 'Luz e outros' },
+  { id: 'emendas', nome: 'Emendas' },
+]);
+export const categoriaDoModulo = (modulo) => (temTomada(modulo) ? (temTecla(modulo) ? 'int-tomada' : 'tomadas') : temTecla(modulo) || modulo?.tipo === 'pulsador' ? 'interruptores' : 'outros');
+/** Modulos do catalogo: [{ chave, modulo: { tipo, correnteA? }, nome, preco, precoTexto }]. No Livre, so os que cabem na caixa. */
+export function inventarioModulos(regras, { livre = false, tipoCaixa = '4x2' } = {}) {
   const cat = regras.montagem.catalogo.modulos;
   const extra = livre ? regras.livre?.precos?.modulos ?? {} : {}; // rodada 16: modulos so do Livre
   const r = [];
   for (const tipo of Object.keys(MODULOS)) {
-    const c = cat[tipo] ?? (extra[tipo] != null ? { nome: MODULOS[tipo].nome, preco: extra[tipo] } : null);
-    if (!c) continue;
+    const soLivre = livre && (extra[tipo] != null || temTomada({ tipo }) || temTecla({ tipo }));
+    const c = cat[tipo] ?? (soLivre ? { nome: MODULOS[tipo].nome, preco: precoModulo({ tipo }, regras) } : null);
+    if (!c || !cabeNaCaixa({ tipo }, tipoCaixa)) continue;
     if (tipo === 'tomada') {
       for (const a of Object.keys(c.precoPorCorrente).map(Number).sort((x, y) => x - y)) {
         r.push({ chave: `tomada-${a}`, modulo: { tipo, correnteA: a }, nome: `Tomada ${a} A`, preco: c.precoPorCorrente[a] });
@@ -294,7 +308,7 @@ export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {})
   if (!desc.modulo && desc.livre && (desc.ponto?.tipo === 'caixa' || desc.emendas?.length)) {
     const vias = (desc.emendas ?? []).length > 0;
     return dicaEmendas(desc, { ferramenta, selecionado }) ?? dicaFios(desc, { ferramenta, selecionado }, () => null, 'numa via livre da emenda')
-      ?? (vias ? 'Emendas prontas ✓ — volte (Esc).' : 'Emenda só dentro de caixa: escolha um conector (ou a fita) na barra de baixo.');
+      ?? (vias ? 'Emendas prontas ✓ — volte (Esc).' : desc.tipoCaixa !== 'octogonal' ? 'Caixa vazia: escolha a tomada ou o interruptor na barra de baixo (conector e fita: aba Emendas).' : 'Emenda só dentro de caixa: escolha um conector (ou a fita) na barra de baixo.');
   }
   if (!desc.modulo) return `Escolha o módulo na barra de baixo: este ponto pede ${NOME_MODULO_PONTO[desc.ponto?.tipo] ?? 'um módulo'}.`;
   if (desc.fixado) {
@@ -364,7 +378,9 @@ export function tituloDoLugar(desc) {
   if (desc.onde === QUADRO) return 'Quadro de distribuição';
   if (desc.padrao) return 'Padrão de entrada · caixa de medição';
   const p = desc.ponto;
-  return `${NOME_PONTO[p?.tipo] ?? 'Caixa'} · caixa ${desc.tipoCaixa}`;
+  // Rodada 27: no conjunto, o nome dele (Interruptor paralelo + tomada...) em vez de so "Interruptor".
+  const nome = desc.livre && desc.modulo && (temTecla(desc.modulo) || temTomada(desc.modulo)) ? `${NOME_CURTO_MODULO[desc.modulo.tipo] ?? MODULOS[desc.modulo.tipo].nome}${desc.modulo.correnteA ? ` ${desc.modulo.correnteA} A` : ''}` : null;
+  return `${nome ?? NOME_PONTO[p?.tipo] ?? 'Caixa'} · caixa ${desc.tipoCaixa}`;
 }
 
 /** Botoes de acao do close conforme o lugar: [{ id, texto, ativo }]. */

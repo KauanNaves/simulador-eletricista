@@ -10,6 +10,7 @@ import { ligarDisjuntor, acenderLampada, ligarInterruptor, queimarLampada, manch
 import { eletrodutosQueimados } from '../jogo/danos.js';
 import { idCaixa } from '../jogo/obra.js';
 import { pontoDaChave } from '../jogo/aparelhos.js';
+import { teclasDe, teclaAcionada } from '../jogo/conjuntos.js';
 
 const CM = 0.01;
 const v3 = (p, n = { x: 0, y: 0, z: 0 }, d = 0) => new THREE.Vector3((p.x + n.x * d) * CM, (p.y + n.y * d) * CM, (p.z + n.z * d) * CM);
@@ -178,10 +179,8 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
         if (fracas.has(p.id) && est.modulo.userData.partes?.halo) est.modulo.userData.partes.halo.visible = false;
         if (estado.livre?.energia?.queimados?.[p.id]) queimarLampada(est.modulo);
       }
-      if (est?.modulo && tipo?.startsWith('interruptor')) {
-        const pos = energia.interruptores[p.id];
-        ligarInterruptor(est.modulo, pos === true || pos === 2);
-      }
+      const mod = estado.montagem.caixas[idCaixa(p.id)]?.modulo;
+      if (est?.modulo) for (const q of teclasDe(mod)) ligarInterruptor(est.modulo, teclaAcionada(mod, energia.interruptores[p.id], q.tecla), { tecla: q.tecla });
       if (tipo === 'chuveiro') {
         chuveiro(p, energia.chuveiros[p.id]);
         ativos.add(p.id);

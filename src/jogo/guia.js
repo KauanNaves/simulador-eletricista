@@ -5,7 +5,9 @@
 //   dadosDoItem(estado, fase, regras, item) -> os dados do item mirado (mundo ou close) para o cartao
 import { alvosDoItem, aparelhosQueimadosEm, textoDano, nomeDaPeca } from './danos.js';
 import { resolverLivre, energiaLivre, circuitosLivres, dadosChuveiro, ocupacaoEletroduto, dadosFornecimento, fornecimentoDe, geralDoQuadro, estadoComponente, PADRAO_LIVRE } from './livre.js';
-import { montagemDe, funcaoDaCor, QUADRO } from './montagem.js';
+import { montagemDe, funcaoDaCor, QUADRO, MODULOS } from './montagem.js';
+import { teclasDe, temTecla, temTomada, conjuntoDe } from './conjuntos.js';
+import { correnteDaTomada } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { curvasDe, comprimentoM } from './tracado.js';
 import { etiquetaDe, dicaEmenda } from './etiquetas.js';
@@ -136,6 +138,14 @@ function textoDesarme(m) {
 }
 const estadoTexto = (d) => (d.estado === 'desarmado' ? textoDesarme(d.motivo) : `Agora: ${NOME_ESTADO[d.estado] ?? 'desligado'}.`);
 
+/** Rodada 27: como ligar cada tipo de tecla (cartao de ajuda). */
+const LIGACAO_TECLA = Object.freeze({
+  simples: 'Simples: fase no L, retorno no ↑.',
+  paralelo: 'Paralelo (three-way): C na fase (ou na lâmpada); 1 e 2 vão até o outro paralelo.',
+  intermediario: 'Intermediário (four-way): entre dois paralelos; A1 e A2 de um, B1 e B2 do outro.',
+  bipolar: 'Bipolar: corta os dois fios juntos, para luz em 220 V (F1 + F2).',
+  'bipolar-paralelo': 'Bipolar paralelo: dois pontos para luz em 220 V; C1 e C2 num par, 1a/1b e 2a/2b até o outro.',
+});
 /**
  * Cartao curto: { titulo, linhas: [ate 5], pagina } (pagina = id do Guia). dados: veja dadosDoItem.
  */
@@ -180,11 +190,11 @@ export function cartaoAjuda(regras, d) {
     }
     case 'tomada': {
       const v = d.tensaoV || f.faseNeutroV;
-      return c(`Tomada ${d.dupla ? 'dupla ' : ''}${d.correnteA} A${d.tensaoV ? ` · ${d.tensaoV} V` : ' · sem energia'}`, [
+      return c(`${d.conjunto ?? `Tomada ${d.dupla ? 'dupla ' : ''}${d.correnteA} A`}${d.tensaoV ? ` · ${d.tensaoV} V` : ' · sem energia'}`, [
         `Aguenta até ${d.correnteA} A × ${v} V = ${num(d.correnteA * v)} W.`,
         `O disjuntor do circuito não pode passar de ${d.correnteA} A.`,
         d.aparelho ? `Aparelho: ${d.aparelho.nome} ${num(d.aparelho.potenciaW)} W — ${num(d.aparelho.potenciaW / v)} A.` : 'Sem aparelho (Mão na tomada escolhe).',
-        `Fio mínimo ${mm2(min.tug)}.`,
+        d.teclas?.length ? `${LIGACAO_TECLA[d.teclas.at(-1)]} A tomada é à parte: fio mínimo ${mm2(min.tug)}.` : `Fio mínimo ${mm2(min.tug)}.`,
       ], 'tomadas');
     }
     case 'luz': {
@@ -207,7 +217,7 @@ export function cartaoAjuda(regras, d) {
       ], 'chuveiro');
     }
     case 'interruptor':
-      return c(d.nome ?? 'Interruptor', ['Corta a FASE: o retorno leva a fase até a lâmpada.', 'Paralelo (three-way): 2 pontos. Intermediário (four-way): entre dois paralelos.', `Fio mínimo ${mm2(min.iluminacao)}.`], 'iluminacao');
+      return c(d.nome ?? 'Interruptor', ['Corta a FASE: o retorno leva a fase até a lâmpada.', ...(d.teclas?.length ? d.teclas.map((t) => LIGACAO_TECLA[t]) : ['Paralelo (three-way): 2 pontos. Intermediário (four-way): entre dois paralelos.']), `Fio mínimo ${mm2(min.iluminacao)}.`], 'iluminacao');
     case 'campainha':
       return c('Campainha (cigarra)', [`Carga de ${num(regras.livre.cargas.campainhaW)} W entre fase e neutro.`, 'Toca quando o botão pulsador fecha a fase.'], 'iluminacao');
     case 'conduite':
@@ -265,11 +275,12 @@ function dadosCaixa(estado, fase, regras, cx, base) {
   const mod = m.caixas[cx]?.modulo;
   if (p && mod) {
     const en = energiaLivre(estado, fase, regras);
-    if (mod.tipo === 'tomada' || mod.tipo === 'tomada-dupla' || mod.tipo === 'interruptor-tomada') {
+    const teclas = [...new Set(teclasDe(mod).map((q) => q.tipo))];
+    if (temTomada(mod)) {
       const t = en.tomadas[p.id] ?? {};
       // Rodada 23: benjamim/extensao mostra a soma do que esta nele.
       const ap = t.aparelho ? { nome: t.aparelhoNome, potenciaW: t.potenciaW } : null;
-      return { ...base, tipo: 'tomada', correnteA: Number(mod.correnteA) || regras.montagem.tomada.correntesA[0], tensaoV: t.marcacaoV ?? (t.tensaoV > 60 ? Math.round(t.tensaoV) : null), dupla: mod.tipo === 'tomada-dupla', aparelho: ap };
+      return { ...base, tipo: 'tomada', correnteA: correnteDaTomada(mod, regras), tensaoV: t.marcacaoV ?? (t.tensaoV > 60 ? Math.round(t.tensaoV) : null), dupla: mod.tipo === 'tomada-dupla', conjunto: conjuntoDe(mod.tipo)?.nome ?? (mod.tipo === 'interruptor-tomada' ? MODULOS[mod.tipo].nome : null), teclas, aparelho: ap };
     }
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') {
       const r = resolverLivre(estado, fase, regras).cargas[`carga:${p.id}`];
@@ -281,7 +292,7 @@ function dadosCaixa(estado, fase, regras, cx, base) {
       return { ...base, tipo: 'chuveiro', potenciaW: ch.potenciaW, tensaoV: ch.tensaoV, ligado: !!s.ligado, morno: !!s.morno, queimado: !!s.queimado };
     }
     if (mod.tipo === 'campainha') return { ...base, tipo: 'campainha' };
-    if (/^interruptor|pulsador/.test(mod.tipo)) return { ...base, tipo: 'interruptor', nome: { 'interruptor-simples': 'Interruptor simples', 'interruptor-paralelo': 'Interruptor paralelo (three-way)', 'interruptor-intermediario': 'Interruptor intermediário (four-way)', 'interruptor-duplo': 'Interruptor duplo', pulsador: 'Botão de campainha (pulsador)' }[mod.tipo] ?? 'Interruptor' };
+    if (temTecla(mod) || mod.tipo === 'pulsador') return { ...base, tipo: 'interruptor', teclas, nome: { 'interruptor-paralelo': 'Interruptor paralelo (three-way)', 'interruptor-intermediario': 'Interruptor intermediário (four-way)' }[mod.tipo] ?? MODULOS[mod.tipo].nome };
   }
   const fios = (estado.livre?.fios ?? []).filter((f) => !f.rabicho && (f.de === cx || f.ate === cx)).length;
   const rabichos = (estado.livre?.fios ?? []).filter((f) => f.rabicho && f.de === cx).length;
@@ -350,7 +361,7 @@ function dadosDoBorne(estado, fase, regras, id, base) {
   if (k) return dadosComponente(estado, regras, k[1], base);
   k = s.match(/^barra-(?:neutro|terra)-([^:]+):/);
   if (k) return dadosDoItem(estado, fase, regras, { tipo: 'barramento', id: k[1] });
-  k = s.match(/^mod:(.+):([A-Z]+)\d*$/);
+  k = s.match(/^mod:(.+):([A-Z]+)\d*[ab]?$/);
   if (k) {
     if (k[1] === 'padrao') return { ...base, tipo: 'borne', rotulo: k[2], texto: `Padrão de entrada: ${LETRA[k[2]] ?? k[2]}. Ligue o cabo de entrada aqui.`, pagina: 'tensao' };
     const d = dadosCaixa(estado, fase, regras, k[1], base);

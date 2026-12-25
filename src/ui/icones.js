@@ -4,6 +4,7 @@
 // Cada chamada usa ids de gradiente proprios (o mesmo item pode estar na barra e no menu; um id repetido dentro
 // de um painel escondido apagaria o gradiente do outro).
 import { CORES_FIO } from '../jogo/fios.js';
+import { CONJUNTOS, conjuntoDe, partesDoModulo } from '../jogo/conjuntos.js';
 
 const FONTE = 'system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,sans-serif';
 let seq = 0;
@@ -628,16 +629,39 @@ function iconeDesconhecido(prefixo) {
     + texto(31, 42, '?', { tam: 24, cor: '#ecebe6', peso: 800 }));
 }
 
+// Rodada 27: conjunto de teclas e tomadas desenhado pelas pecas dele (src/jogo/conjuntos.js), 4x2 ou 4x4.
+function iconeConjunto(tipo, prefixo) {
+  const s = novoSvg(prefixo);
+  const largo = conjuntoDe(tipo)?.caixa === '4x4';
+  const cy = 31.5, k = 6.1; // centro da placa e px por cm
+  let c = largo
+    ? sombra(s, 32, 59.5, 27, 2.6) + bloco(s, 6, 6, 51, 51, { d: 3, r: 3, frente: s.lin('branco', PALETA.branco, [0, 0, 1, 1]), lado: s.lin('lado', PALETA.lado, [0, 0, 1, 0]), topo: s.lin('topo', PALETA.topo) })
+    : espelho(s);
+  const cx = largo ? 31.5 : 32;
+  const traco = (d) => `<path d="${d}" fill="none" stroke="#5b5e64" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>`;
+  for (const q of partesDoModulo({ tipo })) {
+    const x = cx + q.x * k * (largo ? 1.75 : 1), y = cy - q.y * k;
+    if (q.tomada) {
+      const vinte = q.correnteA >= 20;
+      c += `<circle cx="${x}" cy="${y}" r="6.3" fill="${vinte ? '#e7b9b4' : '#d9d5cb'}" stroke="${vinte ? '#b3261e' : '#aaa598'}" stroke-width="0.6"/>`
+        + [[-3.1, 1], [3.1, 1], [0, -2.3]].map(([dx, dy]) => `<circle cx="${x + dx}" cy="${y + dy}" r="${vinte ? 1.4 : 1}" fill="#141416"/>`).join('');
+      continue;
+    }
+    c += `<rect x="${x - 8}" y="${y - 5.9}" width="16" height="11.8" rx="1.6" fill="#f3f1ea" stroke="#a9a498" stroke-width="0.7"/>`;
+    if (q.tipo === 'simples') c += traco(`M${x - 2.6} ${y - 3.4}h5.2`);
+    else if (q.tipo === 'paralelo') c += traco(`M${x - 2.4} ${y + 3.6}V${y - 3.6}m-1.9 1.9l1.9-1.9 1.9 1.9M${x + 2.4} ${y - 3.6}v7.2m-1.9-1.9l1.9 1.9 1.9-1.9`);
+    else if (q.tipo === 'intermediario') c += traco(`M${x - 3.6} ${y - 3.4}l7.2 6.8M${x + 3.6} ${y - 3.4}l-7.2 6.8`);
+    else if (q.tipo === 'bipolar') c += traco(`M${x - 2.4} ${y - 3.4}v6.8M${x + 2.4} ${y - 3.4}v6.8`);
+    else c += traco(`M${x - 4.4} ${y - 3.4}v6.8M${x + 4.4} ${y - 3.4}v6.8M${x} ${y + 3.4}V${y - 3.4}m-1.7 1.7l1.7-1.7 1.7 1.7`);
+  }
+  return s.fim(c);
+}
+
 // Rodada 16: modulos combinados num espelho 4x2.
 function iconeCombinado(tipo, prefixo) {
   const s = novoSvg(prefixo);
   let c = espelho(s);
-  const tomada = (cy) => `<circle cx="32" cy="${cy}" r="6.4" fill="#d9d5cb"/>` + [[-3.2, 1], [3.2, 1], [0, -2.4]].map(([dx, dy]) => `<circle cx="${32 + dx}" cy="${cy + dy}" r="1.1" fill="#141416"/>`).join('');
-  const tecla = (y) => `<rect x="25" y="${y}" width="14" height="12" rx="1.6" fill="#eceae3" stroke="#bdb8ac" stroke-width="0.6"/><path d="M28 ${y + 6}h8" stroke="#a9a498" stroke-width="0.6"/>`;
-  if (tipo === 'tomada-dupla') c += tomada(21) + tomada(42);
-  else if (tipo === 'interruptor-tomada') c += tecla(13) + tomada(41);
-  else if (tipo === 'interruptor-duplo') c += tecla(14) + tecla(35);
-  else if (tipo === 'pulsador') c += '<circle cx="32" cy="31" r="7" fill="#e6e3da" stroke="#a9a498" stroke-width="0.8"/><circle cx="32" cy="31" r="4.2" fill="#f7f6f1"/><path d="M29.5 31h5M32 28.5v5" stroke="#c7a12a" stroke-width="1"/>';
+  if (tipo === 'pulsador') c += '<circle cx="32" cy="31" r="7" fill="#e6e3da" stroke="#a9a498" stroke-width="0.8"/><circle cx="32" cy="31" r="4.2" fill="#f7f6f1"/><path d="M29.5 31h5M32 28.5v5" stroke="#c7a12a" stroke-width="1"/>';
   else if (tipo === 'campainha') c += '<path d="M24 40h16l-2-3V29a6 6 0 0 0-12 0v8Z" fill="#f2c94c" stroke="#a37c12" stroke-width="0.9"/><circle cx="32" cy="42.5" r="2" fill="#a37c12"/><path d="M20 26q-2 4 0 8M44 26q2 4 0 8" fill="none" stroke="#5b5e64" stroke-width="1.2" stroke-linecap="round"/>';
   else c += '<rect x="25" y="14" width="14" height="35" rx="1.6" fill="#f6f5f0" stroke="#d2cdc1" stroke-width="0.6"/>' + texto(32, 35, 'cego', { tam: 5.5, cor: '#9b968a', peso: 700 });
   return s.fim(c);
@@ -650,9 +674,7 @@ const PONTOS = {
   'interruptor-simples': (p) => iconeInterruptor(false, p),
   'interruptor-paralelo': (p) => iconeInterruptor(true, p),
   'interruptor-intermediario': (p) => iconeInterruptor(true, p, true),
-  'tomada-dupla': (p) => iconeCombinado('tomada-dupla', p),
-  'interruptor-tomada': (p) => iconeCombinado('interruptor-tomada', p),
-  'interruptor-duplo': (p) => iconeCombinado('interruptor-duplo', p),
+  ...Object.fromEntries(['tomada-dupla', 'interruptor-tomada', 'interruptor-duplo', ...CONJUNTOS.map((c) => c.id)].map((id) => [id, (p) => iconeConjunto(id, p)])),
   'espelho-cego': (p) => iconeCombinado('cego', p),
   'botao-campainha': (p) => iconeCombinado('pulsador', p),
   campainha: (p) => iconeCombinado('campainha', p),

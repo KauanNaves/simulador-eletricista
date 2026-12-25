@@ -12,6 +12,8 @@ import {
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, geralDoQuadro, resolverLivre, pressionarPulsador,
 } from './jogo/livre.js';
 import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
+import { tomadasDoModulo } from './jogo/aparelhos.js';
+import { parteMirada, teclasDe, temTecla, teclaAcionada, trocaPosicao } from './jogo/conjuntos.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
 import { superficieEm, encaixar, idCaixa, NOME_PONTO } from './jogo/obra.js';
 import { QUADRO_ID, PADRAO_ID, iniciarTracado, adicionarPassagem, previaTracado, concluirTracado, noProximo, posicaoNo, resumoTracado, textoResumo } from './jogo/tracado.js';
@@ -173,9 +175,11 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const med = resolverLivre(estado(), fase, regras);
     const no = noMirado();
     if (f === 'testador') {
-      const p = no && no !== QUADRO_ID && no !== PADRAO_ID && moduloDe(no)?.tipo === 'tomada' ? pontoDaCaixa(no) : null;
-      if (!p) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
-      const t = testarTomada(med, p.id, opcMed);
+      const mod = no && no !== QUADRO_ID && no !== PADRAO_ID ? moduloDe(no) : null;
+      const p = mod ? pontoDaCaixa(no) : null;
+      const tom = p && tomadaMirada(no, mod, p);
+      if (!tom) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
+      const t = testarTomada(med, p.id, opcMed, tomadasDoModulo(p.id, mod).find((k) => k.chave === tom.chave));
       return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: t.id !== 'correta', sub: `${danoDe(estado(), no) ? 'Borne queimado · ' : ''}${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
     }
     if (f === 'detector') {
@@ -220,16 +224,17 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     avisar(r.aberta ? 'Porta aberta.' : 'Porta fechada.', 900);
   }
 
-  /**
-   * Rodada 23: a tomada na mira ({ ponto, chave }) ou null. Na dupla vale a metade mirada; no conjunto interruptor +
-   * tomada, a parte de cima e do interruptor.
-   */
+  /** Rodada 27: a peca do modulo na mira (tecla ou tomada do conjunto, conjuntos.js) ou null. */
+  function pecaMirada(mod, p) {
+    if (!p || !mod) return null;
+    const c = p.posicao, n = p.normal, a = alvo?.pos;
+    if (!a || n.y || !Number.isFinite(a.y)) return parteMirada(mod, 0, 0);
+    return parteMirada(mod, (a.x - c.x) * n.z - (a.z - c.z) * n.x, a.y - c.y);
+  }
+  /** Rodada 23: a tomada na mira ({ ponto, chave }) ou null (o padrao de entrada tem no, mas nao e um ponto). */
   function tomadaMirada(no, mod, p) {
-    if (!p) return null; // o padrao de entrada tem no, mas nao e um ponto
-    const baixo = Number.isFinite(alvo?.pos?.y) && alvo.pos.y < p.posicao.y;
-    if (mod?.tipo === 'tomada') return { ponto: p, chave: p.id };
-    if (mod?.tipo === 'tomada-dupla') return { ponto: p, chave: baixo ? `${p.id}#2` : p.id };
-    return mod?.tipo === 'interruptor-tomada' && alvo?.pos?.y < p.posicao.y + 0.6 ? { ponto: p, chave: p.id } : null;
+    const q = pecaMirada(mod, p);
+    return q?.tomada ? { ponto: p, chave: tomadasDoModulo(p.id, mod)[q.tomada - 1].chave } : null;
   }
 
   /** Mao: aciona disjuntor / interruptor, abre o menu de aparelhos da tomada; senao entra no close da caixa ou do quadro. */
@@ -262,8 +267,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const tomada = aoTomada && tomadaMirada(no, mod, p);
       if (tomada) return void aoTomada(tomada.ponto.id, tomada.chave);
       if (mod?.tipo === 'campainha') return avisar('Campainha: toca quando recebe tensão — aperte o botão de campainha.', 1800);
-      if (mod?.tipo.startsWith('interruptor')) {
-        jogo.aplicar(alternarInterruptorLivre, p.id);
+      const peca = pecaMirada(mod, p);
+      if (peca?.tecla) {
+        jogo.aplicar(alternarInterruptorLivre, p.id, peca.tecla);
         som?.tocar('interruptor');
         return;
       }
@@ -678,10 +684,15 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
           const t = (en.tomadas[p.id]?.itens ?? []).find((k) => k.chave === tomada.chave);
           const a = t?.aparelho;
           const ap = !a ? '' : ` · ${a.nome}${a.adaptador ? ` (${t.bocas.filter((k) => k.aparelho).length} de ${a.bocas})` : a.queimado ? ' queimado' : !a.botao ? ' desligado' : a.fraco ? ' (fraco)' : a.ligada ? ' ligado' : ''}`;
-          const qual = mod.tipo === 'tomada-dupla' ? ` ${t?.nome.toLowerCase()}` : '';
+          const qual = (en.tomadas[p.id]?.itens ?? []).length > 1 ? ` ${t?.nome.toLowerCase()}` : '';
           return { texto: `Tomada${qual}${t?.marcacaoV ? ` ${t.marcacaoV} V` : ''} · ${t?.tensaoV > 60 ? `${Math.round(t.tensaoV)} V ✓` : 'sem energia'}${ap} — ${clique.toLowerCase()} ${a ? 'mostra o aparelho' : 'escolhe um aparelho'}`, led: { ponto: p, ligado: t?.tensaoV > 60 } };
         }
-        if (mod?.tipo.startsWith('interruptor')) return { texto: `Interruptor — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
+        if (temTecla(mod)) {
+          const q = pecaMirada(mod, p);
+          const onde = trocaPosicao(q) ? `posição ${teclaAcionada(mod, en.interruptores[p.id], q.tecla) ? 2 : 1}` : teclaAcionada(mod, en.interruptores[p.id], q.tecla) ? 'ligado' : 'desligado';
+          const nome = teclasDe(mod).length > 1 ? `Tecla ${q.posicao} (${q.nome.toLowerCase()})` : q.tipo === 'simples' ? 'Interruptor' : `Interruptor ${q.nome.toLowerCase()}`;
+          return { texto: `${nome} · ${onde} — ${clique.toLowerCase()} aciona · ${tx('E', 'Abrir')}: ligar fios` };
+        }
         if (mod?.tipo === 'chuveiro') {
           const c = en.chuveiros[p.id];
           return { texto: `Chuveiro ${c?.tensaoV ?? 220} V ${c?.queimado ? 'queimado (tensão errada)' : c?.ligado ? 'funcionando' : c?.morno ? 'morno (tensão baixa)' : 'sem energia'} — ${clique.toLowerCase()} liga/desliga` };

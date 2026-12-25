@@ -63,7 +63,7 @@ export function criarCloseUi(raiz, cb) {
   const botaoMedidor = h('button', { type: 'button', class: 'cl-ferramenta cl-medidor', 'data-ferramenta': 'medidor', 'aria-label': 'Medidor (multímetro / detector)', 'aria-pressed': 'false', hidden: true, onclick: () => cb.aoFerramenta('medidor') });
   botaoMedidor.innerHTML = `${ICONES.medidor}<span>Medir</span>`;
   ferramentas.append(botaoMedidor);
-  // Inventario: filtros (so no quadro) e itens.
+  // Inventario: filtros (no quadro e, no Livre, na caixa sem modulo) e itens.
   const categorias = h('div', { class: 'cl-filtros', role: 'tablist' });
   const opcoes = h('div', { class: 'cl-filtros cl-opcoes' });
   const filtros = h('div', { class: 'cl-linha-filtros' }, categorias, opcoes);
@@ -192,11 +192,11 @@ export function criarCloseUi(raiz, cb) {
     texto(botaoMedidor.lastChild, vm.medidor?.modo === 'detector' ? 'Detector' : vm.medidor?.modo === 'multimetro' ? 'Multím.' : 'Medir');
     renderRabicho(vm.rabicho ?? null);
     const inv = vm.inventario ?? { tipo: 'nenhum', itens: [] };
-    filtros.hidden = inv.tipo !== 'quadro';
-    if (inv.tipo === 'quadro') {
+    filtros.hidden = inv.tipo !== 'quadro' && !inv.categorias;
+    if (!filtros.hidden) {
       const cats = inv.categorias ?? CATEGORIAS_QUADRO; // rodada 16: no Livre tambem Barramento e Pente
-      trocar(categorias, { c: inv.categoria, n: cats.length }, () => cats.map((c) => h('button', { type: 'button', role: 'tab', class: `cl-filtro${c.id === inv.categoria ? ' ativo' : ''}`, 'aria-selected': String(c.id === inv.categoria), 'data-categoria': c.id, onclick: () => cb.aoCategoria(c.id) }, c.nome)));
-      trocar(opcoes, { c: inv.categoria, p: inv.polos, k: inv.curva, o: inv.opcoes ?? null }, () => inv.opcoes ? inv.opcoes.map((o) => (o.rotulo ? h('span', { class: 'cl-filtro ativo', 'data-opcao': o.id }, o.texto) : h('button', { type: 'button', class: `cl-filtro${o.ativo ? ' ativo' : ''}`, 'data-opcao': o.id, onclick: () => cb.aoOpcao?.(o.id) }, o.texto))) : inv.categoria !== 'disjuntor' ? [] : [
+      trocar(categorias, { c: inv.categoria, n: cats.map((c) => c.id) }, () => cats.map((c) => h('button', { type: 'button', role: 'tab', class: `cl-filtro${c.id === inv.categoria ? ' ativo' : ''}`, 'aria-selected': String(c.id === inv.categoria), 'data-categoria': c.id, onclick: () => cb.aoCategoria(c.id) }, c.nome)));
+      trocar(opcoes, { c: inv.categoria, p: inv.polos, k: inv.curva, o: inv.opcoes ?? null }, () => inv.tipo !== 'quadro' ? [] : inv.opcoes ? inv.opcoes.map((o) => (o.rotulo ? h('span', { class: 'cl-filtro ativo', 'data-opcao': o.id }, o.texto) : h('button', { type: 'button', class: `cl-filtro${o.ativo ? ' ativo' : ''}`, 'data-opcao': o.id, onclick: () => cb.aoOpcao?.(o.id) }, o.texto))) : inv.categoria !== 'disjuntor' ? [] : [
         ...[1, 2].map((n) => h('button', { type: 'button', class: `cl-filtro${n === inv.polos ? ' ativo' : ''}`, 'data-polos': n, onclick: () => cb.aoPolos(n) }, `${n}P`)),
         h('span', { class: 'cl-sep' }),
         ...['B', 'C'].map((c) => h('button', { type: 'button', class: `cl-filtro${c === inv.curva ? ' ativo' : ''}`, 'data-curva': c, onclick: () => cb.aoCurva(c) }, `curva ${c}`)),

@@ -25,6 +25,7 @@ import { caixasComFios, QUADRO, PADRAO_LUGAR } from '../jogo/montagem.js';
 import { descreverCaixa, descreverQuadro, rotuloBorne } from '../jogo/montagemVista.js';
 import { CFG_BANCADA, layoutBancada, ordenarPontas, contadorEmenda } from '../jogo/bancada.js';
 import { QUADRO_ID } from '../jogo/tracado.js';
+import { partesDoModulo, caixaDoModulo } from '../jogo/conjuntos.js';
 
 const CM = 0.01;
 const v = (x, y, z) => new THREE.Vector3(x * CM, y * CM, z * CM);
@@ -47,24 +48,24 @@ function orientar(obj, n) {
 }
 
 /**
- * Rodada 16: modulo combinado (varios modulos num espelho 4x2): cada parte [peca, { borne: novoNome }, dyCm] fica
- * empilhada; os bornes e parafusos ganham o nome novo (o desenho da caixa so ve um modulo).
+ * Rodada 27: conjunto de teclas e tomadas (partes de src/jogo/conjuntos.js) numa peca so: cada parte fica na posicao
+ * dela; os bornes e parafusos ganham o nome do modulo e a tecla k vira a parte 'tecla:k'.
  */
-function combinado(partes) {
+function conjunto3d(partes) {
   const g = new THREE.Group();
   g.name = 'moduloCombinado';
   const bornes = {}, ps = {};
-  partes.forEach(([peca, nomes, dy], i) => {
-    peca.position.y = dy * CM;
+  partes.forEach((q, i) => {
+    const peca = q.tomada ? moduloTomada({ correnteA: q.correnteA, posicoes: q.grande ? 2 : 1 }) : moduloInterruptor({ tipo: q.tipo });
+    peca.position.set(q.x * CM, q.y * CM, 0);
     g.add(peca);
-    for (const [n, b] of Object.entries(peca.userData.bornes)) {
-      const novo = nomes[n];
-      if (!novo) continue;
-      const parafuso = b.parafuso ? `${i}:${b.parafuso}` : null;
-      if (parafuso) ps[parafuso] = peca.userData.partes[b.parafuso];
-      bornes[novo] = { nome: novo, pos: b.pos.clone().add(peca.position), dir: b.dir.clone(), parafuso };
+    for (const { nome, local } of q.bornes) {
+      const b = peca.userData.bornes[local];
+      const parafuso = `${i}:${b.parafuso}`;
+      ps[parafuso] = peca.userData.partes[b.parafuso];
+      bornes[nome] = { nome, pos: b.pos.clone().add(peca.position), dir: b.dir.clone(), parafuso };
     }
-    if (!ps.tecla && peca.userData.partes?.tecla) ps.tecla = peca.userData.partes.tecla;
+    if (q.tecla) ps[`tecla:${q.tecla}`] = peca.userData.partes.tecla;
   });
   g.userData = { tipo: 'moduloCombinado', bornes, partes: ps, estado: { ligado: false } };
   return g;
@@ -79,19 +80,47 @@ function moduloCego() {
   return g;
 }
 
+/** Campainha: placa cega com dois bornes (F e N) atras. */
+function campainha3d() {
+  const g = new THREE.Group();
+  g.name = 'moduloCombinado';
+  const bornes = {}, ps = {};
+  const peca = moduloInterruptor({ tipo: 'simples' });
+  g.add(moduloCego(), peca);
+  for (const [local, nome] of [['L', 'F'], ['R', 'N']]) {
+    const b = peca.userData.bornes[local];
+    ps[b.parafuso] = peca.userData.partes[b.parafuso];
+    bornes[nome] = { nome, pos: b.pos.clone(), dir: b.dir.clone(), parafuso: b.parafuso };
+  }
+  g.userData = { tipo: 'moduloCombinado', bornes, partes: ps, estado: { ligado: false } };
+  return g;
+}
+/** Rodada 27: tampinhas cegas nas posicoes vazias do suporte (sem elas da para ver a caixa pelos buracos do espelho). */
+let geoTampinha = null;
+function tampinhas(posicoes, partes) {
+  matCego ??= new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.4 });
+  geoTampinha ??= new THREE.BoxGeometry(0.0436, 0.0224, 0.003);
+  const g = new THREE.Group();
+  g.name = 'tampinhas';
+  for (const pos of posicoes) {
+    if (partes.some((q) => Math.abs(q.x * CM - pos.x) < 0.01 && Math.abs(q.y * CM - pos.y) < (q.alturaCm / 2) * CM - 0.001)) continue;
+    const t = new THREE.Mesh(geoTampinha, matCego);
+    t.position.set(pos.x, pos.y, pos.z - 0.0035);
+    g.add(t);
+  }
+  return g;
+}
+
 // Pecas da caixa por modulo do modelo (src/jogo/montagem.js MODULOS).
 function criarModulo(mod) {
-  if (mod.tipo === 'tomada-dupla') return combinado([[moduloTomada(), { F: 'F1', N: 'N1', PE: 'PE1' }, 2.4], [moduloTomada(), { F: 'F2', N: 'N2', PE: 'PE2' }, -2.4]]);
-  if (mod.tipo === 'interruptor-tomada') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L', R: 'R' }, 2.3], [moduloTomada(), { F: 'F', N: 'N', PE: 'PE' }, -1.2]]);
-  if (mod.tipo === 'interruptor-duplo') return combinado([[moduloInterruptor({ tipo: 'simples' }), { L: 'L1', R: 'R1' }, 2.3], [moduloInterruptor({ tipo: 'simples' }), { L: 'L2', R: 'R2' }, -2.3]]);
+  const partes = partesDoModulo(mod);
+  if (partes.length > 1) return conjunto3d(partes);
   if (mod.tipo === 'cego') return moduloCego();
   if (mod.tipo === 'pulsador') return moduloInterruptor({ tipo: 'simples' });
-  if (mod.tipo === 'campainha') return combinado([[moduloCego(), {}, 0], [moduloInterruptor({ tipo: 'simples' }), { L: 'F', R: 'N' }, 0]]);
+  if (mod.tipo === 'campainha') return campainha3d();
   if (mod.tipo === 'padrao') return bornesPadrao({ fases: mod.fases ?? 1 }); // rodada 16: bornes da caixa de medicao
   if (mod.tipo === 'tomada') return moduloTomada({ correnteA: mod.correnteA === 20 ? 20 : 10 });
-  if (mod.tipo === 'interruptor-simples') return moduloInterruptor({ tipo: 'simples' });
-  if (mod.tipo === 'interruptor-paralelo') return moduloInterruptor({ tipo: 'paralelo' });
-  if (mod.tipo === 'interruptor-intermediario') return moduloInterruptor({ tipo: 'intermediario' });
+  if (partes[0]?.tecla) return moduloInterruptor({ tipo: partes[0].tipo });
   if (mod.tipo === 'chuveiro') return conectorChuveiro();
   const b = bocalLampada({ acesa: false });
   if (mod.tipo === 'plafon') b.userData.bornes.PE = { nome: 'PE', pos: v(0, 2.2, 0), dir: new THREE.Vector3(0, 0, -1), parafuso: null };
@@ -312,7 +341,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   function geometriaCaixa(desc) {
     const d = DIMENSOES_CAIXA[desc.tipoCaixa] ?? DIMENSOES_CAIXA['4x2'];
     const bocal = desc.modulo && ehBocal(desc.modulo.tipo);
-    const xMod = d.largura / 2 + (bocal ? 6.5 : 5.2);
+    const xMod = d.largura / 2 + (bocal ? 6.5 : caixaDoModulo(desc.modulo) === '4x4' ? 6.6 : 5.2); // o conjunto de duas colunas e mais largo
     return { d, xMod, zMod: bocal ? 17 : 5.5 };
   }
 
@@ -391,7 +420,19 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       else if (tipo === 'chuveiro') presa = pose(v(0, 0, -2.6));
       else {
         const pos = est.suporte.userData.posicoes;
-        presa = pose(tipo === 'tomada' ? pos[0].clone().add(pos[1]).multiplyScalar(0.5) : pos[1].clone());
+        // O conjunto de duas colunas fica no centro do 4x4; os outros, na (primeira) coluna.
+        const centro = pos[1].clone().setX(caixaDoModulo(desc.modulo) === '4x4' ? 0 : pos[1].x);
+        presa = pose(tipo === 'tomada' ? pos[0].clone().add(pos[1]).multiplyScalar(0.5) : centro);
+      }
+      // Tampinhas nas posicoes vazias, junto com o espelho.
+      const kTamp = usaSuporte ? `${chave}|${tipoSup}` : null;
+      if (kTamp !== est.chaveTampinhas) {
+        if (est.tampinhas) est.raiz.remove(est.tampinhas);
+        const cheias = tipo === 'cego' || tipo === 'campainha' ? [{ x: 0, y: 0, alturaCm: 7 }] : partesDoModulo(desc.modulo).length ? partesDoModulo(desc.modulo) : [{ x: 0, y: 0, alturaCm: 2.3 }];
+        const [ox, oy] = [presa.pos.x / CM, presa.pos.y / CM];
+        est.tampinhas = kTamp ? tampinhas(est.suporte.userData.posicoes, cheias.map((q) => ({ ...q, x: q.x + ox, y: q.y + oy }))) : null;
+        if (est.tampinhas) est.raiz.add(est.tampinhas);
+        est.chaveTampinhas = kTamp;
       }
       poseMod = desc.fixado || tipo === 'padrao' ? presa : naMao;
       if (novos.has(est.modulo)) tween(est.modulo, poseMod, { de: pose(poseMod.pos.clone().add(v(0, -8, 4)), poseMod.quat ? new THREE.Euler().setFromQuaternion(poseMod.quat).y : 0), dur: 0.38 });
@@ -412,6 +453,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         }
       }
     }
+    if (est.tampinhas) est.tampinhas.visible = est.espelho.visible && !!est.modulo;
     // Bornes no referencial da estacao (com o modulo ja na pose final).
     est.bornes = new Map();
     let mapa = {};

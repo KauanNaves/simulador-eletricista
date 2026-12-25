@@ -392,3 +392,15 @@ Pedido do Kauan: distribuir a fase do geral para os outros disjuntores. Lógica 
 232. **Fase antes do geral**: disjuntor que recebe a fase sem passar pelo geral (jumper ou pente saindo da **entrada** dele) = **choque**, porque continua energizado com o geral desligado. Um disjuntor que alimenta o próprio geral não conta.
 233. **Pente monofásico em cima do geral 2P** (ou de outra peça de 2 polos) junta os dois polos: fase com neutro (ou F1 com F2) = **curto**. O pente começa no disjuntor seguinte.
 234. **Bitola do jumper**: certa se o fio aguenta a corrente do **geral** ou a **soma dos disjuntores** que ele alimenta (eles desarmam antes de o fio passar do limite). Ex.: geral C40 e três C10 (30 A): 2,5 mm² (24 A) não serve, 4 mm² (32 A) serve. Vale para a fase e para o neutro. A validar: aceitar a soma dos disjuntores com derivação no caminho, ou exigir sempre a bitola do geral.
+
+## Conjuntos de tomadas e interruptores (24/12) — a validar pelo Kauan
+
+Pedido do Kauan: "está faltando algumas tomadas e interruptores, tipo interruptor three-way + tomada 10 A" e "pode adicionar todos os possíveis". Lógica em `src/jogo/conjuntos.js`; testes em `testes/conjuntos.test.js`.
+
+235. **Espelho 4×2 = 3 posições; 4×4 = 6** (duas colunas). Cada tecla ocupa uma. A tomada ocupa uma no conjunto e duas quando está com uma tecla só.
+236. **Preço do conjunto** = soma dos módulos + **R$ 8,00**, mais suporte e espelho. Ex.: paralelo + tomada 10 A = 12,00 + 9,50 + 8,00 = R$ 29,50 (R$ 41,50 no Material, com caixa, suporte e espelho). Bipolar R$ 26,00; bipolar paralelo R$ 38,00.
+237. **Interruptor bipolar**: corta os **dois** condutores juntos, para luz em 220 V (F1 + F2). Com o simples, um fio da lâmpada continua com fase mesmo desligado. A Inspeção ainda **não** cobra o bipolar em luz F1 + F2: decidir se cobra.
+238. **Neutro no interruptor**: continua fora da norma, menos no bipolar, que pode cortar fase e neutro juntos. Fase e neutro só dão curto se estiverem no **mesmo contato** (tecla).
+239. **Luz e tomada no mesmo espelho** podem ser de **circuitos diferentes**: a Inspeção olha a bitola e a carga de cada um. A tomada pede **2,5 mm²** mesmo ao lado do interruptor.
+240. **Conjunto com 2 ou 3 tomadas conta como um ponto de tomada** na carga prevista (a mesma da tomada simples).
+241. **Tomada junto do interruptor conta** no mínimo de tomadas do cômodo.

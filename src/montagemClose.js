@@ -15,7 +15,7 @@ import {
 } from './jogo/montagem.js';
 import { CFG_BANCADA, chipsDaCaixa, acaoDoChip, filtrosDaCaixa, esmaecidos, contadorEmenda } from './jogo/bancada.js';
 import {
-  FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro,
+  FERRAMENTAS, TEMPO_APERTO_S, TOQUE_MAX_S, DECAPE_MAX_MM, RAIO_MOUSE_PX, RAIO_DEDO_PX, inventarioModulos, inventarioQuadro, CATEGORIAS_CAIXA, categoriaDoModulo,
   descreverCaixa, descreverQuadro, escolherAlvo, acaoDoToque, gestoDoPressionar, mmDoDecape, avaliarDecape, encaixeNoTrilho,
   ocupacaoTrilho, dicaCaixa, dicaQuadro, empilhar, areaLivre, tituloDoLugar, botoesDoLugar, motivoNaoFixar, opcoesEtiqueta,
   nomeComponente, nomeFuncao, inventarioEmendas, botoesRabicho, CATEGORIAS_QUADRO_LIVRE, sugestaoRabicho, acaoPrincipal,
@@ -67,6 +67,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     armado: null, // item do inventario tocado (sem arrastar): o proximo toque no trilho encaixa
     historico: [],
     categoria: 'disjuntor',
+    categoriaCaixa: 'tomadas', // rodada 27: aba da lista de modulos da caixa (Livre)
     polos: 1,
     curva: 'C',
     etiquetando: null,
@@ -180,7 +181,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       ui.filtro = id;
     },
     aoDesfazer: desfazer,
-    aoCategoria: (c) => (ui.categoria = c),
+    aoCategoria: (c) => (ui.onde === QUADRO ? (ui.categoria = c) : (ui.categoriaCaixa = c)),
     aoPolos: (n) => (ui.polos = n),
     aoCurva: (c) => (ui.curva = c),
     aoOpcao: (id) => {
@@ -261,6 +262,11 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     ui.lupa = null;
     ui.focoEmenda = null;
     ui.filtro = 'todos';
+    if (onde !== QUADRO) {
+      const cx = montagemDe(estado()).caixas[onde];
+      const octogonal = estado().instalacao.caixas.find((k) => k.id === onde)?.tipo === 'octogonal';
+      ui.categoriaCaixa = cx?.modulo ? categoriaDoModulo(cx.modulo) : octogonal || cx?.emendas?.length ? 'emendas' : 'tomadas';
+    }
     m3d.orientarBancada?.(onde); // rodada 21: a bancada fica de pe na tela (no teto, "cima" e a frente do jogador)
     aoMudar();
     let enq = m3d.enquadramento(onde);
@@ -487,6 +493,7 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       if (aplicar(soltarModulo, ui.onde)) som.tocar('catraca', { cliques: 5 });
     } else if (id === 'remover-modulo') {
       if (danoDe(estado(), ui.onde)) danos?.choqueNaPeca(ui.onde);
+      ui.categoriaCaixa = categoriaDoModulo(desc().modulo); // a lista abre na aba do que saiu
       if (aplicar(removerModulo, ui.onde)) som.tocar('encaixe');
     } else if (id === 'fechar-tampa') {
       if (aplicar(fecharTampa)) {
@@ -563,7 +570,10 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
     // Caixa: modulos (sem modulo) e, no Livre, as emendas (com ou sem modulo, enquanto a caixa esta aberta).
     const d = desc();
     if (d.padrao) return [];
-    return [...(d.modulo ? [] : inventarioModulos(regras, { livre: d.livre })), ...(d.livre && !d.fixado ? inventarioEmendas(regras) : [])];
+    if (!d.livre) return d.modulo ? [] : inventarioModulos(regras);
+    // Rodada 27: sem modulo, a lista vem em abas (tomadas, interruptores...; emendas na ultima).
+    if (d.modulo || ui.categoriaCaixa === 'emendas') return d.fixado ? [] : inventarioEmendas(regras);
+    return inventarioModulos(regras, { livre: true, tipoCaixa: d.tipoCaixa }).filter((i) => categoriaDoModulo(i.modulo) === ui.categoriaCaixa);
   }
 
   // Inventario: na caixa, toque encaixa o modulo; no quadro, arrastar ate o trilho (ou tocar e depois tocar no trilho).
@@ -1110,7 +1120,8 @@ export function criarMontagemClose({ jogo, cena, fase, regras, raiz, som, aoMuda
       desfazerRecente: performance.now() - ui.ultimaMudanca < 4500,
       rabicho: vmRabicho(),
       // Caixa: o inventario de modulos so aparece sem modulo (Trocar modulo tira o atual).
-      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.categoria, polos: ui.polos, curva: ui.curva,
+      inventario: { tipo: ui.onde === QUADRO ? 'quadro' : itens.length ? 'modulos' : 'nenhum', itens, categoria: ui.onde === QUADRO ? ui.categoria : ui.categoriaCaixa, polos: ui.polos, curva: ui.curva,
+        ...(ui.onde !== QUADRO && livre && !d.modulo && !d.padrao ? { categorias: CATEGORIAS_CAIXA } : {}),
         ...(ui.onde === QUADRO && estado().modo === 'livre' ? { categorias: CATEGORIAS_QUADRO_LIVRE, opcoes: ui.categoria === 'pente' ? opcoesPente() : null } : {}) },
       botoes,
       podeDesfazer: ui.historico.length > 0,

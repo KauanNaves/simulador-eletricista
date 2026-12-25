@@ -5,7 +5,8 @@
 import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro } from './livre.js';
-import { aparelhosDoPonto, correnteDaTomada, tomadasDoModulo, adaptadorDe } from './aparelhos.js';
+import { teclasDe, tomadasDe } from './conjuntos.js';
+import { aparelhosDoPonto, correnteDaTomada, tomadasDoModulo, tomadaDaChave, adaptadorDe } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
@@ -53,8 +54,12 @@ export function inspecionarLivre(estado, fase, regras) {
   // Rodada 17: no bifasico o polo 2 do disjuntor e o "N/F" do chuveiro podem levar a F2 (vale o que chega no borne).
   const biCor = fornecimentoDe(estado) === 'bi127';
   const cxCor = biCor ? conexoesLivre(estado, fase, regras, { chavesFechadas: true }) : null;
+  // Rodada 27: o bipolar pode cortar o neutro junto com a fase: no polo do neutro, a cor certa e a do neutro.
+  const ehBipolar = (borne) => borne.startsWith('mod:') && teclasDe(m.caixas[borne.split(':')[1]]?.modulo).some((q) => q.tipo.startsWith('bipolar'));
+  let cxBip = null;
   const papelDoBorne = (borne) => {
     const p0 = papelDoBorne0(borne);
+    if (ehBipolar(borne) && (cxBip ??= cxCor ?? conexoesLivre(estado, fase, regras, { chavesFechadas: true })).fixo(borne) === 'REDE:N') return 'neutro';
     return p0 === 'neutro' && cxCor && !borne.startsWith('barra-') && cxCor.fixo(borne) === 'REDE:F2' ? 'fase' : p0;
   };
   const papelDoBorne0 = (borne) => {
@@ -92,7 +97,8 @@ export function inspecionarLivre(estado, fase, regras) {
     const tensao = c.tensaoV || Number(fase.tensaoV) || 220;
     const nome = `${c.componenteId} (${c.componente.curva ?? ''}${c.componente.correnteA} A)`;
     const pts = c.pontos.map((id) => porId.get(id)).filter(Boolean);
-    const tipos = new Set(pts.map((p) => p.tipo));
+    // Rodada 27: a tomada do conjunto interruptor + tomada pede fio de tomada, se ela e deste circuito.
+    const tipos = new Set(pts.flatMap((p) => (c.tomadas[p.id] ? ['tomada'] : [p.tipo])));
     const iz = regras.capacidadeConducaoA[String(c.secaoMinMm2)];
     const minimo = tipos.has('tomada') || tipos.has('chuveiro') ? regras.secaoMinimaMm2.tug : regras.secaoMinimaMm2.iluminacao;
     if (c.secaoMinMm2 && c.secaoMinMm2 < minimo) add('fora_da_norma', `${nome}: fio de ${mm2(c.secaoMinMm2)} — ${tipos.has('tomada') || tipos.has('chuveiro') ? 'tomadas e chuveiro pedem' : 'iluminação pede'} pelo menos ${mm2(minimo)}.`, { componenteId: c.componenteId });
@@ -142,12 +148,14 @@ export function inspecionarLivre(estado, fase, regras) {
     for (const id of c.pontos) {
       const mod = m.caixas[idCaixa(id)]?.modulo;
       for (const { chave } of aparelhosDoPonto(estado, id, mod, regras)) {
+        if (!c.tomadas[id]?.includes(tomadaDaChave(chave))) continue; // essa tomada do conjunto e de outro circuito
         const def = (regras.livre.aparelhos?.lista ?? []).find((a) => a.id === estado.livre.energia.aparelhos[chave]);
         if (!def) continue;
-        if (def.plugue === 20 && correnteDaTomada(mod, regras) !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
+        if (def.plugue === 20 && correnteDaTomada(mod, regras, chave) !== 20) add('fora_da_norma', `Tomada ${id}: ${def.nome.toLowerCase()} (${def.potenciaW} W) pede tomada de 20 A — use a tomada 20 A.`, { pontoId: id });
         if (def.pedeTomada20 && c.pontos.filter((k) => porId.get(k)?.tipo !== 'caixa').length > 1) add('aviso', `${def.nome} na tomada ${id}: o ideal é um circuito só dele (TUE), com disjuntor próprio no ${c.componenteId}.`, { pontoId: id });
       }
       for (const t of tomadasDoModulo(id, mod)) {
+        if (!c.tomadas[id]?.includes(t.chave)) continue;
         const ad = adaptadorDe(regras, estado.livre?.energia?.aparelhos?.[t.chave]);
         if (ad) add('aviso', `${ad.nome} na tomada ${id}: serve para uso rápido e soma até ${ad.correnteMaxA} A. Para uso fixo, faça mais tomadas.`, { pontoId: id });
       }
@@ -227,7 +235,8 @@ export function inspecionarLivre(estado, fase, regras) {
   // ---------- energia ao vivo (o que esta acontecendo agora) ----------
   for (const a of energiaLivre(estado, fase, regras).avisos) add(a.tipo, a.texto, { pontoId: a.pontoId });
   // ---------- minimos por comodo (aviso) ----------
-  for (const a of avisosNormaComodos(estado.instalacao, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
+  const inst = { ...estado.instalacao, pontos: estado.instalacao.pontos.map((p) => (p.tipo === 'interruptor' && tomadasDe(m.caixas[idCaixa(p.id)]?.modulo).length ? { ...p, comTomada: true } : p)) };
+  for (const a of avisosNormaComodos(inst, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
 
   return r.sort((a, b) => GRAVIDADE[a.tipo] - GRAVIDADE[b.tipo]);
 }

@@ -143,7 +143,7 @@ export function criarAparelhosUi(raiz, { regras, dados, fornecimento, acoes, dan
     if (!tomada.aparelho && escolhendo !== sel) escolhendo = sel; // vazia: direto no menu
     const noBenjamim = escolhendo?.includes('/');
     const onde = noBenjamim ? { ...tomada, tomadaA: tomada.aparelho.correnteMaxA } : tomada;
-    const titulo = noBenjamim ? `${tomada.aparelho.nome} · tomada ${escolhendo.split('/')[1]}` : itens.length > 1 ? 'Tomada dupla' : 'Tomada';
+    const titulo = noBenjamim ? `${tomada.aparelho.nome} · tomada ${escolhendo.split('/')[1]}` : itens.length > 1 ? `Tomada ${tomada.nome.toLowerCase()}` : 'Tomada';
     const topo = h('div', { class: 'livre-mat-topo apar-topo' }, h('h2', {}, titulo),
       h('span', { class: 'livre-mat-slot' }, `${onde.tomadaA} A · `, h('b', { class: 'apar-tensao' }, tomada.marcacaoV ? `${tomada.marcacaoV} V` : 'sem ligação'), tomada.marcacaoV && !(tomada.tensaoV > 60) ? ' · sem energia' : ''),
       escolhendo && tomada.aparelho ? botao('Voltar', 'voltar', () => {

@@ -29,7 +29,8 @@ export function minimoLuzVA(comodo, regras) {
 
 /**
  * Resumo por comodo: [{ id, nome, luz: { tem, min }, tug: { tem, min }, luzVA: { tem, min } }].
- * TUG = tomada fora de circuito TUE (antes da etapa 5, toda tomada conta).
+ * TUG = tomada fora de circuito TUE (antes da etapa 5, toda tomada conta). ponto.comTomada (rodada 27): interruptor com
+ * tomada no mesmo espelho.
  */
 export function resumoComodos(instalacao, fase, regras) {
   const tue = new Set((instalacao.circuitos || []).filter((c) => c.tipo === 'tue').map((c) => c.id));
@@ -40,7 +41,7 @@ export function resumoComodos(instalacao, fase, regras) {
       id: c.id,
       nome: c.nome ?? c.id,
       luz: { tem: luzes.length, min: regras.minimosPorComodo.luz.pontosPorComodo },
-      tug: { tem: pts.filter((p) => p.tipo === 'tomada' && !tue.has(p.circuitoId)).length, min: minimoTug(c, regras) },
+      tug: { tem: pts.filter((p) => (p.tipo === 'tomada' || p.comTomada) && !tue.has(p.circuitoId)).length, min: minimoTug(c, regras) },
       luzVA: { tem: luzes.reduce((s, p) => s + (Number(p.potenciaVA) || 0), 0), min: minimoLuzVA(c, regras) },
     };
   });

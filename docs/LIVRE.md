@@ -274,13 +274,35 @@ poder colocar barramentos, usar os rabichos e tudo." Regras: `VALIDACAO.md` iten
 - **Aparelhos** (trocado pelo menu na rodada 23): a Mão na tomada passa por geladeira 150 W, TV 100 W, ferro 1000 W, micro-ondas 1200 W e ar-condicionado
   1000 W e volta a "sem aparelho" (`alternarAparelho(estado, id, regras)`, `aparelhoDaTomada`). `true` dos saves antigos
   = genérico de 600 VA. Ar-condicionado em tomada 10 A / circuito compartilhado: Inspeção.
-- **Limitações**: a composição livre por posição (3 no 4×2, 6 no 4×4) ficou nos combos prontos; na tomada dupla e no
-  interruptor + tomada o aparelho vai só na tomada de cima (no combo com interruptor a Mão aciona o interruptor, então ali
-  a tomada só se mede); a cigarra e o pulsador usam o desenho do interruptor no close.
+- **Limitações**: a composição livre por posição (3 no 4×2, 6 no 4×4) ficou nos combos prontos (lista bem maior na rodada
+  27, abaixo); a cigarra e o pulsador usam o desenho do interruptor no close.
+
+## Conjuntos de teclas e tomadas (rodada 27)
+"Está faltando algumas tomadas e interruptores, tipo interruptor three-way + tomada 10 A" e "pode adicionar todos os
+possíveis". Tudo em `src/jogo/conjuntos.js` (puro); regras: `VALIDACAO.md` itens 235–241; testes: `testes/conjuntos.test.js`.
+
+- **Receita**: cada conjunto é uma lista de peças de cima para baixo (`S` simples, `P` paralelo, `I` intermediário, `B`
+  bipolar, `Q` bipolar paralelo, `T10`/`T20` tomada). Dela saem bornes, 3D, ícone, preço, contatos da rede e o que está na
+  mira. **Para criar outro conjunto: 1 linha em `RECEITAS`** (o teste confere bornes, sobreposição, menu e preço).
+- **O que entrou (37)**: tomada dupla 20 A e mista, tripla 10/20 A; interruptores duplos e triplos misturando simples,
+  paralelo e intermediário; bipolar e bipolar paralelo; interruptor (simples, paralelo, intermediário, 2 teclas) + tomada
+  10 ou 20 A, e 1 tecla + 2 tomadas; em caixa 4×4: 4 tomadas, 2 teclas + 2 tomadas, 4 e 6 teclas.
+- **Bornes**: uma tecla só = nomes do módulo avulso (`L/R`, `C/R1/R2`, `A1/A2/B1/B2`); várias = número da tecla (`L1/R1`,
+  `C2/R2a/R2b`, `A1a/A1b/B1a/B1b`). Tomadas: `F/N/PE` ou `F1/N1/PE1`... Os módulos de antes não mudaram de nome (saves valem).
+- **Posição das teclas** (`energia.interruptores`): uma tecla = `true/false` ou `1/2`; várias = bits (bit 1 = tecla 1).
+  `alternarInterruptorLivre(estado, pontoId, tecla)`. A Mão aciona **a tecla da mira** (`parteMirada`) e abre o menu da
+  tomada da mira; o testador mede a tomada da mira.
+- **Circuitos na mesma caixa** (`circuitosLivres`): em caixa com conjunto, cada peça e cada emenda é uma passagem
+  separada. Luz (1,5 mm²) e tomada (2,5 mm²) de disjuntores diferentes no mesmo espelho não se misturam;
+  `circuito.tomadas[pontoId]` = tomadas daquele circuito. Tomada em conjunto com interruptor conta no mínimo de tomadas do
+  cômodo e pede fio de tomada.
+- **Menu**: Material → Pontos em grupos; no close, a lista de módulos da caixa vem em abas (`CATEGORIAS_CAIXA`).
+- **3D**: `conjunto3d` em `montagem3d.js`; tomada compacta de 1 posição (`moduloTomada({ posicoes: 1 })`) quando há mais de
+  duas peças; tampinhas cegas nas posições vazias (antes dava para ver a caixa pelos buracos do espelho).
 
 ### Itens que ainda faltam (não deu nesta rodada)
 - Sensor de presença e dimmer (opcional da rodada 16).
-- Composição livre de módulos por posição (3 no 4×2, 6 no 4×4) e aparelho na tomada de baixo.
+- Montador livre de módulos por posição (os conjuntos prontos da rodada 27 cobrem os usuais) e tomada com USB.
 - BEP / caixa de equipotencialização (barramento de equipotencialização principal).
 - Cabo PP (multipolar) e cabo flexível com **ponteira / terminal tubular**.
 - Eletroduto rígido e condulete aparente (instalação de sobrepor).

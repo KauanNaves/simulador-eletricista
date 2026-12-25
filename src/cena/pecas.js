@@ -823,10 +823,12 @@ function borneTras(c, m, nome, x, y) {
 /**
  * Modulo de tomada 2P+T (NBR 14136), 10 A ou 20 A, 2 posicoes. Bornes F, N, PE atras, em z = -20 mm (o fio sai
  * para -z). Origem no centro da frente: ponha em suporte.userData.posicoes[i] (+ meia posicao, por ter 2).
+ * posicoes: 1 = tomada compacta (rodada 27), para caberem tres no 4x2.
  */
-export function moduloTomada({ correnteA = 10 } = {}) {
-  return peca('moduloTomada', { correnteA }, (c, m) => {
-    const h = corpoModulo(c, m, 2);
+export function moduloTomada({ correnteA = 10, posicoes = 2 } = {}) {
+  return peca('moduloTomada', { correnteA, posicoes }, (c, m) => {
+    const h = corpoModulo(c, m, posicoes);
+    const compacta = posicoes === 1;
     const [z1, z2] = Z_FACE;
     const face = new THREE.Shape();
     const w = POSICAO.w / 2 - 0.02, hh = h / 2;
@@ -836,11 +838,11 @@ export function moduloTomada({ correnteA = 10 } = {}) {
     face.lineTo(-w, hh);
     face.closePath();
     // Rebaixo sextavado com cantos arredondados.
-    const r = 1.72;
+    const r = 1.72, ky = compacta ? 0.6 : 0.97;
     const furo = new THREE.Path();
     for (let i = 0; i < 6; i++) {
       const a = (i * PI) / 3;
-      const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.97;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * ky;
       i ? furo.lineTo(x, y) : furo.moveTo(x, y);
     }
     furo.closePath();
@@ -849,14 +851,14 @@ export function moduloTomada({ correnteA = 10 } = {}) {
     const fundo = new THREE.Shape(furo.getPoints());
     c.add(m.brancoFosco, new THREE.ShapeGeometry(fundo).translate(0, 0, z1 + 0.12));
     const rp = correnteA >= 20 ? 0.27 : 0.23;
-    for (const [x, y] of [[-0.95, -0.2], [0.95, -0.2], [0, 0.62]]) c.add(m.furo, T(cilZ(rp, 0.02, 14), x, y, z1 + 0.13));
-    borneTras(c, m, 'F', -1.1, 0.9);
-    borneTras(c, m, 'N', 1.1, 0.9);
-    borneTras(c, m, 'PE', 0, -1.2);
-    return { deslocarCm: [0, 0, -Z_FRENTE_MODULO_CM], extra: { posicoes: 2, correnteA }, apos: (g) => {
+    for (const [x, y] of compacta ? [[-0.95, -0.12], [0.95, -0.12], [0, 0.42]] : [[-0.95, -0.2], [0.95, -0.2], [0, 0.62]]) c.add(m.furo, T(cilZ(rp, 0.02, 14), x, y, z1 + 0.13));
+    borneTras(c, m, 'F', -1.1, compacta ? 0.5 : 0.9);
+    borneTras(c, m, 'N', 1.1, compacta ? 0.5 : 0.9);
+    borneTras(c, m, 'PE', 0, compacta ? -0.55 : -1.2);
+    return { deslocarCm: [0, 0, -Z_FRENTE_MODULO_CM], extra: { posicoes, correnteA }, apos: (g) => {
       if (!temDom || correnteA < 20) return;
-      const t = new THREE.Mesh(new THREE.PlaneGeometry(0.9 * CM, 0.32 * CM), matTexto('20A', ['20A'], { fundo: '#f3f2ee', cor: '#b3261e', w: 96, h: 32, peso: 800 }));
-      t.position.set(0, -1.85 * CM, 0.06 * CM);
+      const t = new THREE.Mesh(new THREE.PlaneGeometry((compacta ? 0.62 : 0.9) * CM, (compacta ? 0.22 : 0.32) * CM), matTexto('20A', ['20A'], { fundo: '#f3f2ee', cor: '#b3261e', w: 96, h: 32, peso: 800 }));
+      t.position.set(compacta ? 1.8 * CM : 0, (compacta ? -0.92 : -1.85) * CM, 0.06 * CM);
       g.add(t);
     } };
   });
@@ -864,7 +866,8 @@ export function moduloTomada({ correnteA = 10 } = {}) {
 
 /**
  * Modulo de interruptor (1 posicao) com tecla basculante (parte 'tecla'). tipo 'simples': bornes L e R;
- * 'paralelo': C, R1 e R2. Use ligarInterruptor(peca, ligado).
+ * 'paralelo': C, R1 e R2; 'intermediario': A1, A2, B1, B2. Rodada 27: 'bipolar' (L1/R1 e L2/R2) e 'bipolar-paralelo'
+ * (C1/R1a/R1b e C2/R2a/R2b), um polo de cada lado. Use ligarInterruptor(peca, ligado).
  */
 export function moduloInterruptor({ tipo = 'simples' } = {}) {
   return peca('moduloInterruptor', { tipo }, (c, m) => {
@@ -880,6 +883,17 @@ export function moduloInterruptor({ tipo = 'simples' } = {}) {
       borneTras(c, m, 'A2', 1.1, 0.55);
       borneTras(c, m, 'B1', -1.1, -0.45);
       borneTras(c, m, 'B2', 1.1, -0.45);
+    } else if (tipo === 'bipolar') {
+      for (const [n, x] of [[1, -1.1], [2, 1.1]]) {
+        borneTras(c, m, `L${n}`, x, 0.55);
+        borneTras(c, m, `R${n}`, x, -0.45);
+      }
+    } else if (tipo === 'bipolar-paralelo') {
+      for (const [n, x] of [[1, -1.1], [2, 1.1]]) {
+        borneTras(c, m, `C${n}`, x, 0.75);
+        borneTras(c, m, `R${n}a`, x, 0);
+        borneTras(c, m, `R${n}b`, x, -0.75);
+      }
     } else if (tipo === 'paralelo') {
       borneTras(c, m, 'C', 0, 0.55);
       borneTras(c, m, 'R1', -1.1, -0.35);
@@ -1325,9 +1339,9 @@ export function ligarDisjuntor(peca, ligado = true, { imediato = false } = {}) {
   peca.userData.estado = { ...peca.userData.estado, ligado };
 }
 
-/** Interruptor: tecla basculante para um lado ou para o outro. */
-export function ligarInterruptor(peca, ligado = true, { imediato = false } = {}) {
-  alvo(peca.userData.partes.tecla, { rx: ligado ? -0.09 : 0.09, imediato });
+/** Interruptor: tecla basculante para um lado ou para o outro. tecla: qual delas, num conjunto (1, 2...). */
+export function ligarInterruptor(peca, ligado = true, { imediato = false, tecla = 1 } = {}) {
+  alvo(peca.userData.partes[`tecla:${tecla}`] ?? peca.userData.partes.tecla, { rx: ligado ? -0.09 : 0.09, imediato });
   peca.userData.estado = { ...peca.userData.estado, ligado };
 }
 
