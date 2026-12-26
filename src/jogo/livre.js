@@ -14,7 +14,7 @@ import {
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
 import { pulsoTermico, limitesDe, chaveRegistro } from './termica.js';
-import { aparelhoDaTomada, aparelhosDoPonto, cargasDoPonto, detalharTomadas, pontoDaChave, semPonto, tomadasDoModulo } from './aparelhos.js';
+import { aparelhoDaTomada, aparelhosDoPonto, cargaPrevistaVA, cargasDoPonto, detalharTomadas, pontoDaChave, semPonto, tomadasDoModulo } from './aparelhos.js';
 import { CONJUNTOS, partesDoModulo, teclasDe, temTomada, cabeNaCaixa, parteDoBorne, teclaAcionada, normalizarPosicao, acionarTecla, contatosDaTecla, precoModulo } from './conjuntos.js';
 import { polar, comoCx, subtrair, abs } from './complexo.js';
 import { etiquetasDoSave } from './etiquetas.js';
@@ -1300,7 +1300,7 @@ export function circuitosLivres(estado, fase, regras) {
     const mod = m.caixas[idCaixa(p.id)]?.modulo;
     if (!mod) return 0;
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.lampadaW;
-    if (tomadas.length) return regras.livre.cargas.tugVA; // o conjunto conta como um ponto de tomada
+    if (tomadas.length) return cargaPrevistaVA(estado, p.id, mod, regras, tomadas); // o conjunto conta como um ponto de tomada
     if (mod.tipo === 'chuveiro') return dadosChuveiro(mod, regras).potenciaW;
     return 0;
   };

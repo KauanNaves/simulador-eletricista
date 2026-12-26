@@ -203,8 +203,8 @@ export function montarExemploComErrosMontado(estado, fase) {
  *   terra sem apertar (montagem_aperto), sem espelho (montagem_acabamento)
  * - chuveiro: fase sem descascar e neutro com 20 mm descascados (montagem_decape), terra junto do neutro
  *   e PE vazio (montagem_terra)
- * - quadro: C3 num disjuntor de 20 A antes do DDR (fica sem DR: dr_area_molhada; e o motor usa os 20 A:
- *   disjuntor_desarme); C1 num DDR de 16 A com o neutro na barra (montagem_dr) e o terra na barra de neutro
+ * - quadro: C3 num disjuntor de 16 A antes do DDR (fica sem DR: dr_area_molhada; e o motor usa os 16 A: 25 A sao
+ *   1,56 x In, disjuntor_desarme); C1 num DDR de 16 A com o neutro na barra (montagem_dr) e o terra na barra de neutro
  *   (montagem_terra); C2 no mesmo DDR do C1 (montagem_disjuntor); neutro de C2 solto (montagem_solto);
  *   sem etiquetas e tampa aberta (montagem_acabamento).
  */
@@ -239,9 +239,9 @@ export function montarExemploMontagemComErros(estado, fase) {
   e = ligarCerto(e, fase, fio(c('chuveiro'), 'neutro', cx('chuveiro')), mod(cx('chuveiro'), 'N'), 20);
   e = ligarCerto(e, fase, fio(c('chuveiro'), 'terra', cx('chuveiro')), mod(cx('chuveiro'), 'N'));
   e = encaixarEspelho(fixarModulo(e, cx('chuveiro')), cx('chuveiro'));
-  // Quadro: Q1 disjuntor 1P C20 (C3, sem DR), Q2 DDR 16 A (C1 e C2).
+  // Quadro: Q1 disjuntor 1P C16 (C3, sem DR), Q2 DDR 16 A (C1 e C2).
   const [c1, c2, c3] = [c('luz'), c('tomada'), c('chuveiro')];
-  e = encaixarComponente(e, { tipo: 'disjuntor', polos: 1, correnteA: 20, curva: 'C' }, 0);
+  e = encaixarComponente(e, { tipo: 'disjuntor', polos: 1, correnteA: 16, curva: 'C' }, 0);
   e = encaixarComponente(e, { tipo: 'idr', correnteA: 16, curva: 'C', sensibilidadeMa: 30 }, 1);
   e = ligarCerto(e, fase, fio(c3, 'fase', QUADRO), 'dj:Q1:out');
   e = ligarCerto(e, fase, fio(c3, 'neutro', QUADRO), 'barra-neutro:1');

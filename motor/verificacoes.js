@@ -181,10 +181,16 @@ export function verificarDisjuntor(ctx) {
           `${nome}: não existe disjuntor comercial de ${num(inA)} A. Use um destes: ${comerciais.join(', ')} A.`),
       );
     }
-    if (ib > inA) {
+    // Rodada 28: o disjuntor so desarma por sobrecarga acima de kTermico x In (perto da nominal ele aguenta ligado).
+    if (ib > inA * (ctx.regras.livre?.fisica?.disjuntor?.kTermico ?? 1)) {
       falhas.push(
         falha('desarme', alvo, 'disjuntor_desarme',
-          `${nome}: ${carga} puxa ${num(ib, 1)} A, mas o disjuntor é de ${num(inA)} A — ele vai desarmar quando a carga for ligada.`),
+          `${nome}: ${carga} puxa ${num(ib, 1)} A, mas o disjuntor é de ${num(inA)} A — ele vai desarmar com a carga ligada.`),
+      );
+    } else if (ib > inA) {
+      falhas.push(
+        falha('aquecimento', alvo, 'disjuntor_sobrecarga',
+          `${nome}: ${carga} puxa ${num(ib, 1)} A e passa do disjuntor de ${num(inA)} A, mas é pouco para ele desarmar — o circuito trabalha sobrecarregado.`),
       );
     }
     if (iz === null) {

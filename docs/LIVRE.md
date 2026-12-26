@@ -188,7 +188,7 @@ e erro. Regras: `VALIDACAO.md` itens 120–125; números em `regras.livre.medica
   `medirTensao(med, a, b)` → `{ volts | null, flutuante, texto }`; `medirContinuidade(med, a, b)` → `{ energizado, aviso }`
   ou `{ ohms, continuidade, texto: '0,0 Ω' | '484 Ω' | 'OL' }` (resolve de novo **sem as fontes**: `fixos = { a: 1, b: 0 }`,
   sem proteções, chaves como estão, cargas V²/P); `medirCorrente(med, fioId)`; `testarTomada(med, pontoId)` →
-  `{ leds: [F–N, F–T, N–T], padrao, id, texto }` (`LEGENDA_TESTADOR`); `detectar(med, alvo)` (alvo = nó, fio, caixa ou
+  `{ leds: [F–N, F–T, N–T], padrao, id, texto }` (`LEGENDA_TESTADOR`; 220 V em F1 + F2 = `correta-ff`, use `tomadaCorreta(t)`); `detectar(med, alvo)` (alvo = nó, fio, caixa ou
   'quadro'); `noDaPonta(estado, pontaId)` (borne onde a ponta está ligada e descascada, senão `ponta:<id>`).
 - **Rede** (`redeDoLivre`): todo fio entra como condutor; ponta solta (ou sem descascar) vira o nó `ponta:<pontaId>` (antes
   o fio com uma ponta solta ficava fora da rede). Não muda nenhuma carga nem desarme: só deixa medir a ponta solta.

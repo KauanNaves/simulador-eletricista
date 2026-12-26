@@ -131,10 +131,15 @@ describe('curva termica do disjuntor', () => {
     const c = { secaoMm2: 2.5, izA: 24 };
     expect(curvaDoFio(24, c, F).alvo).toBeCloseTo(70);
     expect(curvaDoFio(24, c, F, 0.8).alvo).toBeCloseTo(92.5);
-    const { alvo, tau } = curvaDoFio(500, c, F);
-    const t = tau * Math.log((alvo - 70) / (alvo - 160));
-    expect(500 ** 2 * t).toBeCloseTo((115 * 2.5) ** 2, -3);
-    expect(tau).toBeCloseTo(tauCobreS(2.5, 24, F));
+    // I²t de 70 a 160 °C sobre k²S²: 1 num curto forte (so o cobre esquenta) e um pouco mais quando ele demora (IEC 60949).
+    const razao = (I) => {
+      const { alvo, tau } = curvaDoFio(I, c, F);
+      return (I ** 2 * tau * Math.log((alvo - 70) / (alvo - 160))) / (115 * 2.5) ** 2;
+    };
+    expect(razao(3000)).toBeCloseTo(1, 1);
+    expect(razao(500)).toBeGreaterThan(1.05); // 0,37 s: ε² = 1 + 0,29 x √0,15 + 0,06 x 0,15 = 1,12
+    expect(razao(500)).toBeLessThan(1.2);
+    expect(curvaDoFio(3000, c, F).tau / tauCobreS(2.5, 24, F)).toBeLessThan(1.03);
   });
 });
 

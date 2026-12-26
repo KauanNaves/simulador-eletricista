@@ -75,6 +75,16 @@ export function aparelhosDoPonto(estado, pontoId, mod, regras) {
 export const cargasDoPonto = (estado, pontoId, mod, regras) => aparelhosDoPonto(estado, pontoId, mod, regras)
   .filter(({ chave }) => !energiaDe(estado).desligados?.[chave] && !energiaDe(estado).queimados?.[chave]);
 
+/**
+ * Carga prevista (VA) de um ponto de tomada: a dos aparelhos que estao nele (P / fp, ligados no botao ou nao) e nunca menos
+ * que o ponto de tomada da norma (livre.cargas.tugVA). tomadas: chaves deste circuito (sem ela, todas).
+ */
+export function cargaPrevistaVA(estado, pontoId, mod, regras, tomadas = null) {
+  const soma = aparelhosDoPonto(estado, pontoId, mod, regras).filter((t) => !tomadas || tomadas.includes(tomadaDaChave(t.chave)))
+    .reduce((s, t) => s + correnteNominal({ ...aparelhoDaTomada(estado, t.chave, regras), tensaoV: 1 }), 0);
+  return Math.max(regras.livre.cargas.tugVA, soma);
+}
+
 /** Tira de um mapa por chave a tomada e o que estava no benjamim dela. */
 const semChave = (mapa, chave) => Object.fromEntries(Object.entries(mapa ?? {}).filter(([k]) => k !== chave && !k.startsWith(`${chave}/`)));
 /** Tira tudo de um ponto (ponto removido). */

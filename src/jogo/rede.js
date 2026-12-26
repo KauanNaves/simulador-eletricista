@@ -19,7 +19,8 @@
 // nos: modulo (null = flutuante); fasores: { re, im }; correnteFixos: corrente que sai de cada no fixo (A).
 // desarmes: [{ protecaoId, motivo: 'curto'|'sobrecarga' (magnetico sem curto: partida)|'fuga', entre, correnteA, ... }];
 // pulsos: correntes de cada condutor na hora de cada disparo magnetico (para o I²t); curtos: caminho metalico entre
-// tensoes diferentes; curtoSemProtecao: o curto continua (nada passou do magnetico: o bimetal ou o fio resolve).
+// tensoes diferentes; curtoSemProtecao: o curto continua (nada passou do magnetico: o bimetal ou o fio resolve), e
+// protecoes[id].curto = { entre, condutores } diz por quais protecoes ele passa.
 //
 // Numerica: matriz de admitancias simetrica com parte real positiva (todo no resolvido chega num fixo), entao a
 // eliminacao sem pivo e estavel. Eliminar primeiro o no de menor grau (esparso): a rede da casa e quase uma arvore.
@@ -235,6 +236,49 @@ export function resolverRede(rede, opcoes = {}) {
   const correnteDe = (p) => Math.max(0, ...(p.chaves ?? []).map((c) => abs(corr(c))));
   const residual = (p) => abs((p.chaves ?? []).reduce((s, c) => somar(s, corr(c)), cx())) * 1000;
   const partindo = r.cargas.some((c) => c.fatorPartida > 1);
+  /**
+   * Rodada 28: o curto que passa por ESTA protecao (com dois curtos ao mesmo tempo, cada uma tem o seu), ou null se a
+   * corrente dela vai toda para cargas. Segue a corrente pelo metal, da chave ate um fixo de cada lado, sempre pelo ramo
+   * de maior corrente; acharCurto monta o caminho so com esses trechos.
+   */
+  const curtoDa = (p) => {
+    const ramos = new Map(); // no -> [{ e, outro, i: corrente que sai do no }]
+    const por = (n, k) => (ramos.has(n) ? ramos.get(n).push(k) : ramos.set(n, [k]));
+    for (const e of metal) {
+      const i = ps.I.get(e.id);
+      if (!i) continue;
+      por(e.a, { e, outro: e.b, i });
+      por(e.b, { e, outro: e.a, i: cx(-i.re, -i.im) });
+    }
+    const proprias = new Set(p.chaves ?? []);
+    for (const e of metal.filter((k) => proprias.has(k.id)).sort((a, b) => abs(corr(b.id)) - abs(corr(a.id)))) {
+      const ref = corr(e.id), mod = abs(ref);
+      if (!(mod > EPS)) continue;
+      /** Do no ate um fixo, no sentido da corrente (1) ou contra ele (-1): [ids dos trechos] ou null. */
+      const seguir = (inicio, sentido) => {
+        const visto = new Set([inicio]);
+        const ir = (n) => {
+          if (fixas.has(n)) return { fixo: n, ids: [] };
+          const saidas = (ramos.get(n) ?? []).filter((k) => k.e !== e && !visto.has(k.outro))
+            .map((k) => ({ ...k, f: (sentido * (k.i.re * ref.re + k.i.im * ref.im)) / mod })).filter((k) => k.f > 1e-6).sort((a, b) => b.f - a.f);
+          for (const k of saidas) {
+            if (visto.has(k.outro)) continue;
+            visto.add(k.outro);
+            const resto = ir(k.outro);
+            if (resto) return { fixo: resto.fixo, ids: [k.e.id, ...resto.ids] };
+          }
+          return null;
+        };
+        return ir(inicio);
+      };
+      const ida = seguir(e.b, 1), volta = ida && seguir(e.a, -1);
+      if (!volta || abs(subtrair(fixas.get(ida.fixo), fixas.get(volta.fixo))) <= EPS) continue;
+      const usados = new Set([e.id, ...ida.ids, ...volta.ids]);
+      const c = acharCurto({ ...r, condutores: r.condutores.filter((k) => k.ideal || usados.has(k.id)), chaves: r.chaves.filter((k) => usados.has(k.id)) }, ps.fechadas, fixos);
+      if (c) return c;
+    }
+    return null;
+  };
   for (let it = 0; it < maxIt; it++) {
     ps = passada(new Set(r.chaves.filter((c) => c.fechada && !(daChave.get(c.id) ?? []).some((p) => desarmadas.has(p))).map((c) => c.id)));
     curto = acharCurto(r, ps.fechadas, fixos);
@@ -247,8 +291,8 @@ export function resolverRede(rede, opcoes = {}) {
       for (const p of mag) {
         const i = correnteDe(p);
         const k = { protecaoId: p.id, correnteA: i, rodada: it, magnetico: true, acimaDaCapacidade: p.capacidadeA > 0 && i > p.capacidadeA };
-        if (curto && (p.chaves ?? []).some((c) => curto.chaves.includes(c))) desarmes.push({ ...k, motivo: 'curto', entre: curto.entre, caminho: curto.caminho, condutores: curto.condutores });
-        else desarmes.push({ ...k, motivo: curto ? 'curto' : 'sobrecarga', ...(curto ? { entre: curto.entre, caminho: curto.caminho, condutores: curto.condutores } : { partida: partindo }) });
+        const seu = curto && curtoDa(p);
+        desarmes.push({ ...k, ...(seu ? { motivo: 'curto', entre: seu.entre, caminho: seu.caminho, condutores: seu.condutores } : { motivo: 'sobrecarga', partida: partindo }) });
       }
       for (const p of mag) desarmadas.add(p.id);
       continue;
@@ -298,6 +342,9 @@ export function resolverRede(rede, opcoes = {}) {
     res.condutores[c.id] = { correnteA: i, aquecendo: c.izA > 0 && i > c.izA + EPS };
   }
   for (const c of r.chaves) res.chaves[c.id] = { correnteA: abs(corr(c.id)), fechada: ps.fechadas.has(c.id) };
-  for (const p of r.protecoes) res.protecoes[p.id] = { correnteA: correnteDe(p), residualMa: p.sensibilidadeMa > 0 ? residual(p) : 0, desarmada: desarmadas.has(p.id) };
+  for (const p of r.protecoes) {
+    const seu = curto && p.correnteA > 0 ? curtoDa(p) : null; // curto que continua passando por ela (vai cair pelo bimetal)
+    res.protecoes[p.id] = { correnteA: correnteDe(p), residualMa: p.sensibilidadeMa > 0 ? residual(p) : 0, desarmada: desarmadas.has(p.id), ...(seu ? { curto: { entre: seu.entre, condutores: seu.condutores } } : {}) };
+  }
   return res;
 }

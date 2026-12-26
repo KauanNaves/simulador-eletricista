@@ -371,6 +371,8 @@ export function textoDano(estado, alvo, regras) {
   }
   const motivo = { frouxo: 'parafuso frouxo', aberto: 'alavanca aberta', 'pouco-cobre': 'pouco cobre no borne' }[k.motivo] ?? 'corrente demais no contato';
   const doBorne = { causa: `Esquentou${k.correnteA > 0 ? ` com ${A(k.correnteA)}` : ' demais'}: ${motivo}.`, evitar: { 'pouco-cobre': 'Descasque 10 a 12 mm.', corrente: 'Ligue menos carga nele.', aberto: 'Feche a alavanca de cada via.' }[k.motivo] ?? 'Aperte cada parafuso até a catraca travar.' };
+  // Rodada 28: contato bom, mas o fio chegou nele quente demais (fio fino para a corrente).
+  if (d.causa === 'sobrecarga' && k.motivo === 'corrente') Object.assign(doBorne, { causa: `O fio chegou nele quente demais${k.correnteA > 0 ? ` (${A(k.correnteA)})` : ''}.`, evitar: 'Confira a bitola do fio e o disjuntor.' });
   if (alvo === PADRAO) return { curto: 'queimado', conserto: 'Mire com Remover: a concessionária troca.', ...(k.bornes ? doBorne : { causa: `Curto de ${A(k.correnteA)}, acima do que ele corta.`, evitar: 'Desfaça o curto antes de religar.' }) };
   if (d.tipo === 'protecao-danificada') {
     const conserto = 'Tire com Remover e encaixe outro.';

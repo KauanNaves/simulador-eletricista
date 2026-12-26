@@ -6,7 +6,7 @@
 // continua. Por isso dt = 1 x 10 s ou 100 x 0,1 s dao o mesmo resultado, e o I²t rapido nao escapa entre dois tiques.
 import { resolverLivre, energizar, aparelhoDaTomada, ehLivre, PADRAO_LIVRE, LUGAR_PADRAO } from './livre.js';
 import { ondeDoBorne, QUADRO } from './montagem.js';
-import { planoTermico, passo, cruza, acima, limitesDe, chaveRegistro, criarTermica } from './termica.js';
+import { planoTermico, passo, cruza, acima, passoBorne, cruzaBorne, fioDoBorne, limitesDe, chaveRegistro, criarTermica } from './termica.js';
 
 const FASE_PADRAO = { tensaoV: 220 };
 const MAX_EVENTOS = 60;
@@ -58,7 +58,9 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
     for (const [g, frio, tau0] of [['fios', F.ambienteC, null], ['bornes', F.ambienteC, F.borne.tauS], ['protecoes', 0, F.disjuntor.tauS]]) {
       for (const id of new Set([...Object.keys(plano[g]), ...Object.keys(t[g])])) {
         const k = plano[g][id] ?? { alvo: frio, tau: tau0 ?? tauFrio(r, id, F) };
-        itens.push({ g, id, x: t[g][id] ?? frio, frio, ...k });
+        // Rodada 28: o borne acompanha a temperatura do fio agora (o fio demora mais que o borne para esquentar).
+        const fio = g === 'bornes' ? fioDoBorne(id, plano, t.fios, F.ambienteC, (f) => tauFrio(r, f, F)) : null;
+        itens.push({ g, id, x: t[g][id] ?? frio, frio, ...k, fio });
       }
     }
     // A hora do proximo evento.
@@ -68,7 +70,7 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
         if (k.alvo > 1) ocorre.push({ em: cruza(k.x, k.alvo, k.tau, 1), tipo: 'desarme', k });
         continue;
       }
-      for (const [tipo, limite] of limitesDe(k.g, F)) if (!registro[chaveRegistro(tipo, k.id)]) ocorre.push({ em: cruza(k.x, k.alvo, k.tau, limite), tipo, k, limite });
+      for (const [tipo, limite] of limitesDe(k.g, F)) if (!registro[chaveRegistro(tipo, k.id)]) ocorre.push({ em: k.g === 'bornes' ? cruzaBorne(k.x, k, limite) : cruza(k.x, k.alvo, k.tau, limite), tipo, k, limite });
       if (k.g !== 'fios') continue;
       // PVC acima da temperatura de sobrecarga: nao derrete na hora, mas estraga depois de um tempo acumulado.
       k.quente = acima(k.x, k.alvo, k.tau, F.fio.sobrecargaC);
@@ -83,8 +85,10 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
     const novo = { ...t, fios: { ...t.fios }, bornes: { ...t.bornes }, protecoes: { ...t.protecoes } };
     const isolacao = { ...(t.isolacao ?? {}) };
     for (const k of itens) {
-      let x = passo(k.x, k.alvo, k.tau, dt);
-      if (Math.abs(x - k.alvo) < (k.g === 'protecoes' ? 0.001 : 0.05)) x = k.alvo;
+      let x = k.g === 'bornes' ? passoBorne(k.x, k, dt) : passo(k.x, k.alvo, k.tau, dt);
+      // O borne so para quando o fio dele tambem parou (senao ainda sobe ou desce junto).
+      const fioParado = !k.fio || Math.abs(passo(k.fio.x0, k.fio.alvo, k.fio.tau, dt) - k.fio.alvo) < 0.05;
+      if (fioParado && Math.abs(x - k.alvo) < (k.g === 'protecoes' ? 0.001 : 0.05)) x = k.alvo;
       if (x === k.frio && k.alvo === k.frio) delete novo[k.g][k.id];
       else novo[k.g][k.id] = x;
       if (novo[k.g][k.id] !== t[k.g][k.id]) mudou = true;
@@ -119,8 +123,9 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
     for (const { tipo, k, limite } of agora) {
       if (tipo === 'desarme') {
         novo.protecoes[k.id] = 1;
-        const motivo = r.curtoSemProtecao ? 'curto' : 'sobrecarga';
-        const entre = r.curtoSemProtecao ? r.curtos[r.curtos.length - 1].entre : null;
+        const seu = r.protecoes[k.id].curto; // rodada 28: so o curto que passa por ele (nao o de outro circuito)
+        const motivo = seu ? 'curto' : 'sobrecarga';
+        const entre = seu ? seu.entre : null;
         const dados = { motivo, entre, correnteA: r.protecoes[k.id].correnteA, residualMa: null };
         const lugares = [k.id === PADRAO_LIVRE ? LUGAR_PADRAO : QUADRO];
         if (k.id === PADRAO_LIVRE) extra.padrao = 'desarmado';
@@ -134,7 +139,9 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
       const chave = chaveRegistro(tipo, k.id);
       if (reg[chave]) continue;
       reg[chave] = true;
-      const causa = k.g === 'bornes' ? 'mau-contato' : r.curtoSemProtecao && r.curtos[r.curtos.length - 1].condutores.includes(k.id) ? 'curto' : 'sobrecarga';
+      // Borne: mau contato se o calor vem dele; se o fio e que chega quente demais, a culpa e da sobrecarga no fio.
+      const doFio = k.fio ? k.fio.alvo - k.frio : 0;
+      const causa = k.g === 'bornes' ? (doFio > k.alvo - k.frio - doFio ? 'sobrecarga' : 'mau-contato') : noCurto(r, k.id) ? 'curto' : 'sobrecarga';
       const correnteA = k.g === 'fios' ? r.condutores[k.id]?.correnteA ?? 0 : Math.max(0, ...r.ligacoes.filter((l) => l.borne === k.id).map((l) => r.condutores[String(l.fio).split('@')[0]]?.correnteA ?? 0));
       eventos.push({ tipo, alvo: k.id, causa, dados: { tempC: Math.max(limite, novo[k.g][k.id] ?? limite), correnteA, ...(k.g === 'bornes' ? { onde: ondeDoBorne(k.id) } : {}) } });
       // Contrato: borne do disjuntor queimado estraga o disjuntor.
@@ -147,6 +154,9 @@ export function avancarFisica(estado, dtSegundos, regras, fase = FASE_PADRAO) {
   }
   return { estado, eventos };
 }
+
+/** O fio faz parte de um curto que continua (nenhuma protecao caiu pelo magnetico)? */
+const noCurto = (r, id) => r.curtoSemProtecao && (r.curtos[r.curtos.length - 1].condutores.includes(id) || Object.values(r.protecoes).some((p) => p.curto?.condutores.includes(id)));
 
 /** Constante de tempo de um fio esfriando (sem corrente). */
 function tauFrio(r, id, F) {

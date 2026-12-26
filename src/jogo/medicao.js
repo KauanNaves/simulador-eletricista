@@ -78,6 +78,18 @@ export const LEGENDA_TESTADOR = Object.freeze({
   '001': { id: 'fase-no-terra', texto: 'fase no terra' },
   '000': { id: 'sem-energia', texto: 'sem energia' },
 });
+/** Rodada 28: tomada 220 V certa do 127/220 V (F1 + F2): os 3 LEDs acendem. */
+export const CORRETA_FF = Object.freeze({ id: 'correta-ff', texto: 'correta (220 V, duas fases)' });
+/** O testador deu "certo"? */
+export const tomadaCorreta = (t) => t?.id === 'correta' || t?.id === CORRETA_FF.id;
+/**
+ * Os dois polos sao fases a 120°? F-T e N-T iguais e F-N = √3 vezes elas (220 = 1,73 x 127). O neutro solto tambem acende os
+ * 3 LEDs, mas com tensoes tortas: ai continua "ligacao errada".
+ */
+function duasFases(fn, ft, nt) {
+  const media = (ft + nt) / 2;
+  return media > 0 && Math.abs(ft - nt) <= 0.08 * media && Math.abs(fn / (Math.sqrt(3) * media) - 1) <= 0.05;
+}
 
 /**
  * Testador de tomada: { leds: [bool, bool, bool], padrao: '110', id, texto, tensaoV, tensaoTexto ('127 V' | '220 V' | '') }.
@@ -90,7 +102,8 @@ export function testarTomada(med, pontoId, opcoes, bornes = null) {
   const d2 = (a, b) => diferencaV(med, no(a), no(b));
   const leds = LEDS_TESTADOR.map(({ par: [a, b] }) => (d2(a, b) ?? 0) >= o.limiteLedV);
   const padrao = leds.map((l) => (l ? '1' : '0')).join('');
-  const d = LEGENDA_TESTADOR[padrao] ?? { id: 'ligacao-errada', texto: 'ligação errada' };
+  const ff = padrao === '111' && duasFases(...LEDS_TESTADOR.map(({ par: [a, b] }) => d2(a, b)));
+  const d = ff ? CORRETA_FF : LEGENDA_TESTADOR[padrao] ?? { id: 'ligacao-errada', texto: 'ligação errada' };
   // Rodada 17: o visor mostra a tensao F-N da tomada (127 V ou 220 V; num circuito F-F, o "N" recebe a outra fase).
   const tensaoV = leds[0] ? d2('F', 'N') : 0;
   return { leds, padrao, ...d, tensaoV, tensaoTexto: leds[0] ? `${Math.round(tensaoV)} V` : '' };

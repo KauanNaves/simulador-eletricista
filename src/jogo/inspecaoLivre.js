@@ -4,7 +4,7 @@
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
 import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
-import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro } from './livre.js';
+import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro, resolverLivre } from './livre.js';
 import { teclasDe, tomadasDe } from './conjuntos.js';
 import { aparelhosDoPonto, correnteDaTomada, tomadasDoModulo, tomadaDaChave, adaptadorDe } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
@@ -13,6 +13,8 @@ import { curvasDoEletroduto, TRACADO } from './tracado.js';
 import { bancadaAtiva } from './bancada.js';
 import { danosDe, fraseDano, choqueNaPeca } from './danos.js';
 import { alimentacaoDoQuadro, listaDe } from './alimentacao.js';
+import { quedasDosCircuitos } from './queda.js';
+import { tempoDesarmeS } from './termica.js';
 
 const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -42,12 +44,22 @@ export function inspecionarLivre(estado, fase, regras) {
 
   // ---------- montagem das caixas (verificarMontagem: so caixas com modulo e com fios) ----------
   const fiosEm = new Set((estado.livre?.fios ?? []).flatMap((f) => [f.de, f.ate]));
+  const fechado = conexoesLivre(estado, fase, regras, { chavesFechadas: true }); // de onde vem cada borne, tudo ligado
+  const terraJaDito = new Set();
   for (const f of verificarMontagem(estado, fase, regras)) {
     const p = f.pontoId && porId.get(f.pontoId);
     if (p && (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id)))) continue; // passagem ou caixa ainda sem fio
     if (f.regra === 'montagem_acabamento') continue; // espelho/tampa/etiqueta: o acabamento do Livre vem abaixo
+    if (f.regra === 'montagem_terra' && f.pontoId) terraJaDito.add(f.pontoId);
+    // Rodada 28: so ha curto (e desarme) se o outro fio volta ate o padrao; solto no caminho, ele fica e energizado.
+    if (f.regra === 'montagem_curto' && f.borne && semRetorno(fechado, f.borne)) {
+      add('choque', `${f.mensagem.split(' — curto-circuito')[0]} — e esse ${/ e o terra de /.test(f.mensagem) ? 'terra está solto no caminho: não fecha curto, nenhum disjuntor desarma e a carcaça fica energizada' : 'neutro está solto no caminho: não fecha curto, nenhum disjuntor desarma e o neutro fica energizado'}.`.replace(/ de Circuito (F\d+)/g, ' (fio $1)'), { pontoId: f.pontoId });
+      continue;
+    }
     add(f.tipo === 'boa_pratica' ? 'aviso' : f.tipo, f.mensagem.replace(/ de Circuito (F\d+)/g, ' (fio $1)'), { pontoId: f.pontoId });
   }
+
+  terraENeutro(estado, fase, regras, add, { fechado, fiosEm, terraJaDito });
 
   // ---------- cores pela funcao real do borne ----------
   const cores = regras.cores;
@@ -104,9 +116,29 @@ export function inspecionarLivre(estado, fase, regras) {
     if (c.secaoMinMm2 && c.secaoMinMm2 < minimo) add('fora_da_norma', `${nome}: fio de ${mm2(c.secaoMinMm2)} — ${tipos.has('tomada') || tipos.has('chuveiro') ? 'tomadas e chuveiro pedem' : 'iluminação pede'} pelo menos ${mm2(minimo)}.`, { componenteId: c.componenteId });
     if (iz && c.componente.correnteA > iz) add('aquecimento', `${nome} é maior do que o fio aguenta (${mm2(c.secaoMinMm2)} = ${iz} A): numa sobrecarga o fio esquenta antes de o disjuntor desarmar.`, { componenteId: c.componenteId });
     const ib = c.cargaW / tensao;
-    if (ib > c.componente.correnteA) add('desarme', `${nome}: a carga prevista (${Math.round(c.cargaW)} W = ${ib.toFixed(1).replace('.', ',')} A) passa do disjuntor — ele desarma com tudo ligado.`, { componenteId: c.componenteId });
+    if (ib > c.componente.correnteA) {
+      // Rodada 28: pouco acima da nominal o bimetal nao desarma (NBR NM 60898: ate 1,13 In nunca; com 1,45 In, em ate 1 h).
+      const s = tempoDesarmeS(ib, c.componente.correnteA, regras.livre.fisica);
+      const carga = `${nome}: a carga prevista (${Math.round(c.cargaW)} VA = ${ib.toFixed(1).replace('.', ',')} A) passa do disjuntor`;
+      if (Number.isFinite(s)) add('desarme', `${carga} — com tudo ligado, ele desarma em ${s < 90 ? `cerca de ${Math.max(1, Math.round(s))} s` : `uns ${Math.round(s / 60)} min`}.`, { componenteId: c.componenteId });
+      else add('aquecimento', `${carga}, mas é pouco para ele desarmar: com tudo ligado, o circuito trabalha sobrecarregado. Divida em mais circuitos.`, { componenteId: c.componenteId });
+    }
     if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
     if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
+  }
+  // ---------- rodada 28: queda de tensao (NBR 5410 6.2.7) ----------
+  const pct = (v) => `${v.toFixed(1).replace('.', ',')} %`;
+  for (const q of quedasDosCircuitos(estado, fase, regras, circs)) {
+    const c = circs.find((k) => k.componenteId === q.componenteId);
+    const onde = `o ponto ${q.pontoId}`;
+    const nome = `${c.componenteId} (${c.componente.curva ?? ''}${c.componente.correnteA} A)`;
+    const max = regras.quedaTensaoMaximaPercent, total = regras.quedaTensaoTotalPercent;
+    const chega = `com ${q.correnteA.toFixed(1).replace('.', ',')} A chegam ${Math.round(q.tensaoV)} V dos ${Math.round(q.nominalV)} V`;
+    if (q.quedaPct > max) {
+      add('fora_da_norma', `${nome}: queda de tensão de ${pct(q.quedaPct)} do quadro até ${onde} (máximo ${max} %): ${chega}. ${q.secaoIdealMm2 > c.secaoMinMm2 ? `Use fio de ${mm2(q.secaoIdealMm2)} ou encurte o caminho.` : 'Encurte o caminho ou divida a carga.'}`, { componenteId: c.componenteId, pontoId: q.pontoId });
+    } else if (total && q.totalPct > total) {
+      add('fora_da_norma', `${nome}: queda de tensão de ${pct(q.totalPct)} do padrão até ${onde} (máximo ${total} %): ${chega}. Engrosse o cabo de entrada ou o fio do circuito.`, { componenteId: c.componenteId, pontoId: q.pontoId });
+    }
   }
   // ---------- rodada 17: 127/220 V (bifasico) ----------
   if (bi) {
@@ -239,6 +271,64 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const a of avisosNormaComodos(inst, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
 
   return r.sort((a, b) => GRAVIDADE[a.tipo] - GRAVIDADE[b.tipo]);
+}
+
+/** Um borne com fase onde a fase nao tem por onde voltar (nem neutro, nem terra, nem outra fase): sem curto, sem desarme. */
+function semRetorno(cx, borne) {
+  const fases = ['REDE:F', 'REDE:F2'].filter((f) => cx.mesmo(borne, f));
+  return fases.length === 1 && !cx.mesmo(borne, 'REDE:N') && !cx.mesmo(borne, 'TERRA');
+}
+
+/**
+ * Rodada 28: tomada e chuveiro sem terra, e ponto com o neutro solto no caminho (no quadro ou numa caixa). A barra sem
+ * alimentacao e o cabo da haste que falta ja tem os avisos deles.
+ */
+function terraENeutro(estado, fase, regras, add, { fechado: cx, fiosEm, terraJaDito }) {
+  if (!estado.livre?.quadro) return;
+  const m = montagemDe(estado);
+  const fios = estado.livre.fios;
+  const ehFase = (n) => !!n && n.startsWith('REDE:F');
+  const naBarra = (borne, tipo) => (m.quadro.barramentos ?? []).some((b) => b.tipo === tipo && cx.mesmo(borne, bornesDoBarramento(b)[0].id));
+  const nomeDe = (onde) => {
+    if (onde === QUADRO) return 'no quadro';
+    const p = estado.instalacao.pontos.find((k) => idCaixa(k.id) === onde);
+    return p ? `na caixa ${p.id}` : 'no padrão';
+  };
+  /** A ponta sem contato que interrompe o caminho a partir do borne: { fio, texto: 'O fio F5 está solto no quadro' } ou null. */
+  const solto = (borne) => {
+    for (const f of fios) {
+      if (f.rabicho) continue;
+      const onde = [f.de, f.ate].find((k) => `mod:${k}` !== borne.split(':').slice(0, 2).join(':') && cx.mesmo(borne, `ponta:${f.id}@${k}`));
+      if (onde) return { fio: f, texto: `O fio ${f.id} está solto ${nomeDe(onde)}` };
+    }
+    return null;
+  };
+  const nos = resolverLivre(estado, fase, regras).nos;
+  for (const p of estado.instalacao.pontos) {
+    const caixa = idCaixa(p.id);
+    const mod = m.caixas[caixa]?.modulo;
+    if (!mod || !fiosEm.has(caixa)) continue;
+    const tomadas = tomadasDoModulo(p.id, mod);
+    const pecas = tomadas.length ? tomadas : mod.tipo === 'chuveiro' ? [{ F: 'F', N: 'N', PE: 'PE' }] : ['bocal', 'plafon', 'campainha'].includes(mod.tipo) ? [{ F: 'F', N: 'N' }] : [];
+    const nome = `${mod.tipo === 'chuveiro' ? 'Chuveiro' : tomadas.length ? 'Tomada' : mod.tipo === 'campainha' ? 'Campainha' : 'Luz'} ${p.id}`;
+    const b = (n) => `mod:${caixa}:${n}`;
+    const vivas = pecas.filter((k) => ehFase(cx.fixo(b(k.F))) || ehFase(cx.fixo(b(k.N))));
+    const semPE = vivas.find((k) => k.PE && !cx.fixo(b(k.PE)) && !naBarra(b(k.PE), 'terra'));
+    if (semPE && !terraJaDito.has(p.id)) {
+      const s = solto(b(semPE.PE));
+      add('fora_da_norma', `${nome}: sem terra. ${s ? `${s.texto}: ligue-o na barra de terra.` : 'Leve um fio verde-amarelo do borne PE até a barra de terra do quadro.'} Sem ele, um defeito no aparelho deixa a carcaça energizada e nenhum disjuntor desarma.`, { pontoId: p.id });
+    }
+    const semN = vivas.find((k) => ehFase(cx.fixo(b(k.F))) && !cx.fixo(b(k.N)) && !naBarra(b(k.N), 'neutro'));
+    if (semN) {
+      const s = solto(b(semN.N));
+      const v = Math.abs(nos[b(semN.N)] ?? 0);
+      // No 220 V bifasico o fio que falta pode ser a segunda fase (cor de fase), nao o neutro.
+      const oQue = s && funcaoDaCor(s.fio.cor) !== 'neutro' ? 'segundo fio solto' : 'neutro solto';
+      const conserto = s ? `${s.texto}: ligue-o ${oQue === 'neutro solto' ? 'na barra de neutro (ou na saída N do DR)' : 'na saída do disjuntor (segunda fase)'}.` : 'Leve o neutro até o borne N.';
+      if (v >= regras.livre.limiteChoqueV) add('choque', `${nome}: ${oQue}. Nada funciona, mas o borne N está com ${Math.round(v)} V, que vêm pelo aparelho ligado: dá choque. ${conserto}`, { pontoId: p.id });
+      else add('incompleto', `${nome}: ${oQue} — o circuito não fecha. ${conserto}`, { pontoId: p.id });
+    }
+  }
 }
 
 /**

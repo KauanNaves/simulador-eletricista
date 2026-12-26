@@ -53,3 +53,12 @@ e o material novo entra no custo. Ctrl+Z não desfaz dano.
 - Desfazer: passe por `reporDanos(volta, atual, trocas)`. `livre.trocas` conta a geração da peça em cada alvo e `livre.sucata` guarda o dano das que saíram
   (os dois não são lidos do save). `livre.prejuizo = { material, aparelhos }` só cresce.
 - Na tela: `src/danosLivre.js` (aviso, fumaça, choque), `derreterPeca`/`fioCurvo({ dano })`/`manchaFuligem` em `pecas.js`. Debug: `sim.danos`.
+
+## Rodada 28: correções da auditoria (VALIDACAO 242–249)
+- **Borne** (`termica.js`): `plano.bornes[b].alvo` continua sendo a temperatura final (fio + contato), mas o caminho até lá é
+  `passoBorne`/`cruzaBorne` (duas exponenciais: a do borne e a do fio que chega nele, `fioDoBorne`). Não use `passo`/`cruza` em borne.
+- **Fio**: `massaTermica(I, S, F)` (IEC 60949) no lugar do degrau `rapidoVezesIz`, que saiu do `regras.json`.
+- **Curto por proteção** (`rede.js`): cada desarme traz `entre`, `caminho` e `condutores` do curto que passa por ele;
+  `protecoes[id].curto = { entre, condutores }` quando o curto continua (nenhum magnético caiu).
+- **Borne queimado**: `causa: 'sobrecarga'` quando o calor veio do fio; `'mau-contato'` quando veio do contato.
+- **Queda de tensão**: `quedasDosCircuitos` (`src/jogo/queda.js`) resolve a rede de novo com as cargas de um circuito por vez.

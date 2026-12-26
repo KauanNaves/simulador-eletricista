@@ -337,7 +337,7 @@ describe('verificarMontagem: regras da tabela do contrato', () => {
     ['montagem_curto', 'desarme'],
     ['montagem_disjuntor', 'incompleto'],
     ['dr_area_molhada', 'choque'],
-    ['disjuntor_desarme', 'desarme'], // disjuntor instalado (20 A) diferente do dimensionado (32 A): vale o instalado
+    ['disjuntor_desarme', 'desarme'], // disjuntor instalado (16 A) diferente do dimensionado (32 A): vale o instalado
     ['montagem_modulo', 'incompleto'],
     ['montagem_tomada', 'fora_da_norma'],
     ['montagem_dr', 'desarme'],
@@ -512,7 +512,7 @@ describe('teste (etapa 9) com a montagem', () => {
     expect(av.referencia).toBe(av.material.total);
   });
 
-  it('montagem com erros: luz nao acende, chuveiro desarma (20 A) e faisca onde da choque', () => {
+  it('montagem com erros: luz nao acende, chuveiro desarma (16 A) e faisca onde da choque', () => {
     const { e, r } = ligarTudo(irParaEtapa(montarExemploMontagemComErros(novo(), fase), 'testar'));
     const fx = efeitosDoTeste(e, fase, r);
     expect(fx.luzesAcesas).toEqual([]);

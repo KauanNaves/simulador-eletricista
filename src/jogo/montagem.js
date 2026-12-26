@@ -928,7 +928,7 @@ export function verificarMontagem(estado, fase, regras) {
     for (const [borne, ps] of porBorne) {
       const v = ps.find((p) => vivo(p.funcao));
       const outro = ps.find((p) => p.funcao === 'neutro' || p.funcao === 'terra');
-      if (v && outro) add('desarme', alvoDe(v), 'montagem_curto', `${lugar}: ${fioTxt(v)} e ${fioTxt(outro)} no mesmo ${nomeBorne(borne)} — curto-circuito, o disjuntor desarma.`);
+      if (v && outro) add('desarme', { ...alvoDe(v), borne }, 'montagem_curto', `${lugar}: ${fioTxt(v)} e ${fioTxt(outro)} no mesmo ${nomeBorne(borne)} — curto-circuito, o disjuntor desarma.`);
     }
     return porBorne;
   }

@@ -143,13 +143,24 @@ describe('regra 4: escolha do disjuntor (Ib <= In <= Iz)', () => {
     esperaSemFalha(ref(), 'fio_aquecimento');
   });
 
-  it('Ib > In: chuveiro de 25 A com disjuntor de 20 A desarma', () => {
+  it('Ib bem acima de In: chuveiro de 25 A com disjuntor de 16 A (1,56 x In) desarma', () => {
     const inst = ref();
-    circuito(inst, '3').disjuntorA = 20;
+    circuito(inst, '3').disjuntorA = 16;
     const [f] = esperaFalha(inst, 'disjuntor_desarme', 'desarme');
     expect(f.mensagem).toBe(
-      'Circuito 3: chuveiro puxa 25,0 A, mas o disjuntor é de 20 A — ele vai desarmar quando a carga for ligada.',
+      'Circuito 3: chuveiro puxa 25,0 A, mas o disjuntor é de 16 A — ele vai desarmar com a carga ligada.',
     );
+    esperaSemFalha(inst, 'disjuntor_sobrecarga');
+  });
+
+  it('Ib pouco acima de In: 25 A num disjuntor de 20 A (1,25 x In) reprova, mas nao promete desarme', () => {
+    const inst = ref();
+    circuito(inst, '3').disjuntorA = 20;
+    const [f] = esperaFalha(inst, 'disjuntor_sobrecarga', 'aquecimento');
+    expect(f.mensagem).toBe(
+      'Circuito 3: chuveiro puxa 25,0 A e passa do disjuntor de 20 A, mas é pouco para ele desarmar — o circuito trabalha sobrecarregado.',
+    );
+    esperaSemFalha(inst, 'disjuntor_desarme');
   });
 
   it('Ib = In (25 A com disjuntor de 25 A) nao desarma', () => {

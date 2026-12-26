@@ -11,7 +11,7 @@ import {
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
   BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, geralDoQuadro, resolverLivre, pressionarPulsador,
 } from './jogo/livre.js';
-import { medirCorrente, testarTomada, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
+import { medirCorrente, testarTomada, tomadaCorreta, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { tomadasDoModulo } from './jogo/aparelhos.js';
 import { parteMirada, teclasDe, temTecla, teclaAcionada, trocaPosicao } from './jogo/conjuntos.js';
 import { inspecionarLivre } from './jogo/inspecaoLivre.js';
@@ -180,7 +180,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const tom = p && tomadaMirada(no, mod, p);
       if (!tom) return { ferramenta: 'testador', leds: [false, false, false], leitura: '', sub: 'Mire numa tomada' };
       const t = testarTomada(med, p.id, opcMed, tomadasDoModulo(p.id, mod).find((k) => k.chave === tom.chave));
-      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: t.id !== 'correta', sub: `${danoDe(estado(), no) ? 'Borne queimado · ' : ''}${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
+      return { ferramenta: 'testador', leds: t.leds, leitura: t.texto, tensaoV: t.tensaoV, tensaoTexto: t.tensaoTexto, alerta: !tomadaCorreta(t), sub: `${danoDe(estado(), no) ? 'Borne queimado · ' : ''}${t.tensaoTexto ? `${t.tensaoTexto} · ` : ''}Legenda: F–N · F–T · N–T`, diagnostico: t.id };
     }
     if (f === 'detector') {
       let alvoDet = null;
