@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { construirObra, objetosDeObra } from '../src/cena/construir.js';
+import * as THREE from 'three';
+import { construirObra } from '../src/cena/construir.js';
 import { obstaculosDaFase, posicaoInicial, blocosDaFase } from '../src/cena/planta.js';
 import { colideComAlgum, moverComColisao } from '../src/cena/colisao.js';
 import { projetoParaFase } from '../src/jogo/planta/fase.js';
 import { modeloCasa2Quartos } from '../src/jogo/planta/modelos.js';
+import banheiro from '../fases/banheiro.json';
 
 const RAIO = 20;
+/** O banheiro pronto do Livre: sem bancada nem vaso. */
+const banheiroLivre = { ...banheiro, geometria: { ...banheiro.geometria, bancada: null, vaso: null } };
 
 describe('casa 3D gerada pela planta', () => {
   const { fase } = projetoParaFase(modeloCasa2Quartos());
@@ -20,9 +24,8 @@ describe('casa 3D gerada pela planta', () => {
     expect(paredes.children.length).toBeLessThanOrEqual(3); // reboco, fachada, corte
   });
 
-  it('obra na fase da eletrica: sem moveis nem loucas; so escada, sacos de cimento e balde, sem colisao', () => {
+  it('obra na fase da eletrica: sem moveis nem loucas; nada solto no chao', () => {
     expect(fase.geometria.moveis.length).toBeGreaterThan(3); // a planta continua mobiliada (editor)
-    expect(objetosDeObra(fase).map((o) => o.tipo)).toEqual(['escadaAbrir', 'sacosCimento', 'balde']);
     const comMoveis = construirObra({ ...fase, mobiliada: true });
     const contar = (o) => {
       let n = 0;
@@ -31,6 +34,23 @@ describe('casa 3D gerada pela planta', () => {
     };
     expect(contar(obra)).toBeLessThan(contar(comMoveis.obra));
     expect(obstaculos.length).toBeLessThan(comMoveis.obstaculos.length);
+  });
+
+  it('rodada 29: nada no chao dos comodos nem do corredor do banheiro para encurtar o zoom', () => {
+    // De cima para baixo, em cada comodo: so a porta aberta e o ralo (rente ao piso) podem aparecer.
+    for (const f of [fase, banheiroLivre]) {
+      const { obra: o } = construirObra(f, { portasMoveis: true });
+      o.updateMatrixWorld(true);
+      const moveis = o.getObjectByName('moveis');
+      const ray = new THREE.Raycaster();
+      const altos = [];
+      for (const a of f.geometria.areas) for (let x = a.x + 12; x < a.x + a.larguraCm - 10; x += 12) for (let z = a.z + 12; z < a.z + a.profundidadeCm - 10; z += 12) {
+        ray.set(new THREE.Vector3(x / 100, 1.9, z / 100), new THREE.Vector3(0, -1, 0));
+        const h = ray.intersectObject(moveis, true)[0];
+        if (h && h.point.y > 0.05) altos.push([a.comodo, x, z, h.point.y]);
+      }
+      expect(altos).toEqual([]);
+    }
   });
 
   it('janela vira peitoril + verga; porta so verga', () => {

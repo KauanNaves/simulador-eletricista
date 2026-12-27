@@ -6,7 +6,7 @@ import { criarMateriais, configurarAOCantos, definirAberturas } from './materiai
 import { texturaCanvas } from './texturas.js';
 import { blocosDaFase, limitesDaFase, facesDoBox, soleirasDoBox } from './planta.js';
 import * as BIBLIOTECA from './moveis.js';
-import { lavatorio, vasoSanitario, ralo, porta, sacosCimento, balde, escadaAbrir, colocar, obstaculosNoMundo, sombrasDeContato, janelaBasculante, janelaCorrer } from './moveis.js';
+import { lavatorio, vasoSanitario, ralo, porta, colocar, obstaculosNoMundo, sombrasDeContato, janelaBasculante, janelaCorrer } from './moveis.js';
 import { JANELAS } from '../jogo/planta/catalogo.js';
 
 export const CM = 0.01;
@@ -168,7 +168,7 @@ function encostar(fase, r) {
   return dist.sort((p, q) => p[0] - q[0])[0][1];
 }
 
-/** Loucas, porta e objetos de obra (biblioteca de moveis). Devolve { grupo, obstaculos, objetos }. */
+/** Loucas, porta e ralo (biblioteca de moveis). Devolve { grupo, obstaculos, objetos }. */
 function moveisDaFase(fase, { portasMoveis = false } = {}) {
   const g = new THREE.Group();
   g.name = 'moveis';
@@ -209,14 +209,8 @@ function moveisDaFase(fase, { portasMoveis = false } = {}) {
     // Rodada 22 (Livre): so o batente aqui; a folha que abre e fecha fica em src/cena/portas3d.js (colisao propria).
     por(porta({ vaoCm: fim - ini, alturaCm: v.alturaCm, espessuraParedeCm: esp, aberturaGraus: 90, dobradica: v.dobradica ?? 'direita', semFolha: portasMoveis }), onde, !portasMoveis);
   }
-  // Cenario de obra no corredor: sacos de cimento num canto e balde de argamassa.
-  const corr = geo.areas.find((a) => a.comodo === 'corredor');
-  if (corr) {
-    const x2 = corr.x + corr.larguraCm, z2 = corr.z + corr.profundidadeCm;
-    // Longe do caminho da porta e da frente do quadro (o jogador nasce no meio do corredor).
-    por(sacosCimento({ quantidade: 2 }), { x: x2 - 21, z: z2 - 36, girarGraus: 90 }, true);
-    por(balde(), { x: corr.x + 20, z: corr.z + 15 }, true);
-  }
+  // Rodada 29 (pedido do Kauan): nada solto no chao da obra (sacos, balde). A camera do close para no que estiver na
+  // frente da peca, entao cada objeto encostado na parede encurtava o zoom.
   g.add(sombrasDeContato(objetos));
   return { grupo: g, obstaculos, objetos };
 }
@@ -316,25 +310,7 @@ function caixasFundidas(rets, y1, y2, material, nome) {
 
 const GIRO_NORMAL = (eixo, lado) => (eixo === 'x' ? (lado > 0 ? 0 : 180) : lado > 0 ? 90 : -90);
 
-/** Itens de obra encostados nos cantos dos maiores comodos: escada, sacos de cimento e balde (no maximo 3). */
-export function objetosDeObra(fase) {
-  const maior = new Map();
-  for (const a of fase.geometria.areas) {
-    const m = maior.get(a.comodo);
-    if (!m || a.larguraCm * a.profundidadeCm > m.larguraCm * m.profundidadeCm) maior.set(a.comodo, a);
-  }
-  const salas = [...maior.values()].filter((a) => a.larguraCm >= 150 && a.profundidadeCm >= 150).sort((p, q) => q.larguraCm * q.profundidadeCm - p.larguraCm * p.profundidadeCm);
-  const r = [];
-  const [a, b, c] = salas;
-  if (a) r.push({ tipo: 'escadaAbrir', peca: escadaAbrir(), onde: { x: a.x + 40, z: a.z + 32, girarGraus: 35 } });
-  const s = b ?? a;
-  if (s) r.push({ tipo: 'sacosCimento', peca: sacosCimento({ quantidade: 3 }), onde: { x: s.x + s.larguraCm - 30, z: s.z + 42, girarGraus: 90 } });
-  const d = c ?? a;
-  if (d) r.push({ tipo: 'balde', peca: balde(), onde: { x: d.x + 24, z: d.z + d.profundidadeCm - 24 } });
-  return r;
-}
-
-/** Portas, janelas, ralo e itens de obra da casa (moveis so com fase.mobiliada), fundidos por material. */
+/** Portas, janelas e ralo da casa (moveis so com fase.mobiliada), fundidos por material. */
 function moveisDaCasa(fase, { portasMoveis = false } = {}) {
   const g = new THREE.Group();
   g.name = 'moveis';
@@ -362,15 +338,15 @@ function moveisDaCasa(fase, { portasMoveis = false } = {}) {
     }
   }
   // Rodada 7 (pedido do Kauan): a casa esta na fase da eletrica, entao nada de moveis, loucas nem ducha (a planta do
-  // editor continua mostrando a mobilia). Fica o ralo do box (marca hidraulica) e poucos itens de obra nos cantos,
-  // sem colisao (nao trancam porta) e fora da mira (o raycast ignora o grupo `moveis`).
+  // editor continua mostrando a mobilia). Fica so o ralo do box (marca hidraulica). Rodada 29: sem escada, sacos de
+  // cimento e balde nos cantos (encurtavam o zoom do close nas caixas e no quadro).
   if (fase.mobiliada) {
     for (const m of geo.moveis || []) {
       const criar = BIBLIOTECA[m.tipo];
       if (typeof criar !== 'function') continue;
       por(criar(m.params ?? {}), { x: m.x, z: m.z, girarGraus: m.girarGraus }, m.colide !== false);
     }
-  } else for (const o of objetosDeObra(fase)) por(o.peca, o.onde, false);
+  }
   for (const box of [].concat(fase.box || [])) por(ralo(), { x: box.x + box.larguraCm / 2, z: box.z + box.profundidadeCm / 2 }, false);
   g.add(sombrasDeContato(objetos));
   return { grupo: fundirPorMaterial(g, 'moveis'), obstaculos, objetos };
@@ -473,7 +449,7 @@ function construirCasa(fase, mat, opcoes = {}) {
 /**
  * Monta a obra inteira. Devolve grupos nomeados para a cena ligar/desligar por vista:
  * `teto` some na planta baixa; `soPlanta` so aparece nela.
- * `obstaculos` (cm) sao os extras dos moveis (folha da porta, objetos de obra), alem de obstaculosDaFase.
+ * `obstaculos` (cm) sao os extras dos moveis (folha da porta, moveis), alem de obstaculosDaFase.
  * opcoes.portasMoveis (rodada 22, Livre): a porta vem so com o batente (a folha e de src/cena/portas3d.js).
  */
 export function construirObra(fase, opcoes = {}) {
