@@ -35,6 +35,8 @@ import { ajudaDoItem } from './jogo/guia.js';
 import { circuitosDoQuadro, normalizarCaderno, criarCaderno } from './jogo/calculadora.js';
 import { portasDoSave } from './jogo/portas.js';
 import { criarTutorialLivre } from './tutorialLivre.js';
+import { exportarCasa, eletricaDaCasa } from './jogo/exportarCasa.js';
+import { baixarJson } from './ui/baixar.js';
 import { EVENTOS } from './jogo/tutorial.js';
 import { textosTutorial as textosTutorialDe } from './jogo/guia.js';
 
@@ -45,7 +47,7 @@ const mudouSoTemperatura = (a, b) => (a.livre.energia.eventos ?? 0) === (b.livre
 
 /**
  * fase, regras, storage (ou null), raizHud, container, rotulos, dev, fps (contador so com ?dev=1), telaDeToque,
- * aoSair() (volta para a tela inicial), casa: null ou { aoEditarPlanta() }.
+ * aoSair() (volta para a tela inicial), casa: null ou { projeto, aoEditarPlanta() }.
  * Devolve { jogo, cena, interacao, iniciar(save|null), destruir(), salvarAgora(), sim }.
  */
 export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud, container, rotulos, dev = false, fps = false, telaDeToque = false, aoSair = () => location.reload(), casa = null, tutorial = false }) {
@@ -107,6 +109,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       { id: 'caderno', texto: 'Caderno (guia e calculadora)', tecla: 'C', acao: () => caderno.abrir() },
       { id: 'desfazer', texto: 'Desfazer', tecla: 'Ctrl+Z', acao: () => interacao.desfazer() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
+      ...(casa?.projeto ? [{ id: 'exportar', texto: 'Exportar casa e elétrica (.json)', acao: () => exportar() }] : []),
       // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
       { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
       // Rodada 22: tutorial (so na casa do tutorial; somem quando ele nao esta ativo).
@@ -294,6 +297,11 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     jogo.aplicar(alternarVista);
     cena.definirVista(jogo.estado.vista);
     if (jogo.estado.vista === 'primeira-pessoa' && !toque) cena.controles.travar();
+  }
+  /** Rodada 30: planta, quadro, caixas e conduites num .json. */
+  function exportar() {
+    const r = exportarCasa(casa.projeto, eletricaDaCasa(jogo.estado, fase));
+    interacao.avisar(baixarJson(r.arquivo, r.texto) ? r.resumo : 'Não foi possível exportar neste navegador.', 4200);
   }
   function sair() {
     salvarAgora();

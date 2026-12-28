@@ -534,3 +534,14 @@ nenhum barramento de fase". As peças já existiam (pente e rabicho, rodadas 13 
   Usa `conexoesDaRede(rede, { chavesFechadas, abertas, semFio })` (`livre.js`): a mesma união de nós com proteções abertas ou
   sem um fio.
 - **Testes**: `testes/alimentacao.test.js`.
+
+## Exportar a casa com a elétrica (rodada 30)
+Pedido do Kauan: tirar do celular onde ficam o quadro, as caixinhas e os conduítes. Fios, ligações e disjuntores não vão.
+
+- **Onde**: ☰ → **Exportar casa e elétrica (.json)** no Livre de uma casa do editor, ou o **⇩** do editor (usa a elétrica
+  salva: a do Livre; sem ela, a da Obra guiada). Baixa `<nome>-eletrica.json` e avisa quantas peças foram.
+- **Arquivo**: a planta de sempre mais `eletrica: { versao, modo, unidade, fornecimento, quadro, padrao, caixas, eletrodutos }`.
+  Caixa: tipo, o que tem nela (o nome do Material diz 10 ou 20 A), cômodo, posição, lado e conduítes. Conduíte: `de`, `ate`,
+  bitola, comprimento, curvas e caminho. Em cm; `y` é a altura do piso.
+- **Importar** lê só a planta e ignora `eletrica`.
+- **Código**: `src/jogo/exportarCasa.js` (puro), `src/ui/baixar.js`; testes em `testes/exportarCasa.test.js`.

@@ -63,6 +63,7 @@ export function abrirModoCasa({ app, storage, regras, raizHud, dev = false, fps 
     const opcoes = {
       fase, regras, storage, raizHud, container, rotulos, dev, fps, telaDeToque: !!ehToque?.(),
       casa: {
+        projeto,
         aoEditarPlanta: () => {
           sair3d();
           abrirEditor(projeto, true);

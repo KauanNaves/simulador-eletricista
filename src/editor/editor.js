@@ -9,7 +9,9 @@ import {
   aberturaProxima, adicionarBloco, alterarBloco, apagarBloco, blocoProximo, criarHistorico, registrar, desfazer, refazer,
 } from '../jogo/planta/projeto.js';
 import { TIPOS_COMODO, PORTAS, VAOS, JANELAS, BOXES, PE_DIREITO, BALCAO, MEIA_PAREDE, ILHA, TIPOS_BLOCO, TIPOS_PAREDE, tipoParede, nomeBaixa, medidasAbertura } from '../jogo/planta/catalogo.js';
-import { salvarProjeto, exportarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
+import { salvarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
+import { exportarCasa, eletricaSalva } from '../jogo/exportarCasa.js';
+import { baixarJson } from '../ui/baixar.js';
 import { contem } from '../jogo/planta/geometria.js';
 
 const ICONE = {
@@ -106,7 +108,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     bt('voltar', '‹', 'Voltar aos projetos'), nome, salvo,
     el('div', { class: 'ed-topo-acoes' }, [
       bt('desfazer', '↶', 'Desfazer (Ctrl+Z)'), bt('refazer', '↷', 'Refazer (Ctrl+Y)'), bt('enquadrar', '⤢', 'Enquadrar a planta'),
-      bt('casa', '⚙', 'Pé-direito e mobília'), bt('exportar', '⇩', 'Exportar .json'), bt('importar', '⇧', 'Importar .json'),
+      bt('casa', '⚙', 'Pé-direito e mobília'), bt('exportar', '⇩', 'Exportar .json (planta e elétrica)'), bt('importar', '⇧', 'Importar .json'),
       btPend, bt('construir', 'Construir', 'Construir a casa em 3D', 'botao ed-construir'),
     ]),
   ]);
@@ -796,17 +798,10 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
   });
 
   function exportar() {
-    try {
-      const blob = new Blob([exportarProjeto(projeto())], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(projeto().nome || 'planta').replace(/[^\p{L}\p{N}_-]+/gu, '-')}.json`;
-      document.body.append(a);
-      a.click();
-      setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1000);
-    } catch {
-      avisar('Não foi possível exportar neste navegador.', true);
-    }
+    // Rodada 30: a eletrica salva desta casa (quadro, caixas e conduites) vai junto.
+    const r = exportarCasa(projeto(), eletricaSalva(storage, projeto()));
+    if (baixarJson(r.arquivo, r.texto)) avisar(r.resumo);
+    else avisar('Não foi possível exportar neste navegador.', true);
   }
 
   function construir() {

@@ -45,7 +45,7 @@ Ferramentas (barra à esquerda, botões ≥ 44 px; no celular deitado em duas co
 - Varanda: região fechada por paredes + **divisão** (a antiga linha virtual; projetos salvos antes abrem com ela como Divisão) (a linha passa; a varanda conta como "lado de fora" para a porta de entrada).
 - ⚙: pé-direito (250–300, padrão 270) e **Mobiliar automaticamente**. Desfazer/refazer (↶ ↷, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z), Delete apaga a seleção, Esc cancela.
 - Zoom e vista: roda do mouse (no ponto), arrasto com botão do meio ou com espaço apertado, arrasto no vazio (Mover); no celular pinça e dois dedos. ⤢ enquadra a planta.
-- Salvamento automático em `localStorage` (`simulador-eletricista:projetos`, tudo em try/catch; sem armazenamento a tela avisa para exportar). ⇩ exporta `.json` (download), ⇧ importa (`input file`; o projeto entra como novo).
+- Salvamento automático em `localStorage` (`simulador-eletricista:projetos`, tudo em try/catch; sem armazenamento a tela avisa para exportar). ⇩ exporta `.json` (download; com a elétrica salva da casa, se houver: quadro, caixas e conduítes), ⇧ importa (`input file`; o projeto entra como novo).
 - **Construir** gera a fase e entra na casa: o jogador nasce do lado de fora, de frente para a porta de entrada (de preferência a da sala). HUD: cômodo atual e área, **Planta** (tecla M; mostra a casa gerada com nomes, áreas, cotas e portas), **Editar planta** (volta ao editor com o mesmo projeto, histórico e vista; a elétrica fica salva) e as 9 etapas da elétrica em **modo livre** (abaixo). No celular: joystick e arrastar para olhar, como no treino.
 
 ### Geometria (pura, `src/jogo/planta/`)
