@@ -6,7 +6,7 @@
 // mostra a carga de F1 e F2. "Importar do quadro" cria linhas a partir do que esta ligado em cada disjuntor.
 // E so sugestao: nada aqui trava o jogo. O caderno fica fora do estado do jogo (o Ctrl+Z nao mexe nele).
 import { circuitosLivres, dadosChuveiro, dadosFornecimento } from './livre.js';
-import { cargaPrevistaVA, correnteDaTomada } from './aparelhos.js';
+import { correnteDaTomada } from './aparelhos.js';
 import { montagemDe } from './montagem.js';
 import { idCaixa } from './obra.js';
 import { etiquetaDe } from './etiquetas.js';
@@ -272,7 +272,7 @@ export function calcularTotal(caderno, regras, fornecimento) {
 /**
  * O que esta ligado em cada disjuntor (pela rede: circuitosLivres): [{ componenteId, componente, secaoMm2, tensaoV,
  * fases, etiqueta, cargas: [{ tipo: 'luz'|'tomada'|'chuveiro', nome, potenciaW, tomadaA? }] }]. Mesmas cargas da
- * Inspecao (lampada pela potencia; tomada = livre.cargas.tugVA ou o que esta ligado nela, se for mais; chuveiro pela tensao).
+ * Inspecao (lampada pela potencia; tomada = 600 ou 100 VA pela norma ou o que esta ligado nela, se for mais; chuveiro pela tensao).
  */
 export function circuitosDoQuadro(estado, fase, regras) {
   const m = montagemDe(estado);
@@ -285,9 +285,9 @@ export function circuitosDoQuadro(estado, fase, regras) {
       else if (c.tomadas[pid]) {
         // Rodada 27: conjunto = um ponto de tomada; vale a maior corrente entre as tomadas deste circuito.
         const tomadaA = Math.max(...c.tomadas[pid].map((k) => correnteDaTomada(mod, regras, k)));
-        // Rodada 28: com aparelho maior que os 600 VA da tomada, vale o aparelho.
-        const va = Math.round(cargaPrevistaVA(estado, pid, mod, regras, c.tomadas[pid]));
-        const comAparelho = va > regras.livre.cargas.tugVA;
+        // Rodada 28: com aparelho maior que o minimo da tomada (600 ou 100 VA, rodada 33), vale o aparelho.
+        const va = Math.round(c.cargas[pid]);
+        const comAparelho = va > c.minimosVA[pid];
         cargas.push({ tipo: 'tomada', nome: `Tomada ${tomadaA} A${comAparelho ? ' com aparelho' : ''}`, potenciaW: va, tomadaA, ...(comAparelho ? { comAparelho } : {}) });
       }
       else if (mod.tipo === 'chuveiro') {
@@ -307,7 +307,7 @@ export function linhaDoCircuito(circ, regras, fornecimento) {
   const grupos = new Map();
   for (const k of circ.cargas) {
     const chave = `${k.nome}|${k.potenciaW}`;
-    const g = grupos.get(chave) ?? { nome: k.nome, potenciaW: k.potenciaW, qtd: 0, atalho: k.tipo === 'luz' ? 'lampada' : k.tipo === 'tomada' && !k.comAparelho ? 'tug600' : null };
+    const g = grupos.get(chave) ?? { nome: k.nome, potenciaW: k.potenciaW, qtd: 0, atalho: k.tipo === 'luz' ? 'lampada' : k.tipo === 'tomada' && !k.comAparelho ? (k.potenciaW === regras.minimosPorComodo.tug.potencia.altaVA ? 'tug600' : 'tug100') : null };
     g.qtd += 1;
     grupos.set(chave, g);
   }

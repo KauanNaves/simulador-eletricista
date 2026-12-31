@@ -573,3 +573,15 @@ Regras: `VALIDACAO.md` itens 250–259. Só no Livre.
   sem alimentação.
 - **Testes**: `testes/derivacaoQuadro.test.js`; tela: `node testes/e2e/derivacao.e2e.mjs pc|toque`.
 - **Limitações**: exportar/importar a casa continua levando só o quadro, as caixas e os conduítes (não os trilhos a mais).
+
+## Revisão da Inspeção (rodada 33)
+Regras: `VALIDACAO.md` itens 260–266. Testes: `testes/inspecao.test.js`.
+
+- **Circuitos** (`circuitosLivres`): em toda caixa, cada emenda e cada peça é uma passagem separada (antes só nos conjuntos). O
+  ponto entra pelo lado da fase; pelo neutro e pelo terra só se recolhem os fios. Campos novos: `cargas`, `minimosVA`, `soltosEm`.
+  Vale também para a calculadora, a queda de tensão, a ajuda do conduíte e a causa dos danos, que usam a mesma função.
+- **Luz** (`src/jogo/comandos.js`, puro): `diagnosticoDasLuzes` monta a rede com as proteções fechadas, acha as teclas no caminho
+  de cada luz e testa as 2^n posições (até 8 teclas). Se o comando falha, troca dois bornes de mentira e vê se conserta.
+- **Tipos novos** da Inspeção: `luz` (para corrigir) e `agora` (só desligado). `paraCorrigir(itens)` separa o que conta.
+- **Tela**: sem limite de itens. "Desligado" e o que é para corrigir ficam abertos; Avisos e Acabamento, recolhidos.
+  `rotularInspecao` troca os ids pela etiqueta da caixa e do disjuntor e diz o cômodo.

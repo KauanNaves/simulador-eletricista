@@ -24,7 +24,14 @@
 
   "dr": {
     "sensibilidadeMaximaMa": 30,
-    "obrigatorioEmAreaMolhada": true
+    "obrigatorioEmAreaMolhada": true,
+    "locais": {
+      "descricao": "Rodada 33: NBR 5410 5.1.3.2.2. todos: locais com chuveiro ou banheira (todo ponto do comodo, luz inclusive). semLuzAlta: cozinha, area de servico e outras areas molhadas da casa, sem as luzes a alturaLuzCm ou mais (nota 3). soTomadas: areas externas. A validar pelo Kauan (VALIDACAO.md, item 260).",
+      "todos": ["banheiro"],
+      "semLuzAlta": ["cozinha", "servico"],
+      "soTomadas": ["varanda"],
+      "alturaLuzCm": 250
+    }
   },
 
   "cores": {
@@ -120,7 +127,8 @@
     "tug": {
       "perimetroPorTomadaM": { "cozinha": 3.5, "servico": 3.5, "sala": 5, "quarto": 5 },
       "peloMenos": { "banheiro": 1, "varanda": 1 },
-      "demais": { "ateAreaM2": 6, "minimo": 1, "perimetroPorTomadaM": 5 }
+      "demais": { "ateAreaM2": 6, "minimo": 1, "perimetroPorTomadaM": 5 },
+      "potencia": { "descricao": "Rodada 33: NBR 5410 9.5.2.2.2. Carga prevista de cada ponto de tomada: altaVA nos primeiros `ate` pontos dos comodos da lista, demaisVA no resto. A validar pelo Kauan (VALIDACAO.md, item 261).", "comodos": ["banheiro", "cozinha", "servico"], "altaVA": 600, "ate": 3, "demaisVA": 100 }
     }
   },
 

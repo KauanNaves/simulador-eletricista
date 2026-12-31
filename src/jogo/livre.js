@@ -10,7 +10,7 @@ import {
   removerComponente, ondeDoBorne, funcaoDaCor, penteDoTrilho, bornesDoLugar, emendaDoBorne, VIAS_CONECTOR,
   PADRAO_LUGAR, FUROS_BARRAMENTO, POLOS_PENTE, PASSO_FURO_MM, pinosDoPente, bornesDoBarramento, GEOMETRIA_QUADRO,
   fasesDoPadrao, PASSO_TRILHO, trilhosDoQuadro, trilhoDaPosicao, cabeNoTrilho, posicoesDoTrilho, ehBloco, gruposDoBloco, blocoDoBorne,
-  emendasDe, ESCALA_CONECTOR_QUADRO, MAX_CONECTORES_QUADRO, CORES_BORNE, MODULOS_DOS_BORNES,
+  emendasDe, ESCALA_CONECTOR_QUADRO, MAX_CONECTORES_QUADRO, CORES_BORNE, MODULOS_DOS_BORNES, bornesDaCaixa,
 } from './montagem.js';
 import { areaCaboMm2, areaInternaEletrodutoMm2, limiteOcupacao } from '../../motor/calculos.js';
 import { resolverRede } from './rede.js';
@@ -19,6 +19,7 @@ import { aparelhoDaTomada, aparelhosDoPonto, cargaPrevistaVA, cargasDoPonto, det
 import { CONJUNTOS, partesDoModulo, teclasDe, temTomada, cabeNaCaixa, parteDoBorne, teclaAcionada, normalizarPosicao, acionarTecla, contatosDaTecla, precoModulo } from './conjuntos.js';
 import { polar, comoCx, subtrair, abs } from './complexo.js';
 import { etiquetasDoSave } from './etiquetas.js';
+import { minimoTomadasVA } from './normaComodos.js';
 import { acertarDanos, borneQueimado, modoDaProtecao, contatosEntreFios, danosDoSave } from './danos.js';
 
 export const MODO_LIVRE = 'livre';
@@ -1471,9 +1472,10 @@ export function saidasDoComponente(estado, componenteId) {
  * Circuitos que saem do quadro: um por componente de protecao com fio na saida.
  * [{ componenteId, componente, fios: [ids], pontos: [ids], secaoMinMm2, cargaW, dr: bool, fases: ['REDE:F'|'REDE:F2'] (de
  * onde vem cada entrada, tudo fechado), pontosFF: [ids com a carga entre duas fases], tensaoV: 127 | 220 }].
- * Segue os fios pelas caixas (todo borne de um modulo conta como passagem para achar os pontos do circuito).
- * Rodada 27: num conjunto (teclas e tomadas no mesmo espelho) cada peca e cada emenda e uma passagem separada: a luz e a
- * tomada podem ser de circuitos diferentes na mesma caixa. tomadas: { [pontoId]: [chaves das tomadas deste circuito] }.
+ * Segue os fios pelas caixas. Cada peca (tecla ou tomada do conjunto, rodada 27) e cada emenda (rodada 33) e uma passagem
+ * separada: varios circuitos podem dividir a mesma caixa. O ponto entra no circuito pelo lado da fase; pelo neutro e pelo
+ * terra so se recolhem os fios. tomadas: { [pontoId]: [chaves das tomadas deste circuito] }. soltosEm: caixas onde um fio do
+ * circuito chega e esta com a ponta solta. cargas: { [pontoId]: W ou VA previstos }; minimosVA: o da norma em cada tomada.
  */
 export function circuitosLivres(estado, fase, regras) {
   const m = montagemDe(estado);
@@ -1483,11 +1485,11 @@ export function circuitosLivres(estado, fase, regras) {
   const comps = [...m.quadro.trilho].sort((a, b) => a.posicao - b.posicao);
   // Rodada 16: o DR de cada disjuntor e o que alimenta a entrada dele de verdade (rabicho/pente da saida do DR).
   const drAntes = drsDosComponentes(estado, fase, regras);
-  const cargaDe = (p, tomadas) => {
+  const cargaDe = (p, tomadas, minimoVA) => {
     const mod = m.caixas[idCaixa(p.id)]?.modulo;
     if (!mod) return 0;
     if (mod.tipo === 'bocal' || mod.tipo === 'plafon') return Number(mod.potenciaW) || regras.livre.cargas.lampadaW;
-    if (tomadas.length) return cargaPrevistaVA(estado, p.id, mod, regras, tomadas); // o conjunto conta como um ponto de tomada
+    if (tomadas.length) return cargaPrevistaVA(estado, p.id, mod, regras, tomadas, minimoVA); // o conjunto conta como um ponto de tomada
     if (mod.tipo === 'chuveiro') return dadosChuveiro(mod, regras).potenciaW;
     return 0;
   };
@@ -1504,12 +1506,23 @@ export function circuitosLivres(estado, fase, regras) {
       return ehFase(a) && ehFase(b) && a !== b;
     });
   };
-  /** Passagem de um borne na caixa: a peca do conjunto ou a emenda; nas outras caixas, tudo e uma passagem so (''). */
+  /**
+   * Passagem de um borne na caixa: a emenda ('em:EM1'), a peca do conjunto ('peca:0') ou o modulo inteiro ('mod'). Rodada
+   * 33: vale para TODA caixa. Antes a octogonal ou a caixa de passagem contavam como um no so, e dois circuitos com
+   * conectores separados na mesma caixa viravam um (a Inspecao somava as cargas e acusava bitola, DR e chuveiro a toa).
+   */
   const conjunto = (onde) => partesDoModulo(m.caixas[onde]?.modulo).length > 1;
   const passagem = (onde, borne) => {
-    if (!conjunto(onde)) return '';
     const em = emendaDoBorne(borne);
-    return em ? `em:${em}` : `peca:${parteDoBorne(m.caixas[onde].modulo, String(borne).split(':')[2])}`;
+    return em ? `em:${em}` : conjunto(onde) ? `peca:${parteDoBorne(m.caixas[onde].modulo, String(borne).split(':')[2])}` : 'mod';
+  };
+  /** O fio chega neste borne pelo lado do neutro ou do terra? Por ali ele nao alimenta a peca (pode ser de outro circuito). */
+  const papeis = new Map();
+  const peloRetorno = (onde, borne, fio) => {
+    const de = cxF.fixo(borne);
+    if (de) return !ehFase(de);
+    if (!papeis.has(onde)) papeis.set(onde, new Map(bornesDaCaixa(estado, onde).map((b) => [b.id, b.papel])));
+    return ['neutro', 'terra'].includes(papeis.get(onde).get(borne)) && funcaoDaCor(fio.cor) !== 'fase'; // sem alimentacao: vale a cor
   };
   const r = [];
   for (const t of comps) {
@@ -1520,8 +1533,9 @@ export function circuitosLivres(estado, fase, regras) {
     const { fios: saidas, jumpers } = saidasDoComponente(estado, c.id);
     if (!saidas.length) continue;
     const vistosF = new Set([...saidas, ...jumpers]);
-    const vistosL = new Set();
     const vistosP = new Set(); // 'caixa|passagem'
+    const soltosEm = new Set(); // caixas onde um fio do circuito chega e ainda nao foi ligado
+    const doRetorno = new Map(); // fio -> 'caixa|peca' onde ele chegou pelo neutro ou pelo terra
     const fila = [...saidas];
     while (fila.length) {
       const id0 = fila.shift();
@@ -1529,10 +1543,15 @@ export function circuitosLivres(estado, fase, regras) {
       if (!f) continue;
       for (const onde of new Set([f.de, f.ate])) {
         if (onde === QUADRO) continue;
-        vistosL.add(onde);
         const ligs = ligPorLugar.get(onde) ?? [];
-        const passagens = conjunto(onde) ? new Set(ligs.filter((l) => l.fio.split('@')[0] === id0).map((l) => passagem(onde, l.borne))) : [''];
-        for (const k of passagens) {
+        const daqui = ligs.filter((l) => l.fio.split('@')[0] === id0);
+        if (!daqui.length) soltosEm.add(onde);
+        for (const { borne } of daqui) {
+          const k = passagem(onde, borne);
+          if (!k.startsWith('em:') && peloRetorno(onde, borne, f)) {
+            doRetorno.set(id0, [...(doRetorno.get(id0) ?? []), `${onde}|${k}`]);
+            continue;
+          }
           if (vistosP.has(`${onde}|${k}`)) continue;
           vistosP.add(`${onde}|${k}`);
           for (const l of ligs) {
@@ -1544,8 +1563,15 @@ export function circuitosLivres(estado, fase, regras) {
         }
       }
     }
+    // Neutro (ou terra) que so vai a uma peca de outro circuito: veio pela emenda dividida, nao e deste.
+    for (const [id, onde] of doRetorno) if (!saidas.includes(id) && onde.every((k) => !vistosP.has(k))) vistosF.delete(id);
     const lista = fios.filter((f) => vistosF.has(f.id));
-    const pontos = estado.instalacao.pontos.filter((p) => vistosL.has(idCaixa(p.id)));
+    // O ponto e do circuito quando a peca dele e alimentada; na caixa sem peca (passagem, cego), quando a emenda e dele.
+    const temPeca = (cx) => !!m.caixas[cx]?.modulo && bornesDaCaixa(estado, cx).length > 0;
+    const pontos = estado.instalacao.pontos.filter((p) => {
+      const cx = idCaixa(p.id);
+      return [...vistosP].some((k) => k.startsWith(`${cx}|`) && (!temPeca(cx) || !k.startsWith(`${cx}|em:`)));
+    });
     const vivos = lista.filter((f) => funcaoDaCor(f.cor) !== 'terra');
     const entradas = c.tipo === 'disjuntor' && c.polos === 1 ? [`dj:${c.id}:in`] : [`dj:${c.id}:in:1`, `dj:${c.id}:in:2`];
     const fasesC = [...new Set(entradas.map((e) => cxF.fixo(e)).filter(ehFase))].sort();
@@ -1553,15 +1579,17 @@ export function circuitosLivres(estado, fase, regras) {
     for (const p of pontos) {
       const cx = idCaixa(p.id);
       const mod = m.caixas[cx]?.modulo;
-      const lista = tomadasDoModulo(p.id, mod).filter((k) => !conjunto(cx) || vistosP.has(`${cx}|peca:${parteDoBorne(mod, k.F)}`)).map((k) => k.chave);
+      const lista = tomadasDoModulo(p.id, mod).filter((k) => vistosP.has(`${cx}|${passagem(cx, `mod:${cx}:${k.F}`)}`)).map((k) => k.chave);
       if (lista.length) tomadas[p.id] = lista;
     }
     const pontosFF = pontos.filter((p) => entreFases(p, tomadas[p.id] ?? [])).map((p) => p.id);
+    const minimos = minimoTomadasVA(pontos.filter((p) => tomadas[p.id]), fase.comodos ?? [], regras); // rodada 33: 600 ou 100 VA
+    const cargas = Object.fromEntries(pontos.map((p) => [p.id, cargaDe(p, tomadas[p.id] ?? [], minimos.get(p.id))]));
     r.push({
       fases: fasesC, pontosFF, tensaoV: pontosFF.length && forn.faseFaseV ? forn.faseFaseV : forn.faseNeutroV,
-      componenteId: c.id, componente: c, fios: lista.map((f) => f.id), pontos: pontos.map((p) => p.id), tomadas,
+      componenteId: c.id, componente: c, fios: lista.map((f) => f.id), pontos: pontos.map((p) => p.id), tomadas, soltosEm: [...soltosEm],
       secaoMinMm2: lista.length ? Math.min(...(vivos.length ? vivos : lista).map((f) => f.secaoMm2)) : null,
-      cargaW: pontos.reduce((s, p) => s + cargaDe(p, tomadas[p.id] ?? []), 0),
+      cargas, minimosVA: Object.fromEntries(minimos), cargaW: Object.values(cargas).reduce((s, v) => s + v, 0),
       dr: !!drAntes.get(c.id),
     });
   }

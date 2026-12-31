@@ -19,6 +19,22 @@ export function minimoTug(comodo, regras) {
   return porFracao(perimetroM(comodo), t.demais.perimetroPorTomadaM);
 }
 
+/**
+ * Rodada 33: carga minima (VA) de cada ponto de tomada de um circuito (NBR 5410 9.5.2.2.2): 600 VA nos tres primeiros de
+ * cada banheiro, cozinha ou area de servico e 100 VA nos demais. pontos: os de tomada do circuito. Map pontoId -> VA.
+ */
+export function minimoTomadasVA(pontos, comodos, regras) {
+  const P = regras.minimosPorComodo.tug.potencia;
+  const conta = new Map();
+  return new Map(pontos.map((p) => {
+    const c = comodos.find((k) => k.id === p.comodo);
+    const alto = c?.tipo ? P.comodos.includes(c.tipo) : !!c?.areaMolhada;
+    const n = conta.get(p.comodo) ?? 0;
+    conta.set(p.comodo, n + 1);
+    return [p.id, alto && n < P.ate ? P.altaVA : P.demaisVA];
+  }));
+}
+
 /** Potencia minima de iluminacao (VA) do comodo: 100 VA ate 6 m², mais 60 VA a cada 4 m² inteiros. */
 export function minimoLuzVA(comodo, regras) {
   const l = regras.minimosPorComodo.luz;

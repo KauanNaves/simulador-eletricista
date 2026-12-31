@@ -11,7 +11,7 @@ import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLiv
 import { criarAparelhosUi } from './ui/aparelhosUi.js';
 import { plugarAparelho, tirarAparelho, ligarAparelho, aparelhoDaTomada, adaptadorDe } from './jogo/aparelhos.js';
 import { criarEscolhaFornecimento } from './ui/fornecimentoUi.js';
-import { inspecionarLivre } from './jogo/inspecaoLivre.js';
+import { inspecionarLivre, rotularInspecao } from './jogo/inspecaoLivre.js';
 import * as montagem from './jogo/montagem.js';
 import { criarCena } from './cena/index.js';
 import { criarLivre3d } from './cena/livre3d.js';
@@ -290,7 +290,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
   const sons = ligarSonsDoJogo({ jogo, cena, interacao, fase });
 
   function abrirInspecao() {
-    hudLivre.abrirInspecao(inspecionarLivre(jogo.estado, fase, regras), textoPrejuizo(jogo.estado));
+    hudLivre.abrirInspecao(rotularInspecao(inspecionarLivre(jogo.estado, fase, regras), jogo.estado, fase), textoPrejuizo(jogo.estado));
     tut?.registrar(EVENTOS.inspecao);
   }
   function alternarPlanta() {

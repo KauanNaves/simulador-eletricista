@@ -4,6 +4,7 @@
 import { h } from './dom.js';
 import { CATEGORIAS_LIVRES } from '../jogo/livre.js';
 import { iconeDe } from './icones.js';
+import { paraCorrigir } from '../jogo/inspecaoLivre.js';
 
 /** <span> com o icone SVG do item (desenho de src/ui/icones.js). */
 const spanIcone = (classe, id) => {
@@ -125,21 +126,26 @@ export function criarHudLivre(raiz, { catalogo, acoes }) {
   }
 
   // ---------- inspecao ----------
-  const listaInsp = h('ul', { class: 'livre-insp-lista', 'data-rolagem': 'insp' });
+  // Rodada 33: tudo aparece (antes so os 8 primeiros), em grupos: o que esta desligado agora, o que e para corrigir e, fechados,
+  // os avisos e o acabamento (abrem sozinhos quando nao ha nada para corrigir).
+  const corpoInsp = h('div', { class: 'livre-insp-corpo', 'data-rolagem': 'insp' });
   const resumoInsp = h('p', { class: 'livre-insp-resumo' });
   const fecharInsp = h('button', { type: 'button', class: 'botao secundario pequeno', onclick: () => abrirInspecao(false) }, 'Fechar ', h('kbd', {}, 'Esc'));
   const inspecao = h('div', { class: 'livre-inspecao', role: 'dialog', 'aria-label': 'Inspeção NBR 5410', hidden: true },
-    h('div', { class: 'livre-mat-topo' }, h('h2', {}, 'Inspeção · NBR 5410'), fecharInsp), resumoInsp, listaInsp);
-  const NOME_TIPO = { choque: 'Choque', desarme: 'Desarma', queima: 'Queima', aquecimento: 'Esquenta', fora_da_norma: 'Fora da norma', incompleto: 'Incompleto', aviso: 'Aviso', acabamento: 'Acabamento' };
+    h('div', { class: 'livre-mat-topo' }, h('h2', {}, 'Inspeção · NBR 5410'), fecharInsp), resumoInsp, corpoInsp);
+  const NOME_TIPO = { choque: 'Choque', desarme: 'Desarma', queima: 'Queima', luz: 'Luz', aquecimento: 'Esquenta', fora_da_norma: 'Fora da norma', incompleto: 'Incompleto', agora: 'Desligado', aviso: 'Aviso', acabamento: 'Acabamento' };
+  const listaDeItens = (itens) => h('ul', { class: 'livre-insp-lista' }, ...itens.map((i) => h('li', { class: `insp-${i.tipo}` },
+    h('strong', {}, NOME_TIPO[i.tipo] ?? i.tipo), i.onde ? h('span', { class: 'insp-onde' }, i.onde) : null, h('span', { class: 'insp-texto' }, i.texto))));
   function abrirInspecao(itens, rodape = '') {
     if (!itens) return fecharInspecao();
     material.hidden = true;
     inspecao.hidden = false;
-    const max = 8;
-    resumoInsp.textContent = itens.length ? `${itens.length} problema${itens.length > 1 ? 's' : ''} no que está montado. Nada aqui trava o jogo.` : 'Nenhum problema no que está montado ✓';
-    if (rodape) resumoInsp.textContent += ` ${rodape}.`; // rodada 23: prejuizo com o que queimou
-    listaInsp.replaceChildren(...itens.slice(0, max).map((i) => h('li', { class: `insp-${i.tipo}` }, h('strong', {}, NOME_TIPO[i.tipo] ?? i.tipo), ' ', i.texto)));
-    if (itens.length > max) listaInsp.append(h('li', { class: 'insp-mais' }, `… e mais ${itens.length - max}`));
+    const corrigir = paraCorrigir(itens), de = (tipo) => itens.filter((i) => i.tipo === tipo);
+    const agora = de('agora'), n = corrigir.length;
+    resumoInsp.textContent = `${n ? `${n} ${n > 1 ? 'problemas' : 'problema'} para corrigir.` : 'Nada para corrigir ✓'}${rodape ? ` ${rodape}.` : ''}`; // rodada 23: prejuizo com o que queimou
+    const grupo = (nome, lista) => (lista.length ? h('details', { class: 'livre-insp-grupo', ...(n || agora.length ? {} : { open: true }) }, h('summary', {}, `${nome} (${lista.length})`), listaDeItens(lista)) : null);
+    corpoInsp.replaceChildren(...[agora.length + n ? listaDeItens([...agora, ...corrigir]) : null, grupo('Avisos', de('aviso')), grupo('Acabamento', de('acabamento'))].filter(Boolean));
+    corpoInsp.scrollTop = 0;
     setTimeout(() => fecharInsp.focus(), 0);
     acoes.aoMaterial?.(true);
   }

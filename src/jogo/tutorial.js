@@ -23,7 +23,7 @@ import { danosDe, fraseDano, textoDano, lugaresDoAlvo } from './danos.js';
 export const FASE_TUTORIAL = Object.freeze({ id: 'banheiro-tutorial', nome: 'Banheiro (tutorial)' });
 export const VERSAO_TUTORIAL = 1;
 export const EVENTOS = Object.freeze({ testador: 'testador:correta', multimetro: 'multimetro:127', inspecao: 'inspecao' });
-const GRAVES = new Set(['choque', 'desarme', 'queima', 'aquecimento', 'fora_da_norma']);
+const GRAVES = new Set(['choque', 'desarme', 'queima', 'luz', 'aquecimento', 'fora_da_norma']);
 
 const cacheTextos = new WeakMap();
 export function textos(regras) {

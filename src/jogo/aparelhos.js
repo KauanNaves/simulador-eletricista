@@ -77,12 +77,13 @@ export const cargasDoPonto = (estado, pontoId, mod, regras) => aparelhosDoPonto(
 
 /**
  * Carga prevista (VA) de um ponto de tomada: a dos aparelhos que estao nele (P / fp, ligados no botao ou nao) e nunca menos
- * que o ponto de tomada da norma (livre.cargas.tugVA). tomadas: chaves deste circuito (sem ela, todas).
+ * que o ponto de tomada da norma (minimoVA: 600 ou 100, normaComodos.minimoTomadasVA). tomadas: chaves deste circuito (sem
+ * ela, todas).
  */
-export function cargaPrevistaVA(estado, pontoId, mod, regras, tomadas = null) {
+export function cargaPrevistaVA(estado, pontoId, mod, regras, tomadas = null, minimoVA = regras.livre.cargas.tugVA) {
   const soma = aparelhosDoPonto(estado, pontoId, mod, regras).filter((t) => !tomadas || tomadas.includes(tomadaDaChave(t.chave)))
     .reduce((s, t) => s + correnteNominal({ ...aparelhoDaTomada(estado, t.chave, regras), tensaoV: 1 }), 0);
-  return Math.max(regras.livre.cargas.tugVA, soma);
+  return Math.max(minimoVA, soma);
 }
 
 /** Tira de um mapa por chave a tomada e o que estava no benjamim dela. */

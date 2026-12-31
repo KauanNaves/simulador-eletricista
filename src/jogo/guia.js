@@ -66,7 +66,7 @@ export function paginasGuia(regras) {
     ] },
     { id: 'dr', titulo: 'DR e DDR', secoes: [
       { linhas: [`O DR compara a corrente que vai com a que volta. Se ${dr} mA "somem" (fuga para o terra ou por uma pessoa), ele desarma.`, 'O DR não protege contra sobrecarga nem curto: precisa de disjuntor junto. O DDR é disjuntor + DR numa peça só.', 'Fase E neutro do circuito passam pelo DR. Neutro de outro circuito no DR = desarma sozinho.'] },
-      { titulo: 'Onde a NBR 5410 exige (5.1.3.2.2)', linhas: ['Banheiro (box/chuveiro), cozinha, copa, lavanderia, área de serviço, garagem e áreas externas, e tomadas que alimentam aparelhos lá fora.', 'No jogo a Inspeção cobra no banheiro e perto do box.'] },
+      { titulo: 'Onde a NBR 5410 exige (5.1.3.2.2)', linhas: ['Banheiro (box/chuveiro), cozinha, copa, lavanderia, área de serviço, garagem e áreas externas, e tomadas que alimentam aparelhos lá fora.', 'Na cozinha e na área de serviço, a luz a 2,50 m ou mais pode ficar sem DR. No banheiro, não.'] },
       { titulo: 'Teste', linhas: ['Aperte o botão T todo mês: ele tem que desarmar.'] },
     ] },
     { id: 'dps', titulo: 'DPS', secoes: [

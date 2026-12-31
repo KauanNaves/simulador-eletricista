@@ -991,16 +991,23 @@ html.toque .apar-menu .botao.pequeno { min-width: 44px; min-height: 44px; }
 html.toque .apar-busca { min-height: 44px; font-size: 16px; }
 html.toque .apar-topo { padding: 6px 10px; }
 .livre-insp-resumo { margin: 0; padding: 0 14px 8px; color: var(--texto-2); font-size: 0.85rem; }
-.livre-insp-lista { list-style: none; margin: 0; padding: 0 14px 14px; display: grid; gap: 6px; overflow-y: auto; font-size: 0.86rem; line-height: 1.35; }
+.livre-inspecao .livre-mat-topo { justify-content: space-between; }
+.livre-insp-corpo { padding: 0 14px 14px; overflow-y: auto; min-height: 0; }
+.livre-insp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.86rem; line-height: 1.4; }
+.livre-insp-lista .insp-onde { color: var(--texto-2); font-size: 0.8rem; }
+.livre-insp-lista .insp-texto { display: block; margin-top: 2px; }
+.livre-insp-grupo { margin-top: 10px; }
+.livre-insp-grupo summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+.livre-insp-grupo summary::before { content: '+'; width: 14px; font-size: 1.1rem; text-align: center; }
+.livre-insp-grupo[open] summary::before { content: '–'; }
 .livre-insp-lista li { padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--texto-2); }
 .livre-insp-lista strong { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
 .livre-insp-lista .insp-choque { border-color: #e5484d; }
 .livre-insp-lista .insp-choque strong { color: #ff8a80; }
 .livre-insp-lista .insp-desarme, .livre-insp-lista .insp-queima, .livre-insp-lista .insp-aquecimento { border-color: #f07d1a; }
 .livre-insp-lista :is(.insp-desarme, .insp-queima, .insp-aquecimento) strong { color: #ffb26b; }
-.livre-insp-lista .insp-fora_da_norma, .livre-insp-lista .insp-incompleto { border-color: var(--amarelo); }
-.livre-insp-lista :is(.insp-fora_da_norma, .insp-incompleto) strong { color: var(--amarelo); }
-.livre-insp-lista .insp-mais { border: 0; background: transparent; color: var(--texto-2); }
+.livre-insp-lista :is(.insp-fora_da_norma, .insp-incompleto, .insp-luz) { border-color: var(--amarelo); }
+.livre-insp-lista :is(.insp-fora_da_norma, .insp-incompleto, .insp-luz) strong { color: var(--amarelo); }
 .livre-rodape { bottom: 76px; }
 html.toque .livre-barra { bottom: var(--g-baixo); max-width: calc(100% - 2 * var(--g-esq) - 280px); overflow-x: auto; touch-action: pan-x; }
 html.toque .livre-slot { width: 48px; height: 48px; min-width: 44px; flex: none; }

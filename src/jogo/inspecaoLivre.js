@@ -15,13 +15,17 @@ import { danosDe, fraseDano, choqueNaPeca } from './danos.js';
 import { alimentacaoDoQuadro, listaDe } from './alimentacao.js';
 import { quedasDosCircuitos } from './queda.js';
 import { tempoDesarmeS } from './termica.js';
+import { diagnosticoDasLuzes } from './comandos.js';
+import { etiquetaDe } from './etiquetas.js';
 
-const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, aquecimento: 2, fora_da_norma: 3, incompleto: 4, aviso: 5, acabamento: 6 };
+const GRAVIDADE = { choque: 0, desarme: 1, queima: 1, luz: 2, aquecimento: 3, fora_da_norma: 4, incompleto: 5, agora: 6, aviso: 7, acabamento: 8 };
+/** Rodada 33: o que e para corrigir; o resto e aviso, acabamento ou o estado de agora (disjuntor desligado). */
+const CORRIGIR = new Set(['choque', 'desarme', 'queima', 'luz', 'aquecimento', 'fora_da_norma', 'incompleto']);
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
 /**
- * Lista curta de problemas: [{ tipo: 'choque'|'desarme'|'aquecimento'|'fora_da_norma'|'incompleto'|'aviso', texto,
- * pontoId?, componenteId? }], do mais grave para o menos. Nada aqui trava o jogador.
+ * Lista de problemas: [{ tipo: 'choque'|'desarme'|'queima'|'luz'|'aquecimento'|'fora_da_norma'|'incompleto'|'agora'|'aviso'|
+ * 'acabamento', texto, pontoId?, componenteId? }], do mais grave para o menos. Nada aqui trava o jogador.
  */
 export function inspecionarLivre(estado, fase, regras) {
   const r = [];
@@ -50,6 +54,8 @@ export function inspecionarLivre(estado, fase, regras) {
     const p = f.pontoId && porId.get(f.pontoId);
     if (p && (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id)))) continue; // passagem ou caixa ainda sem fio
     if (f.regra === 'montagem_acabamento') continue; // espelho/tampa/etiqueta: o acabamento do Livre vem abaixo
+    // Rodada 33: tomada ou luz em 220 V do bifasico (F1 + F2): a segunda fase no borne N e a ligacao certa, nao inversao.
+    if (f.regra === 'montagem_polaridade' && p && entreDuasFases(fechado, idCaixa(p.id), m.caixas[idCaixa(p.id)]?.modulo, p.id)) continue;
     if (f.regra === 'montagem_terra' && f.pontoId) terraJaDito.add(f.pontoId);
     // Rodada 28: so ha curto (e desarme) se o outro fio volta ate o padrao; solto no caminho, ele fica e energizado.
     if (f.regra === 'montagem_curto' && f.borne && semRetorno(fechado, f.borne)) {
@@ -103,8 +109,17 @@ export function inspecionarLivre(estado, fase, regras) {
   }
 
   // ---------- circuitos (o que esta em cada disjuntor) ----------
-  const molhado = (p) => fase.comodos.find((c) => c.id === p.comodo)?.areaMolhada
-    || [].concat(fase.box || []).some((b) => b.comodo === p.comodo && distanciaHorizontalAoBoxCm(p.posicao, b) <= (regras.areaMolhada?.distanciaMinimaBoxCm ?? 60));
+  // Rodada 33: DR onde a NBR 5410 (5.1.3.2.2) pede. Devolve { tipo, onde } ou null. Caixa de passagem nao e ponto de uso.
+  const perto = (p) => [].concat(fase.box || []).some((b) => b.comodo === p.comodo && distanciaHorizontalAoBoxCm(p.posicao, b) <= (regras.areaMolhada?.distanciaMinimaBoxCm ?? 60));
+  const pedeDR = (p) => {
+    const c = fase.comodos.find((k) => k.id === p.comodo), L = regras.dr.locais;
+    if (p.tipo === 'caixa') return null;
+    if (perto(p) || L.todos.includes(c?.tipo) || (!c?.tipo && c?.areaMolhada)) return { tipo: 'choque', onde: 'área molhada (banheiro/box)' };
+    const temTomadaAqui = tomadasDe(m.caixas[idCaixa(p.id)]?.modulo).length > 0;
+    if (L.semLuzAlta.includes(c?.tipo) && (temTomadaAqui || p.tipo === 'chuveiro' || (p.tipo === 'luz' && p.posicao.y < L.alturaLuzCm))) return { tipo: 'fora_da_norma', onde: c.nome.toLowerCase() };
+    if (L.soTomadas.includes(c?.tipo) && temTomadaAqui) return { tipo: 'fora_da_norma', onde: `${c.nome.toLowerCase()} (área externa)` };
+    return null;
+  };
   const bi = fornecimentoDe(estado) === 'bi127';
   const circs = circuitosLivres(estado, fase, regras);
   for (const c of circs) {
@@ -126,7 +141,12 @@ export function inspecionarLivre(estado, fase, regras) {
       else add('aquecimento', `${carga}, mas é pouco para ele desarmar: com tudo ligado, o circuito trabalha sobrecarregado. Divida em mais circuitos.`, { componenteId: c.componenteId });
     }
     if (tipos.has('chuveiro') && pts.length > 1) add('fora_da_norma', `${nome}: o chuveiro precisa de circuito só dele.`, { componenteId: c.componenteId });
-    if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr && pts.some(molhado)) add('choque', `${nome} tem ponto em área molhada (banheiro/box) sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
+    if ((regras.dr?.obrigatorioEmAreaMolhada ?? true) && !c.dr) {
+      // A tomada do conjunto so conta se for deste circuito.
+      const locais = pts.filter((p) => !tomadasDe(m.caixas[idCaixa(p.id)]?.modulo).length || c.tomadas[p.id]).map(pedeDR).filter(Boolean);
+      const tipo = locais.some((k) => k.tipo === 'choque') ? 'choque' : 'fora_da_norma';
+      if (locais.length) add(tipo, `${nome} tem ponto em ${[...new Set(locais.map((k) => k.onde))].join(' e em ')} sem DR — exigido pela NBR 5410.`, { componenteId: c.componenteId });
+    }
   }
   // ---------- rodada 28: queda de tensao (NBR 5410 6.2.7) ----------
   const pct = (v) => `${v.toFixed(1).replace('.', ',')} %`;
@@ -195,10 +215,16 @@ export function inspecionarLivre(estado, fase, regras) {
       }
     }
   }
+  neutroDividido(estado, circs, add);
+  const luzes = diagnosticoDasLuzes(estado, fase, regras);
+  for (const l of luzes) add(l.tipo, l.texto, { pontoId: l.pontoIds[0], ...(l.componenteId ? { componenteId: l.componenteId } : {}) });
+  const luzJaDita = new Set(luzes.filter((l) => l.tipo === 'luz').flatMap((l) => l.pontoIds));
+  const soltos = new Set(circs.flatMap((c) => c.soltosEm));
   const comProtecao = new Set(circs.flatMap((c) => c.pontos));
   for (const p of pontos) {
     if (p.tipo === 'caixa' || !fiosEm.has(idCaixa(p.id))) continue;
-    if (!comProtecao.has(p.id) && p.tipo !== 'interruptor') add('incompleto', `${NOME_PONTO[p.tipo] ?? 'Ponto'} ${p.id}: não chega fio de nenhum disjuntor.`, { pontoId: p.id });
+    if (comProtecao.has(p.id) || p.tipo === 'interruptor' || luzJaDita.has(p.id)) continue;
+    add('incompleto', `${NOME_PONTO[p.tipo] ?? 'Ponto'} ${p.id}: ${soltos.has(idCaixa(p.id)) ? 'o fio do disjuntor chega na caixa, mas está solto. Ligue no borne L.' : 'não chega fio de nenhum disjuntor.'}`, { pontoId: p.id });
   }
 
   // ---------- casa do zero: quadro, cabo de entrada, terra da haste e geral ----------
@@ -271,9 +297,33 @@ export function inspecionarLivre(estado, fase, regras) {
   for (const a of energiaLivre(estado, fase, regras).avisos) add(a.tipo, a.texto, { pontoId: a.pontoId });
   // ---------- minimos por comodo (aviso) ----------
   const inst = { ...estado.instalacao, pontos: estado.instalacao.pontos.map((p) => (p.tipo === 'interruptor' && tomadasDe(m.caixas[idCaixa(p.id)]?.modulo).length ? { ...p, comTomada: true } : p)) };
-  for (const a of avisosNormaComodos(inst, { ...fase, pedido: [] }, regras)) add('aviso', a.mensagem);
+  // Rodada 33: no Livre a luz nao tem VA de projeto (dava "previsto 0 VA" em toda a casa). E o minimo da 9.5.2.1.2 serve para
+  // dimensionar o circuito, nao para a potencia da lampada: aqui vale so ter o ponto de luz.
+  for (const a of avisosNormaComodos(inst, { ...fase, pedido: [] }, regras)) if (a.regra !== 'minimo_luz_potencia') add('aviso', a.mensagem, { comodo: a.comodo });
 
   return r.sort((a, b) => GRAVIDADE[a.tipo] - GRAVIDADE[b.tipo]);
+}
+
+/** A carga da caixa (luz, chuveiro ou alguma tomada do modulo) esta entre F1 e F2? cx = conexoes com tudo fechado. */
+function entreDuasFases(cx, caixa, mod, pontoId) {
+  const tomadas = tomadasDoModulo(pontoId, mod);
+  return (tomadas.length ? tomadas : [{ F: 'F', N: 'N' }]).some((k) => {
+    const a = cx.fixo(`mod:${caixa}:${k.F}`), b = cx.fixo(`mod:${caixa}:${k.N}`);
+    return !!a && !!b && a !== b && a.startsWith('REDE:F') && b.startsWith('REDE:F');
+  });
+}
+
+/** Rodada 33: um neutro servindo a dois circuitos (NBR 5410 6.2.6.2: cada circuito tem o seu). */
+function neutroDividido(estado, circs, add) {
+  const cor = new Map((estado.livre?.fios ?? []).map((f) => [f.id, funcaoDaCor(f.cor)]));
+  circs.forEach((a, i) => {
+    for (const b of circs.slice(i + 1)) {
+      const comuns = a.fios.filter((id) => b.fios.includes(id));
+      if (comuns.some((id) => cor.get(id) === 'fase')) continue; // saidas juntas: derivacoesDoQuadro ja diz
+      const n = comuns.find((id) => cor.get(id) === 'neutro');
+      if (n) add('fora_da_norma', `O mesmo neutro (fio ${n}) serve ao ${a.componenteId} e ao ${b.componenteId}. A NBR 5410 pede um neutro para cada circuito: dividido, ele soma as duas correntes e pode desarmar o DR.`, { componenteId: a.componenteId });
+    }
+  });
 }
 
 /** Um borne com fase onde a fase nao tem por onde voltar (nem neutro, nem terra, nem outra fase): sem curto, sem desarme. */
@@ -404,7 +454,16 @@ function quadroManual(estado, fase, regras, add) {
   const cz = conexoesLivre(estado, fase, regras);
   for (const c of circuitosLivres(estado, fase, regras)) {
     const dr = drs.get(c.componenteId);
-    if (!dr) continue;
+    if (!dr) {
+      // Rodada 33: o contrario tambem derruba o DR: a fase vem do geral, mas o neutro foi para a barra que sai do DR.
+      for (const id of c.fios) {
+        const f = fios.find((k) => k.id === id);
+        const l = f && !f.rabicho && funcaoDaCor(f.cor) === 'neutro' && q.ligacoes.find((k) => k.fio === `${f.id}@${QUADRO}`);
+        const alheio = l && q.trilho.map((t) => t.componente).find((k) => (k.tipo === 'dr' || k.tipo === 'idr') && k.id !== c.componenteId && cz.mesmo(l.borne, `dj:${k.id}:out:2`));
+        if (alheio) add('desarme', `Quadro: o neutro do circuito do ${c.componenteId} (fio ${f.id}) está na barra que sai do ${alheio.tipo === 'idr' ? 'DDR' : 'DR'} ${alheio.id}, mas a fase dele não passa pelo ${alheio.id}. O DR desarma quando a carga liga. Passe esse neutro para a barra que vem do geral, ou alimente o ${c.componenteId} pelo ${alheio.id}.`, { componenteId: c.componenteId });
+      }
+      continue;
+    }
     const saidaN = `dj:${dr.id}:out:2`;
     for (const id of c.fios) {
       const f = fios.find((k) => k.id === id);
@@ -453,4 +512,33 @@ function derivacoesDoQuadro(estado, fase, regras, add, { cx, nomeFio }) {
     }
     if (ligs.length && !pontosDoBloco(c).some((k) => cx.fixo(`dj:${c.id}:${k.nome}`))) add('incompleto', `Quadro: ${nome} não ${c.tipo === 'bornes' ? 'recebem' : 'recebe'} alimentação. Leve um rabicho da saída do disjuntor até um dos pontos.`, { componenteId: c.id });
   }
+}
+
+// ---------- rodada 33: o que a tela mostra ----------
+/** Quantos itens sao para corrigir (sem avisos, acabamento e o que so esta desligado). */
+export const paraCorrigir = (itens) => itens.filter((i) => CORRIGIR.has(i.tipo));
+
+const NOME_CURTO = { luz: 'luz', caixa: 'caixa' };
+/**
+ * Troca os ids internos pelos nomes que o jogador deu: "Interruptor interruptor-49" vira "Interruptor 49 C2 C4" (a etiqueta
+ * da caixa ou, sem ela, so o numero) e "Q3" vira "Q3 LUZ". Cada item ganha `onde`: o comodo do ponto, ou null.
+ */
+export function rotularInspecao(itens, estado, fase) {
+  const pontos = estado.instalacao.pontos;
+  const porId = new Map(pontos.map((p) => [p.id, p]));
+  const numero = (id) => etiquetaDe(estado, { tipo: 'caixa', id: idCaixa(id) }) || String(id).replace(/^.*-(?=\d+$)/, '');
+  const comodo = (id) => fase.comodos?.find((c) => c.id === id)?.nome ?? null;
+  const tipos = [...new Set([...Object.values(NOME_PONTO), 'Luz', 'Caixa', 'Ponto', 'Paralelo', 'Intermediário'])].sort((a, b) => b.length - a.length).join('|');
+  const ids = [...porId.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const re = ids && new RegExp(`(?:(${tipos}) )?"?(${ids})"?(?![\\w-])`, 'gi');
+  const componentes = new Map((montagemDe(estado).quadro.trilho ?? []).map((t) => [t.componente.id, etiquetaDe(estado, { tipo: 'componente', id: t.componente.id })]));
+  const nomear = (texto) => {
+    const t = re ? texto.replace(re, (_, nome, id) => {
+      const p = porId.get(id) ?? porId.get(id.toLowerCase());
+      const n = (nome ?? NOME_CURTO[p.tipo] ?? NOME_PONTO[p.tipo]?.toLowerCase() ?? 'ponto').replace(/^Ponto de luz$/, 'Luz').replace(/^ponto de luz$/, 'luz');
+      return `${n} ${numero(p.id)}`;
+    }) : texto;
+    return t.replace(/\bQ\d+\b/g, (q) => (componentes.get(q) ? `${q} ${componentes.get(q)}` : q));
+  };
+  return itens.map((i) => ({ ...i, texto: nomear(i.texto), onde: i.pontoId ? comodo(porId.get(i.pontoId)?.comodo) : null }));
 }
