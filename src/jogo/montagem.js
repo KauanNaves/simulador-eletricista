@@ -41,7 +41,7 @@ export const BORNES_PADRAO_BI = Object.freeze([
   { nome: 'N', rotulo: 'N', papel: 'neutro', pos: { x: 2, y: 0 } },
   { nome: 'PE', rotulo: '⏚', papel: 'terra', pos: { x: 16, y: 0 } },
 ]);
-/** Fases do padrao de entrada do Livre (estado.livre.fornecimento: 'bi127' = 2; sem nada / 'mono220' = 1). */
+/** Fases do padrao de entrada do Livre (estado.livre.fornecimento: 'bi127' = 2; sem nada / 'mono127' / 'mono220' = 1). */
 export const fasesDoPadrao = (estado) => (estado?.livre?.fornecimento === 'bi127' ? 2 : 1);
 
 // Papel de cada borne (o que a verificacao espera nele):

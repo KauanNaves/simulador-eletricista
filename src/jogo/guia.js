@@ -32,6 +32,7 @@ function exemplo(regras, tipo, tensaoV, potenciaW, fornecimento = 'bi127') {
 export function paginasGuia(regras) {
   const bi = forn(regras, 'bi127');
   const mono = forn(regras, 'mono220');
+  const mono127 = forn(regras, 'mono127');
   const B = regras.caderno.curvas.B, C = regras.caderno.curvas.C;
   const min = regras.secaoMinimaMm2;
   const ch220 = regras.livre.cargas.chuveiroW, ch127 = regras.livre.cargas.chuveiro127W;
@@ -99,7 +100,7 @@ export function paginasGuia(regras) {
         'Prefira vários circuitos pequenos: desarma só um pedaço da casa.'] },
     ] },
     { id: 'tensao', titulo: '127 V e 220 V', secoes: [
-      { linhas: [`${bi.nome}: fase-neutro ${bi.faseNeutroV} V, fase-fase (F1–F2) ${bi.faseFaseV} V.`, `${mono.nome}: fase-neutro ${mono.faseNeutroV} V.`, `No bifásico, divida os circuitos de ${bi.faseNeutroV} V entre F1 e F2. Diferença acima de ${pct(regras.livre.fornecimento.desequilibrioFrac)} da maior = desequilíbrio.`, `Aparelho de ${bi.faseNeutroV} V em ${bi.faseFaseV} V queima; o de ${bi.faseFaseV} V em ${bi.faseNeutroV} V fica fraco.`] },
+      { linhas: [`${bi.nome}: fase-neutro ${bi.faseNeutroV} V, fase-fase (F1–F2) ${bi.faseFaseV} V.`, `${mono.nome}: fase-neutro ${mono.faseNeutroV} V.`, `${mono127.nome}: fase-neutro ${mono127.faseNeutroV} V e nenhum 220 V. Chuveiro e aparelho de 220 V não servem.`, `No bifásico, divida os circuitos de ${bi.faseNeutroV} V entre F1 e F2. Diferença acima de ${pct(regras.livre.fornecimento.desequilibrioFrac)} da maior = desequilíbrio.`, `Aparelho de ${bi.faseNeutroV} V em ${bi.faseFaseV} V queima; o de ${bi.faseFaseV} V em ${bi.faseNeutroV} V fica fraco.`] },
     ] },
     { id: 'conduite', titulo: 'Conduíte', secoes: [
       { linhas: [`Ocupação máxima: ${pct(ocup['1'])} com 1 fio, ${pct(ocup['2'])} com 2, ${pct(ocup['3ouMais'])} com 3 ou mais.`, `Entre duas caixas, no máximo ${tr.curvasMaxEntreCaixas} curvas (${tr.grausMaxEntreCaixas}°): mais que isso, ponha uma caixa de passagem.`, `Mais circuitos no mesmo conduíte = o fio aguenta menos (${num(fatorAgrupamento(regras, 2), 2)} com 2 circuitos, ${num(fatorAgrupamento(regras, 3), 2)} com 3).`] },
@@ -158,7 +159,7 @@ export function cartaoAjuda(regras, d) {
     case 'disjuntor': {
       const fio = fioMinimoDoDisjuntor(regras, d.correnteA);
       return c(`${d.id ? `${d.id} · ` : ''}Disjuntor ${d.polos}P ${d.curva}${d.correnteA}${d.geral ? ' (geral)' : ''}${d.etiqueta ? ` · ${d.etiqueta}` : ''}`, [
-        `Desliga na sobrecarga e no curto. ${d.polos === 1 ? `1P: corta uma fase (${f.faseNeutroV} V).` : '2P: corta as duas fases juntas.'}`,
+        `Desliga na sobrecarga e no curto. ${d.polos === 1 ? `1P: corta uma fase (${f.faseNeutroV} V).` : f.faseFaseV ? '2P: corta as duas fases juntas.' : '2P: corta a fase e o neutro juntos.'}`,
         curvaTexto(regras, d.curva),
         'Regra: IB ≤ In ≤ Iz (carga ≤ disjuntor ≤ o que o fio aguenta).',
         fio ? `Fio mínimo: ${mm2(fio.secaoMm2)} (Iz ${num(fio.izA)} A${fio.noLimite ? ', no limite' : ''}).` : `Nenhum fio da tabela aguenta ${d.correnteA} A.`,

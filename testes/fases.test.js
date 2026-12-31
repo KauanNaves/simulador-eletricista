@@ -11,7 +11,9 @@ import { polar } from '../src/jogo/complexo.js';
 import { medirTensao, testarTomada } from '../src/jogo/medicao.js';
 import { bornesDaCaixa } from '../src/jogo/montagem.js';
 import { inspecionarLivre } from '../src/jogo/inspecaoLivre.js';
-import { fase, POS, GERAL_2P, comQuadro, colocar, fio, ligarPonta, rabichoQuadro, montarLuz, ligarTudo } from './fixtures/livreDoZero.js';
+import { itensDoMenu } from '../src/jogo/aparelhos.js';
+import { tensoesPossiveis, fasesPossiveis } from '../src/jogo/calculadora.js';
+import { fase, POS, GERAL_2P, comQuadro, caboDeEntrada, colocar, fio, ligarPonta, rabichoQuadro, montarLuz, ligarTudo } from './fixtures/livreDoZero.js';
 
 const C10 = { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 10 };
 const C20 = { tipo: 'disjuntor', polos: 1, curva: 'C', correnteA: 20 };
@@ -239,5 +241,53 @@ describe('compatibilidade 220 V monofasico', () => {
     expect(lido.montagem).toEqual(on.montagem);
     expect(lido.livre.fios).toEqual(on.livre.fios);
     expect(energiaLivre(lido, fase, regras).luzes).toEqual(energiaLivre(on, fase, regras).luzes);
+  });
+});
+
+describe('127 V monofasico (rodada 34)', () => {
+  const em127 = (e) => definirFornecimento(e, 'mono127');
+
+  it('fase-neutro 127 V no quadro, a luz acende e o padrao tem so F, N e terra', () => {
+    const { e, q, pI, pL } = montarLuz();
+    const on = ligarTudo(em127(e), q, pI);
+    expect(fornecimentoDe(on)).toBe('mono127');
+    expect(bornesDaCaixa(on, 'padrao').map((b) => b.nome)).toEqual(['F', 'N', 'PE']);
+    expect(medirTensao(med(on), `dj:${q}:out`, 'barra-neutro-B1:1').texto).toBe('127 V');
+    expect(energiaLivre(on, fase, regras)).toMatchObject({ luzes: [pL], luzesFracas: [], fornecimento: 'mono127' });
+  });
+
+  it('chuveiro de 127 V esquenta; o de 220 V fica morno e a Inspecao diz por que', () => {
+    const chuveiro = (chave) => {
+      let e = colocarComponente(comQuadro(criarEstadoLivre(fase, { fornecimento: 'mono127' })), { ...GERAL_2P, correnteA: 63 }).estado;
+      e = caboDeEntrada(e, 'Q1').e;
+      return pontoEm(ligar(e, 'Q1'), chave, POS.chuveiro, { componente: { ...C32_2P, polos: 1, correnteA: 50 }, secao: 10 });
+    };
+    const certo = chuveiro('chuveiro-127');
+    expect(energiaLivre(certo.e, fase, regras).chuveiros[certo.p]).toMatchObject({ ligado: true, morno: false, tensaoV: 127 });
+    expect(insp(certo.e).some((x) => /só tem 127 V/.test(x))).toBe(false);
+    const fraco = chuveiro('chuveiro');
+    expect(energiaLivre(fraco.e, fase, regras).chuveiros[fraco.p]).toMatchObject({ ligado: false, morno: true });
+    expect(insp(fraco.e)).toContain(`Chuveiro ${fraco.p} 220 V: fica morno, porque esta casa só tem 127 V. Use um de 127 V ou peça o fornecimento 127/220 V.`);
+  });
+
+  it('aparelhos: os de 127 V continuam 127 V e os de 220 V tambem (nao ha onde ligar)', () => {
+    const itens = itensDoMenu(regras, { fornecimento: 'mono127' });
+    expect(itens.find((a) => a.id === 'geladeira').tensaoV).toBe(127);
+    expect(itens.find((a) => a.id === 'inducao').tensaoV).toBe(220);
+  });
+
+  it('calculadora: so 127 V e uma fase; o save volta igual', () => {
+    expect(tensoesPossiveis(regras, 'mono127')).toEqual([127]);
+    expect(fasesPossiveis(regras, 'mono127', 127)).toEqual(['F']);
+    const mem = new Map();
+    const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    salvarLivre(st, fase.id, em127(montarLuz().e));
+    expect(fornecimentoDe(carregarLivre(st, fase.id).estado)).toBe('mono127');
+  });
+
+  it('do bifasico para 127 V: a F2 do padrao sai e as outras pontas ficam', () => {
+    const bornes = em127(casaBi()).montagem.caixas.padrao.ligacoes.map((l) => l.borne);
+    expect(bornes).not.toContain('mod:padrao:F2');
+    expect(bornes).toEqual(expect.arrayContaining(['mod:padrao:F', 'mod:padrao:N', 'mod:padrao:PE']));
   });
 });

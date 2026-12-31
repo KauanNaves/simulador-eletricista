@@ -287,13 +287,13 @@ export function criarEnergia() {
 }
 
 // ---------- fornecimento (rodada 17: 127/220 V) ----------
-/** Tipos de fornecimento: 'bi127' (127/220 V bifasico, padrao Cemig/MG) e 'mono220' (220 V monofasico, o de antes). */
-export const FORNECIMENTOS = Object.freeze(['bi127', 'mono220']);
+/** Tipos: 'bi127' (127/220 V bifasico, padrao Cemig/MG), 'mono127' (127 V monofasico, rodada 34) e 'mono220' (220 V monofasico, o de antes). */
+export const FORNECIMENTOS = Object.freeze(['bi127', 'mono127', 'mono220']);
 /** Fornecimento do estado (sem nada = 'mono220': saves e testes antigos). */
 export const fornecimentoDe = (estado) => (FORNECIMENTOS.includes(estado?.livre?.fornecimento) ? estado.livre.fornecimento : 'mono220');
 /** Dados do fornecimento: { id, nome, detalhe, fases, faseNeutroV, faseFaseV }. */
 export function dadosFornecimento(regras, id) {
-  const t = regras.livre.fornecimento?.tipos?.[id] ?? (id === 'bi127' ? { nome: '127/220 V bifásico', fases: 2, faseNeutroV: 127, faseFaseV: 220 } : { nome: '220 V monofásico', fases: 1, faseNeutroV: 220 });
+  const t = regras.livre.fornecimento?.tipos?.[id] ?? (id === 'bi127' ? { nome: '127/220 V bifásico', fases: 2, faseNeutroV: 127, faseFaseV: 220 } : id === 'mono127' ? { nome: '127 V monofásico', fases: 1, faseNeutroV: 127 } : { nome: '220 V monofásico', fases: 1, faseNeutroV: 220 });
   return { id, ...t };
 }
 /**
@@ -955,8 +955,9 @@ export function redeDoLivre(estado, fase, regras) {
   const m = montagemDe(estado);
   const forn = fornecimentoDe(estado);
   const bi = forn === 'bi127';
-  // Rodada 17: bifasico 127/220 V = F1 127∠0° e F2 127∠-120° (F1-F2 = 220 V); monofasico = 220 V da fase (o de antes).
-  const V = bi ? dadosFornecimento(regras, forn).faseNeutroV : Number(fase.tensaoV) || 220;
+  // Rodada 17: bifasico 127/220 V = F1 127∠0° e F2 127∠-120° (F1-F2 = 220 V). Monofasico: 127 V (rodada 34) ou a tensao da
+  // fase, 220 V (o de antes).
+  const V = forn === 'mono220' ? Number(fase.tensaoV) || 220 : dadosFornecimento(regras, forn).faseNeutroV;
   const ang = L.fornecimento?.angulosGraus ?? [0, -120, 120];
   const fixos = { 'REDE:F': V, 'REDE:N': 0, TERRA: 0 };
   if (bi) fixos['REDE:F2'] = polar(V, ang[1]);
@@ -1628,7 +1629,7 @@ export const CHAVE_LIVRE = 'simulador-eletricista:livre';
 // v4 (rodada 12): emendas nas caixas (montagem.caixas[cx].emendas). v3 migra (caixas sem emenda).
 // v5 (rodada 13): rabicho (fio com rabicho: true, comprimentoCm e de === ate). v4 migra igual (nao tinha rabicho).
 // v6 (rodada 16): quadro todo manual (barramentos avulsos, pente, padrao ligado a mao). v5 migra com migrarQuadroManual.
-// v7 (rodada 17): livre.fornecimento ('bi127' | 'mono220').
+// v7 (rodada 17): livre.fornecimento ('bi127' | 'mono220'; rodada 34: 'mono127').
 export const VERSAO_LIVRE = 8; // rodada 18: caderno do eletricista (calculadora) junto da casa, fora do estado (sem desfazer)
 export const AVISO_MIGRACAO_OK = 'O quadro agora é todo manual: as ligações automáticas viraram rabichos, pente e barramentos (confira no close).';
 export const AVISO_MIGRACAO_REFAZER = 'O quadro agora é todo manual: refaça as ligações. O quadro abriu desligado.';

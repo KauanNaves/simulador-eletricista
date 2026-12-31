@@ -6,7 +6,7 @@ import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocup
 import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro, resolverLivre } from './livre.js';
 import { teclasDe, tomadasDe } from './conjuntos.js';
-import { aparelhosDoPonto, correnteDaTomada, tomadasDoModulo, tomadaDaChave, adaptadorDe } from './aparelhos.js';
+import { aparelhosDoPonto, aparelhoDaTomada, correnteDaTomada, tomadasDoModulo, tomadaDaChave, adaptadorDe } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { distanciaHorizontalAoBoxCm } from '../../motor/calculos.js';
 import { curvasDoEletroduto, TRACADO } from './tracado.js';
@@ -194,6 +194,20 @@ export function inspecionarLivre(estado, fase, regras) {
     if (Math.max(a, b) > 0 && Math.abs(a - b) / Math.max(a, b) > lim) {
       const menor = a < b ? 'REDE:F' : 'REDE:F2';
       add('aviso', `Fases desequilibradas: F1 ${Math.round(a)} W × F2 ${Math.round(b)} W (${Math.round((Math.abs(a - b) / Math.max(a, b)) * 100)} % de diferença) — passe circuitos para a ${nomeF(menor)} (boa prática: equilibrar as fases).`);
+    }
+  }
+  // ---------- rodada 34: 127 V monofasico: na casa nao ha 220 V ----------
+  if (fornecimentoDe(estado) === 'mono127') {
+    const so127 = 'esta casa só tem 127 V. Use um de 127 V ou peça o fornecimento 127/220 V.';
+    for (const p of pontos) {
+      const mod = m.caixas[idCaixa(p.id)]?.modulo;
+      if (!mod || !fiosEm.has(idCaixa(p.id))) continue;
+      if (mod.tipo === 'chuveiro' && dadosChuveiro(mod, regras).tensaoV === 220) add('aviso', `Chuveiro ${p.id} 220 V: fica morno, porque ${so127}`, { pontoId: p.id });
+      if ((mod.tipo === 'bocal' || mod.tipo === 'plafon') && Number(mod.tensaoV) === 220) add('aviso', `Luz ${p.id} com lâmpada de 220 V: acende fraca, porque ${so127}`, { pontoId: p.id });
+      for (const { chave } of aparelhosDoPonto(estado, p.id, mod, regras)) {
+        const ap = aparelhoDaTomada(estado, chave, regras);
+        if (ap?.tensaoV === 220) add('aviso', `${ap.nome} na tomada ${p.id}: não funciona direito, porque ${so127}`, { pontoId: p.id });
+      }
     }
   }
   // Rodada 16: aparelho de plugue 20 A so em tomada de 20 A (save antigo); os de potencia alta, em circuito proprio.

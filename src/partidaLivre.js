@@ -110,8 +110,8 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       { id: 'desfazer', texto: 'Desfazer', tecla: 'Ctrl+Z', acao: () => interacao.desfazer() },
       ...(casa ? [{ id: 'editar-planta', texto: 'Editar planta', acao: () => casa.aoEditarPlanta?.() }] : []),
       ...(casa?.projeto ? [{ id: 'exportar', texto: 'Exportar casa e elétrica (.json)', acao: () => exportar() }] : []),
-      // Rodada 17: 127/220 V bifasico ou 220 V monofasico (trocar reinicia a energia).
-      { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
+      // Rodada 17: 127/220 V bifasico, 127 V ou 220 V monofasico (trocar reinicia a energia).
+      { id: 'fornecimento', texto: 'Tipo de fornecimento (127/220 V · 127 V · 220 V)', acao: () => escolhaForn.abrir({ troca: true, atual: fornecimentoDe(jogo.estado) }) },
       // Rodada 22: tutorial (so na casa do tutorial; somem quando ele nao esta ativo).
       ...(tutorial ? [
         { id: 'tutorial-dica', texto: 'Tutorial: dica (o próximo detalhe)', acao: () => tut?.dica() },
@@ -640,7 +640,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       return r.fioId;
     },
     acionar: (id) => jogo.aplicar(alternarComponente, id),
-    // Rodada 17: fornecimento ('bi127' | 'mono220'); sem argumento devolve o atual. escolhaFornecimento: a tela.
+    // Rodada 17: fornecimento ('bi127' | 'mono127' | 'mono220'); sem argumento devolve o atual. escolhaFornecimento: a tela.
     fornecimento: (tipo) => (tipo ? (jogo.aplicar(definirFornecimento, tipo), fornecimentoDe(jogo.estado)) : fornecimentoDe(jogo.estado)),
     escolhaFornecimento: { aberta: () => escolhaForn.aberto, abrir: (troca = false) => escolhaForn.abrir({ troca, atual: fornecimentoDe(jogo.estado) }) },
     interruptor: (pontoId) => jogo.aplicar(alternarInterruptorLivre, pontoId),

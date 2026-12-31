@@ -330,7 +330,7 @@ async function abrirLivre(g, { saveAntigo = false } = {}) {
   // Rodada 17: casa nova = escolher o fornecimento (o roteiro segue em 220 V monofasico).
   const tela = await page.waitForSelector('.livre-fornecimento:not([hidden]) [data-fornecimento="bi127"]', { timeout: 5000 }).then(() => true, () => false);
   const opcoes = await sim(() => [...document.querySelectorAll('.livre-fornecimento [data-fornecimento]')].map((b) => b.dataset.fornecimento).join(','));
-  ok(tela && opcoes === 'bi127,mono220', `casa nova: tela "Tipo de fornecimento" com 127/220 V primeiro (${opcoes})`);
+  ok(tela && opcoes === 'bi127,mono127,mono220', `casa nova: tela "Tipo de fornecimento" com 127/220 V primeiro (${opcoes})`);
   await g.botao('.livre-fornecimento [data-fornecimento="mono220"]');
   ok((await sim(() => window.sim.fornecimento())) === 'mono220' && !(await sim(() => window.sim.escolhaFornecimento.aberta())), 'casa nova: escolheu 220 V monofásico e a tela fechou');
   await sim(() => window.sim.forcarMira(true));

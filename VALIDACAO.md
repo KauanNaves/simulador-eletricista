@@ -444,3 +444,10 @@ Pedido do Kauan: "faz uma revisão do módulo de inspeção, tem vários problem
 264. **Desligado não é problema**: luz certa, mas apagada por causa de um disjuntor, DR ou geral, aparece como "Desligado", com o motivo do desarme, e não entra na conta.
 265. **Neutro e DR**: fase tirada do geral com o neutro na barra do DR = **desarma**. Um neutro para dois circuitos = **fora da norma** (6.2.6.2).
 266. **Tomada ou luz em 220 V (F1 + F2)** não é mais "invertida". Saiu também o aviso "iluminação… previsto 0 VA": o mínimo da 9.5.2.1.2 serve para dimensionar o circuito, não para a potência da lâmpada.
+
+## 127 V monofásico (rodada 34, 31/12) — a validar pelo Kauan
+
+Pedido do Kauan: "coloca 127 monofásico tbem". Testes em `testes/fases.test.js`.
+
+267. **Terceiro tipo de fornecimento**: 127 V monofásico, F + N + terra, com o mesmo disjuntor do padrão dos outros (**63 A**, item 79). O geral 2P corta a fase e o neutro juntos, como no 220 V monofásico. Trocar em uma casa pronta reinicia a energia e tira a F2 do padrão; as outras ligações ficam.
+268. **Não há 220 V na casa**: aparelho, lâmpada e chuveiro de 220 V continuam de 220 V, funcionam fracos (o chuveiro fica morno) e a Inspeção avisa. Os de 127 V funcionam normalmente. Chuveiro de 127 V (5400 W) = 42,5 A: disjuntor de 50 A e fio de 10 mm².

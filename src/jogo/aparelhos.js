@@ -48,10 +48,10 @@ export function aparelhoDaTomada(estado, chave, regras) {
   return aparelhoNaCasa((regras.livre.aparelhos?.lista ?? []).find((k) => k.id === v), estado.livre?.fornecimento)
     ?? { id: 'generico', nome: 'Aparelho', nomeBase: 'Aparelho', potenciaW: regras.livre.cargas.tugVA, tensaoV: 'bivolt', plugue: 10 };
 }
-/** O aparelho do catalogo como se compra nesta casa: na 220 V monofasica (tudo que nao e 'bi127') os de 127 V viram 220 V. */
+/** O aparelho do catalogo como se compra nesta casa: na 220 V monofasica (sem fornecimento tambem) os de 127 V viram 220 V. Na 127 V monofasica os de 220 V continuam 220 V (nao ha onde ligar). */
 export function aparelhoNaCasa(def, fornecimento) {
   if (!def) return null;
-  const tensaoV = (def.tensaoV ?? 'bivolt') === 'bivolt' ? 'bivolt' : fornecimento === 'bi127' ? Number(def.tensaoV) : 220;
+  const tensaoV = (def.tensaoV ?? 'bivolt') === 'bivolt' ? 'bivolt' : fornecimento === 'bi127' || fornecimento === 'mono127' ? Number(def.tensaoV) : 220;
   return { ...def, nomeBase: def.nome, nome: `${def.nome} ${rotuloTensao(tensaoV)}`, tensaoV };
 }
 /** Corrente nominal (A) = P / (V x fp). Bivolt: na tensao da tomada (ou 127 V). */

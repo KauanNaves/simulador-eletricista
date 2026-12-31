@@ -585,3 +585,8 @@ Regras: `VALIDACAO.md` itens 260–266. Testes: `testes/inspecao.test.js`.
 - **Tipos novos** da Inspeção: `luz` (para corrigir) e `agora` (só desligado). `paraCorrigir(itens)` separa o que conta.
 - **Tela**: sem limite de itens. "Desligado" e o que é para corrigir ficam abertos; Avisos e Acabamento, recolhidos.
   `rotularInspecao` troca os ids pela etiqueta da caixa e do disjuntor e diz o cômodo.
+
+## 127 V monofásico (rodada 34)
+Regras: `VALIDACAO.md` itens 267–268. `livre.fornecimento = 'mono127'` (`FORNECIMENTOS` em `livre.js`, dados em
+`regras.livre.fornecimento.tipos`). A rede usa 127 V na fase; padrão com F, N e terra; calculadora só com 127 V. Sem mudança na
+versão do save. Testes no fim de `testes/fases.test.js`.

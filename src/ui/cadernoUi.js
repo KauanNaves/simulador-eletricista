@@ -62,7 +62,7 @@ export function criarAjudaUi(raiz, { aoMais = () => {} } = {}) {
 }
 
 /**
- * Painel do caderno. regras; fornecimento() -> 'bi127' | 'mono220'; circuitos() -> circuitosDoQuadro(...) (importar);
+ * Painel do caderno. regras; fornecimento() -> 'bi127' | 'mono127' | 'mono220'; circuitos() -> circuitosDoQuadro(...) (importar);
  * aoAbrir(aberto); aoMudar(caderno) (salvar). Devolve { abrir({ aba, pagina }), fechar(), alternar(), aberto, caderno,
  * definir(caderno), definirToque(v), elemento, total() }.
  */

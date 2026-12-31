@@ -49,7 +49,7 @@ export function fioMinimoDoDisjuntor(regras, correnteA, minimoMm2 = 0) {
   return null;
 }
 
-/** Tensoes possiveis de uma linha no fornecimento ('bi127': 127 e 220; 'mono220': so 220). */
+/** Tensoes possiveis de uma linha no fornecimento ('bi127': 127 e 220; 'mono127': so 127; 'mono220': so 220). */
 export function tensoesPossiveis(regras, fornecimento) {
   const f = dadosFornecimento(regras, fornecimento);
   return f.faseFaseV ? [f.faseNeutroV, f.faseFaseV] : [f.faseNeutroV];
