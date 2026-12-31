@@ -5,7 +5,7 @@ import { criarJogo, alternarVista } from './jogo/estado.js';
 import { avancarFisica } from './jogo/fisica.js';
 import { criarDanosLivre } from './danosLivre.js';
 import { textoDano, textoPrejuizo, trocarPeca, precoDaPeca } from './jogo/danos.js';
-import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarPente, criarRabicho,
+import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarTrilho, colocarConectorNoQuadro, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
   PADRAO_LIVRE, catalogoLivre, prepararFaseLivre, faseDoLivre, colocarQuadro, removerQuadroLivre, definirFornecimento, fornecimentoDe, dadosFornecimento, FORNECIMENTOS } from './jogo/livre.js';
 import { criarAparelhosUi } from './ui/aparelhosUi.js';
@@ -610,6 +610,17 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
       let r = null;
       jogo.aplicar((e) => (r = colocarBarramento(e, { tipo, furos }, { x, y })).estado);
       return r.erro ?? r.barramentoId;
+    },
+    // Rodada 32: trilho a mais e conector no fundo do quadro (pos em mm no referencial do quadro).
+    trilho: (curto, x, y) => {
+      let r = null;
+      jogo.aplicar((e) => (r = colocarTrilho(e, { curto }, { x, y })).estado);
+      return r.erro ?? r.trilhoId;
+    },
+    conectorQuadro: (vias, x, y) => {
+      let r = null;
+      jogo.aplicar((e) => (r = colocarConectorNoQuadro(e, vias, { x, y })).estado);
+      return r.erro ?? r.emendaId;
     },
     pente: (fases, polos, posicao) => {
       let r = null;

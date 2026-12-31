@@ -4,7 +4,7 @@
 // Sem three.js e sem DOM.
 import {
   QUADRO, GERAL_ETIQUETA, ETIQUETAS_LIVRE, TIPOS_COMPONENTE, MAX_FIOS_POR_BORNE, temEspelho, montagemDe, fiosEm, bornesDaCaixa,
-  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar, PADRAO_LUGAR, bornesSobPente, fasesDoPadrao,
+  bornesDoQuadro, pendenciasModulos, pendenciasQuadro, protecaoDosCircuitos, bornesDoLugar, PADRAO_LUGAR, bornesSobPente, fasesDoPadrao, trilhosDoQuadro,
 } from './montagem.js';
 import { idCaixa } from './obra.js';
 import REGRAS from '../../regras/regras.json';
@@ -66,10 +66,16 @@ function bornesComFios(lista, fios, estado = null) {
   return lista.map((b) => {
     const nele = fios.filter((f) => f.borne === b.id);
     // Via de emenda (rodada 12): 1 fio por via. Rodada 16: o pino do pente ocupa um lugar do borne.
-    const cap = b.papel === 'emenda' ? 1 : MAX_FIOS_POR_BORNE - (pente?.has(b.id) ? 1 : 0);
+    const cap = b.papel === 'emenda' ? 1 : b.capacidade ?? MAX_FIOS_POR_BORNE - (pente?.has(b.id) ? 1 : 0);
     return { ...b, fios: nele.map((f) => f.id), apertado: nele.length > 0 && nele.every((f) => f.apertado), cheio: nele.length >= cap, ...(pente?.has(b.id) ? { pente: pente.get(b.id).penteId } : {}) };
   });
 }
+
+/** Emendas (rodada 12): { id, tipo, vias, torcaoS, fitaS, fios (quantos), etiqueta }. No quadro (rodada 32) + pos (mm). */
+const descreverEmendas = (estado, onde, local, bornes) => (local.emendas ?? []).map((em) => ({
+  id: em.id, tipo: em.tipo, vias: em.tipo === 'conector' ? em.vias : 3, torcaoS: em.torcaoS ?? 0, fitaS: em.fitaS ?? 0, fitaOk: (em.fitaS ?? 0) >= FITA_MIN_S,
+  fios: bornes.filter((b) => b.emenda === em.id).reduce((n, b) => n + b.fios.length, 0), etiqueta: estado.etiquetas?.[`em:${onde}/${em.id}`] || '', ...(em.pos ? { pos: { ...em.pos } } : {}), ...marca(estado, `em:${onde}:${em.id}`),
+}));
 
 /**
  * Caixa: { onde, ponto, tipoCaixa, modulo, fixado, espelho, pedeEspelho, fios: [{ id, funcao, cor, secaoMm2, decapeMm,
@@ -80,11 +86,7 @@ export function descreverCaixa(estado, fase, cx) {
   const lista = bornesDoLugar(estado, cx);
   const fios = fiosDoLugar(estado, fase, cx, local, new Set(lista.map((b) => b.id)));
   const bornes = bornesComFios(lista, fios);
-  // Emendas (rodada 12): { id, tipo, vias, torcaoS, fitaS, fios (quantos), etiqueta }.
-  const emendas = (local.emendas ?? []).map((em) => ({
-    id: em.id, tipo: em.tipo, vias: em.tipo === 'conector' ? em.vias : 3, torcaoS: em.torcaoS ?? 0, fitaS: em.fitaS ?? 0, fitaOk: (em.fitaS ?? 0) >= FITA_MIN_S,
-    fios: bornes.filter((b) => b.emenda === em.id).reduce((n, b) => n + b.fios.length, 0), etiqueta: estado.etiquetas?.[`em:${cx}/${em.id}`] || '', ...marca(estado, `em:${cx}:${em.id}`),
-  }));
+  const emendas = descreverEmendas(estado, cx, local, bornes);
   // Rodada 16: o padrao de entrada (caixa de medicao na fachada) e um lugar de close com 3 bornes fixos (F, N, PE).
   if (cx === PADRAO_LUGAR) {
     const pd = fase.geometria?.padrao;
@@ -122,6 +124,7 @@ export function descreverQuadro(estado, fase) {
   const q = montagemDe(estado).quadro;
   const lista = bornesDoQuadro(estado);
   const fios = fiosDoLugar(estado, fase, QUADRO, q, new Set(lista.map((b) => b.id)));
+  const bornes = bornesComFios(lista, fios, estado);
   const prot = protecaoDosCircuitos(estado, fase);
   const circuitosDe = (id) => [...prot].filter(([, p]) => p.protecao?.id === id).map(([cid]) => cid);
   const trilho = [...q.trilho]
@@ -130,8 +133,10 @@ export function descreverQuadro(estado, fase) {
   // Rodada 16 (Livre): barramentos avulsos e pentes que o jogador colocou (o 3D desenha e o close mostra).
   // Rodada 19: tampas cegas (reserva), canaleta e o chicote penteado.
   const pecas = estado.modo === 'livre' ? { barramentos: (q.barramentos ?? []).map((b) => ({ ...b, pos: { ...b.pos }, ...marca(estado, `barra:${b.id}`) })), pentes: (q.pentes ?? []).map((p) => ({ ...p })),
-    cegas: (q.cegas ?? []).map((c) => ({ ...c })), canaleta: !!q.canaleta, penteado: !!q.penteado } : {};
-  return { onde: QUADRO, trilho, fios, bornes: bornesComFios(lista, fios, estado), tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase), ...pecas };
+    cegas: (q.cegas ?? []).map((c) => ({ ...c })), canaleta: !!q.canaleta, penteado: !!q.penteado,
+    // Rodada 32: trilhos a mais e conectores presos no fundo.
+    trilhos: trilhosDoQuadro(q).slice(1), emendas: descreverEmendas(estado, QUADRO, q, bornes) } : {};
+  return { onde: QUADRO, trilho, fios, bornes, tampa: !!q.tampa, pendencias: pendenciasQuadro(estado, fase), ...pecas };
 }
 
 /** Rotulo do borne para mostrar ao lado dele (caixa: L, N, ⏚...; quadro: 'saída', 'entrada', 'N 3', '⏚ 3'). */

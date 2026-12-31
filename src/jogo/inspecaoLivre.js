@@ -2,7 +2,7 @@
 // Puro (sem three.js, sem DOM). Reaproveita verificarMontagem (bornes, decape, aperto, polaridade, terra, neutro no
 // interruptor), normaComodos (minimos por comodo) e as regras do motor (secao minima, capacidade, DR em area
 // molhada, cores); os circuitos saem do que esta ligado em cada disjuntor (circuitosLivres).
-import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento } from './montagem.js';
+import { verificarMontagem, montagemDe, QUADRO, bornesDaCaixa, funcaoDaCor, ocupacaoCaixa, emendaDoBorne, bornesSobPente, MAX_FIOS_POR_BORNE, PADRAO_LUGAR, bornesDoBarramento, blocoDoBorne, ehBloco, pontosDoBloco } from './montagem.js';
 import { avisosNormaComodos } from './normaComodos.js';
 import { circuitosLivres, energiaLivre, geralDoQuadro, conexoesLivre, drsDosComponentes, fornecimentoDe, dadosChuveiro, resolverLivre } from './livre.js';
 import { teclasDe, tomadasDe } from './conjuntos.js';
@@ -77,6 +77,8 @@ export function inspecionarLivre(estado, fase, regras) {
   const papelDoBorne0 = (borne) => {
     if (borne.startsWith('barra-neutro')) return 'neutro';
     if (borne.startsWith('barra-terra') || borne.endsWith(':pe')) return 'terra';
+    // Rodada 32: nos bornes e no repartidor vale o que chega neles (podem ser de fase, neutro ou terra).
+    if (blocoDoBorne(estado, borne)) return { 'REDE:F': 'fase', 'REDE:F2': 'fase', 'REDE:N': 'neutro', TERRA: 'terra' }[fechado.fixo(borne)] ?? null;
     if (borne.startsWith('dj:')) return /:(in|out):2$/.test(borne) ? 'neutro' : 'fase';
     if (borne.startsWith('mod:')) {
       const [, cx, nome] = borne.split(':');
@@ -236,14 +238,15 @@ export function inspecionarLivre(estado, fase, regras) {
   // ---------- emendas (rodada 12): so dentro de caixa (por construcao), caixa cheia, torcida sem fita ----------
   const T = regras.montagem.emendas.torcida;
   const { idealMinMm, folgaMm } = regras.montagem.decape;
-  for (const [cx, c] of Object.entries(m.caixas)) {
-    const p = porId.get(cx.slice(3));
+  for (const [cx, c] of [...Object.entries(m.caixas), ...(m.quadro.emendas?.length ? [[QUADRO, m.quadro]] : [])]) {
+    // Rodada 32: conector dentro do quadro: as mesmas regras (o quadro nao tem "caixa cheia").
+    const p = cx === QUADRO ? {} : porId.get(cx.slice(3));
     if (!p) continue;
-    const lugar = `${NOME_PONTO[p.tipo] ?? 'Caixa'} ${p.id}`;
-    const oc = ocupacaoCaixa(estado, fase, cx, regras);
+    const lugar = cx === QUADRO ? 'Quadro' : `${NOME_PONTO[p.tipo] ?? 'Caixa'} ${p.id}`;
+    const oc = cx === QUADRO ? {} : ocupacaoCaixa(estado, fase, cx, regras);
     if (oc.cheia) add('aviso', `${lugar}: caixa cheia (${oc.pontas} pontas de fio${oc.conectores ? ` + ${oc.conectores} de conector` : ''}${c.modulo ? ' + módulo' : ''} = ${oc.usado}; a caixa ${(estado.instalacao.caixas || []).find((k) => k.id === cx)?.tipo ?? ''} comporta ${oc.limite}). Fios apertados esquentam: use uma caixa maior ou de passagem.`, { pontoId: p.id });
     // Rodada 21: emendas puxadas para fora (bancada) — so aviso; "Guardar na caixa" no close empurra tudo de volta.
-    if ((c.emendas ?? []).length && bancadaAtiva(c, { emendas: c.emendas.length, pontas: oc.pontas })) add('aviso', `${lugar}: emendas fora da caixa — toque em "Guardar na caixa" no close para empurrar as emendas e os fios de volta (as ligações ficam).`, { pontoId: p.id });
+    if (cx !== QUADRO && (c.emendas ?? []).length && bancadaAtiva(c, { emendas: c.emendas.length, pontas: oc.pontas })) add('aviso', `${lugar}: emendas fora da caixa — toque em "Guardar na caixa" no close para empurrar as emendas e os fios de volta (as ligações ficam).`, { pontoId: p.id });
     for (const em of c.emendas ?? []) {
       const ligs = c.ligacoes.filter((l) => emendaDoBorne(l.borne) === em.id);
       if (!ligs.length) continue;
@@ -351,6 +354,7 @@ function quadroManual(estado, fase, regras, add) {
     for (const [borne, ligs] of porBorne) {
       const total = ligs.length + (pente.has(borne) ? 1 : 0);
       if (total > MAX_FIOS_POR_BORNE) add('aquecimento', `${nome}: ${total} condutores no mesmo borne (${borne}${pente.has(borne) ? ', com o pente' : ''}) — o máximo é ${MAX_FIOS_POR_BORNE}. Use um barramento ou o pente.`);
+      if (emendaDoBorne(borne)) continue; // conector (rodada 32): a alavanca aberta sai em emendas
       for (const l of ligs) if (!l.apertado) add('aquecimento', `${nome}: o ${nomeFio(l.fio)} está no borne sem aperto (${borne}) — aperte com a chave de fenda, senão faz mau contato.`);
     }
   }
@@ -394,6 +398,7 @@ function quadroManual(estado, fase, regras, add) {
   for (const f of al.finos) {
     add('aquecimento', `Quadro: o rabicho ${f.fioId} (${mm2(f.secaoMm2)} = ${String(f.izA).replace('.', ',')} A) leva ${f.papel === 'fase' ? 'a fase' : 'o neutro'} de ${listaDe(f.disjuntores)} (${f.somaA} A somados) e só o geral de ${f.geralA} A o protege: pode esquentar sem nada desarmar. ${f.secaoIdealMm2 ? `Use ${mm2(f.secaoIdealMm2)} ou mais.` : 'Nenhuma bitola do jogo aguenta: use um geral menor ou divida em dois rabichos.'}`);
   }
+  derivacoesDoQuadro(estado, fase, regras, add, { cx, nomeFio });
   // Neutro de circuito com DR ligado fora do DR (o DR desarma assim que a carga liga).
   const drs = drsDosComponentes(estado, fase, regras);
   const cz = conexoesLivre(estado, fase, regras);
@@ -407,5 +412,45 @@ function quadroManual(estado, fase, regras, add) {
       const l = q.ligacoes.find((k) => k.fio === `${f.id}@${QUADRO}`);
       if (l && !cz.mesmo(l.borne, saidaN)) add('desarme', `Quadro: o neutro do circuito do ${c.componenteId} (fio ${f.id}) não volta pelo ${dr.tipo === 'idr' ? 'DDR' : 'DR'} ${dr.id} — ligue-o na saída N do ${dr.id} (ou na barra de neutro que sai dele). Assim o DR desarma.`, { componenteId: c.componenteId });
     }
+  }
+}
+
+/**
+ * Rodada 32: derivacoes dentro do quadro (bornes, repartidor e conectores): circuitos juntados, bitola que o ponto nao
+ * prende e derivacao sem alimentacao. `cx` = conexoes com tudo fechado.
+ */
+function derivacoesDoQuadro(estado, fase, regras, add, { cx, nomeFio }) {
+  const q = montagemDe(estado).quadro;
+  const D = regras.livre.derivacao;
+  const fios = estado.livre?.fios ?? [];
+  // Saidas de dois disjuntores no mesmo ponto eletrico: um continua alimentando o circuito do outro (ou da curto entre fases).
+  const direto = conexoesLivre(estado, fase, regras);
+  const saidas = q.trilho.filter((t) => t.componente.tipo === 'disjuntor' || t.componente.tipo === 'idr')
+    .flatMap(({ componente: c }) => (c.tipo === 'disjuntor' && c.polos === 1 ? [`dj:${c.id}:out`] : [`dj:${c.id}:out:1`, ...(c.tipo === 'disjuntor' ? [`dj:${c.id}:out:2`] : [])]).map((borne) => ({ id: c.id, borne })))
+    .filter((s) => q.ligacoes.some((l) => l.borne === s.borne));
+  const ditos = new Set();
+  saidas.forEach((a, i) => {
+    for (const b of saidas.slice(i + 1)) {
+      const par = `${a.id}|${b.id}`;
+      if (a.id === b.id || ditos.has(par) || !direto.mesmo(a.borne, b.borne)) continue;
+      ditos.add(par);
+      const fa = cx.fixo(a.borne.replace(':out', ':in')), fb = cx.fixo(b.borne.replace(':out', ':in'));
+      add('choque', `Quadro: as saídas do ${a.id} e do ${b.id} estão juntas na mesma derivação${fa && fb && fa !== fb ? ', e em fases diferentes: dá curto' : ''}. Desligar um não corta o circuito, porque o outro continua alimentando. Use uma derivação para cada circuito.`, { componenteId: a.id });
+    }
+  });
+  const dentro = (s, [min, max]) => s >= min && s <= max;
+  const faixa = ([min, max]) => `de ${mm2(min)} a ${mm2(max)}`;
+  for (const { componente: c } of q.trilho) {
+    if (!ehBloco(c)) continue;
+    const ligs = q.ligacoes.filter((l) => l.borne.startsWith(`dj:${c.id}:`));
+    const nome = `${c.tipo === 'bornes' ? 'os bornes' : 'o repartidor'} ${c.id}`;
+    for (const l of ligs) {
+      const f = fios.find((k) => k.id === String(l.fio).split('@')[0]);
+      const lim = c.tipo === 'bornes' ? D.borneMm2 : l.borne.endsWith(':e') ? D.repartidorEntradaMm2 : D.repartidorSaidaMm2;
+      if (!f || dentro(f.secaoMm2, lim)) continue;
+      const fino = f.secaoMm2 < lim[0];
+      add(fino ? 'aquecimento' : 'fora_da_norma', `Quadro: o ${nomeFio(l.fio)} (${mm2(f.secaoMm2)}) ${fino ? 'é fino demais para' : 'não entra n'}${fino ? ` ${nome}: o parafuso não prende e o contato esquenta` : nome}. Esse ponto aceita ${faixa(lim)}.${fino ? ' Para fio fino, use bornes com ponte.' : ''}`, { componenteId: c.id });
+    }
+    if (ligs.length && !pontosDoBloco(c).some((k) => cx.fixo(`dj:${c.id}:${k.nome}`))) add('incompleto', `Quadro: ${nome} não ${c.tipo === 'bornes' ? 'recebem' : 'recebe'} alimentação. Leve um rabicho da saída do disjuntor até um dos pontos.`, { componenteId: c.id });
   }
 }

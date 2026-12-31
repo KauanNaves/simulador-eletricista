@@ -1,7 +1,7 @@
 // Rodada 26: como a fase sai do geral e chega aos outros disjuntores do quadro (rabicho/jumper ou pente).
 // Puro (sem three.js, sem DOM). Usado pela Inspecao (inspecaoLivre.js) e pela dica do close do quadro.
 // Nada aqui trava ou liga coisa alguma: so aponta o que falta ou o que ficou perigoso.
-import { montagemDe, bornesSobPente, pinosDoPente, funcaoDaCor, QUADRO } from './montagem.js';
+import { montagemDe, bornesSobPente, pinosDoPente, funcaoDaCor, ehBloco, QUADRO } from './montagem.js';
 import { redeDoLivre, conexoesDaRede, circuitosLivres, geralDoQuadro } from './livre.js';
 
 const ehFase = (n) => !!n && n.startsWith('REDE:F');
@@ -33,7 +33,7 @@ export function alimentacaoDoQuadro(estado, fase, regras) {
  */
 function calcularAlimentacao(estado, fase, regras) {
   const q = montagemDe(estado).quadro;
-  const comps = [...q.trilho].sort((a, b) => a.posicao - b.posicao).map((t) => t.componente).filter((c) => c.tipo !== 'dps' && c.tipo !== 'cega');
+  const comps = [...q.trilho].sort((a, b) => a.posicao - b.posicao).map((t) => t.componente).filter((c) => c.tipo !== 'dps' && c.tipo !== 'cega' && !ehBloco(c));
   const r = { geral: geralDoQuadro(estado), semFase: [], antesDoGeral: [], pentesNos2Polos: [], finos: [] };
   if (!comps.length) return r;
   const geral = comps.find((c) => c.id === r.geral) ?? null;

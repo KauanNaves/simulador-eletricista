@@ -3,7 +3,8 @@
 // (o 3D e a UI desenham isso), qual alvo o toque pegou, que acao o toque/segurar vira, medida do decape,
 // encaixe no trilho, dica do proximo passo e etiquetas. A parte de DOM fica em closeUi.js; a cena em
 // src/cena/montagem3d.js; o controlador em src/montagemClose.js.
-import { QUADRO, GERAL_ETIQUETA, MODULOS, QUADRO_PADRAO } from '../jogo/montagem.js';
+import { QUADRO, GERAL_ETIQUETA, MODULOS, QUADRO_PADRAO, FUROS_BARRAMENTO, PASSO_TRILHO, VIAS_CONECTOR, ehBloco } from '../jogo/montagem.js';
+import { BLOCOS_DERIVACAO, precoComponente, precoTrilho } from '../jogo/livre.js';
 import { cabeNaCaixa, precoModulo, temTecla, temTomada } from '../jogo/conjuntos.js';
 import { NOME_PONTO } from '../jogo/obra.js';
 import { larguraComponente, nomeFuncao } from '../jogo/montagemVista.js';
@@ -92,7 +93,9 @@ export const CATEGORIAS_QUADRO = Object.freeze([
  * filtro: { categoria: 'disjuntor'|'dr'|'idr'|'dps', polos: 1|2, curva: 'B'|'C' }.
  */
 /** Rodada 16 (Livre): o QDC vem vazio; o inventario do close tambem tem barramentos avulsos e o pente cortavel. */
-export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente (fase)' }, { id: 'organizar', nome: 'Organizar' }]);
+export const CATEGORIAS_QUADRO_LIVRE = Object.freeze([...CATEGORIAS_QUADRO, { id: 'barramento', nome: 'Barramento' }, { id: 'pente', nome: 'Pente (fase)' },
+  // Rodada 32: derivar no quadro (bornes com ponte, repartidor, conector) e trilhos a mais.
+  { id: 'derivar', nome: 'Derivar' }, { id: 'trilho', nome: 'Trilho' }, { id: 'organizar', nome: 'Organizar' }]);
 const real2 = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, curva = 'C', penteFases = 1, pentePolos = 4 } = {}) {
   const cat = regras.montagem.catalogo.quadro;
@@ -102,7 +105,17 @@ export function inventarioQuadro(regras, { categoria = 'disjuntor', polos = 1, c
     const P = regras.livre.precos.barramento;
     const fase = { chave: 'barramento-fase', irPara: 'pente', nome: 'Fase (pente)', preco: regras.livre.precos.pentePorPolo[penteFases], precoTexto: `${real2(regras.livre.precos.pentePorPolo[penteFases])}/polo` };
     // Rodada 26: o barramento de fase e o pente; o item leva para a aba dele (fases e polos).
-    return [fase, ...['neutro', 'terra'].flatMap((tipo) => [8, 12].map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })))];
+    return [fase, ...['neutro', 'terra'].flatMap((tipo) => FUROS_BARRAMENTO.map((furos) => ({ chave: `barramento-${tipo}-${furos}`, barramento: { tipo, furos }, nome: `${tipo === 'neutro' ? 'Neutro (azul)' : 'Terra (verde)'} ${furos} furos`, preco: P[tipo][furos], precoTexto: real2(P[tipo][furos]) })))];
+  }
+  if (categoria === 'derivar') {
+    const CURTO = { 'bornes:cinza:3': '3 bornes + ponte', 'bornes:cinza:5': '5 bornes + ponte', 'bornes:azul:3': '3 bornes azuis + ponte', 'bornes:azul:5': '5 bornes azuis + ponte', 'bornes:passagem:3': '3 bornes sem ponte', repartidor: 'Repartidor 1 → 6' };
+    return [
+      ...BLOCOS_DERIVACAO.map((b) => ({ chave: b.id, componente: { ...b.componente }, nome: CURTO[b.id] ?? b.nome, preco: precoComponente(b.componente, regras), largura: larguraComponente(b.componente) })),
+      ...[...VIAS_CONECTOR].reverse().map((v) => ({ chave: `conector-${v}`, conector: v, nome: `Conector ${v} vias`, preco: regras.livre.precos.conector[v] })),
+    ].map((i) => ({ ...i, precoTexto: real2(i.preco) }));
+  }
+  if (categoria === 'trilho') {
+    return [false, true].map((curto) => ({ chave: `trilho-${curto ? 'curto' : 'inteiro'}`, trilho: { curto }, nome: curto ? 'Trilho curto (bornes)' : 'Trilho inteiro', preco: precoTrilho({ curto }, regras), precoTexto: real2(precoTrilho({ curto }, regras)) }));
   }
   if (categoria === 'organizar') {
     // Rodada 19: tampa cega (reserva de 1 modulo, vai no trilho como um disjuntor) e a canaleta (toque instala).
@@ -134,6 +147,8 @@ export function nomeComponente(c) {
   if (c.tipo === 'disjuntor') return `Disjuntor ${c.polos}P ${c.curva}${c.correnteA}`;
   if (c.tipo === 'dr') return `DR ${c.correnteA} A ${c.sensibilidadeMa} mA`;
   if (c.tipo === 'idr') return `DDR ${c.curva}${c.correnteA} ${c.sensibilidadeMa} mA`;
+  if (c.tipo === 'bornes') return `${c.pecas} bornes ${c.ponte ? 'com ponte' : 'sem ponte'}`;
+  if (c.tipo === 'repartidor') return 'Repartidor';
   return 'DPS';
 }
 
@@ -141,7 +156,7 @@ export function nomeComponente(c) {
 // Prioridade por ferramenta (menor primeiro). Tipos de candidato: ponta (fio solto), fio (fio ligado, meio da curva),
 // borne, parafuso, componente (retangulo na tela).
 const PRIORIDADE = {
-  mao: { borne: 0, alavanca: 1, ponta: 1, fio: 2, componente: 3, emenda: 4, pente: 4, barramento: 5 },
+  mao: { borne: 0, alavanca: 1, ponta: 1, fio: 2, componente: 3, emenda: 4, pente: 4, barramento: 5, trilho: 7 },
   desencapador: { ponta: 0, fio: 1 },
   chave: { parafuso: 0, alavanca: 0 },
   etiqueta: { componente: 0, emenda: 0, ponta: 1, fio: 1 },
@@ -193,6 +208,7 @@ export function acaoDoToque(alvo, { ferramenta = 'mao', selecionado = null, tamp
     if (alvo.tipo === 'fio') return { tipo: 'desligar', fio: alvo.id };
     if (alvo.tipo === 'borne') return selecionado ? { tipo: 'ligar', fio: selecionado, borne: alvo.id } : { tipo: 'nada' };
     if (alvo.tipo === 'componente') return { tipo: 'aviso', texto: 'Arraste para mudar de lugar (os fios vão junto); solte fora do trilho para tirar.' };
+    if (alvo.tipo === 'trilho') return { tipo: 'aviso', texto: 'Arraste o trilho para mudar de lugar (as peças e os fios vão junto).' };
     if (alvo.tipo === 'barramento' || alvo.tipo === 'pente') return { tipo: 'aviso', texto: `Arraste o ${alvo.tipo} para mudar de lugar (os fios ligados vão junto).` };
   }
   if (ferramenta === 'desencapador') {
@@ -221,6 +237,9 @@ export function gestoDoPressionar(alvo, { ferramenta = 'mao', tampa = false } = 
   if (ferramenta === 'mao' && alvo.tipo === 'componente') return tampa ? { tipo: 'toque' } : { tipo: 'arrastarComponente', componenteId: alvo.id };
   if (ferramenta === 'mao' && alvo.tipo === 'barramento') return { tipo: 'arrastarBarramento', id: alvo.id };
   if (ferramenta === 'mao' && alvo.tipo === 'pente') return { tipo: 'arrastarPente', id: alvo.id };
+  // Rodada 32: o trilho a mais e o conector do quadro tambem mudam de lugar.
+  if (ferramenta === 'mao' && alvo.tipo === 'trilho') return { tipo: 'arrastarTrilho', id: alvo.id };
+  if (ferramenta === 'mao' && alvo.tipo === 'emenda' && String(alvo.id).startsWith(`${QUADRO}/`)) return { tipo: 'arrastarConector', id: String(alvo.id).split('/')[1] };
   if (ferramenta === 'desencapador' && alvo.tipo === 'ponta') return { tipo: 'decape', fio: alvo.id };
   if (ferramenta === 'chave' && alvo.tipo === 'parafuso') return { tipo: 'aperto', borne: alvo.id };
   // Emenda torcida: segurar a Mao torce (e depois passa a fita).
@@ -250,11 +269,10 @@ export function avaliarDecape(mm, regras) {
  * centros: [{ posicao, x, y }] centro na tela de cada modulo DIN (0..n-1). ocupados: [{ de, ate }] (ate exclusivo).
  */
 export function encaixeNoTrilho(centros, x, y, largura, ocupados = [], raioPx = 60) {
-  const n = centros.length;
   const porPos = new Map(centros.map((c) => [c.posicao, c]));
   let melhor = null;
   let dmin = raioPx;
-  for (let p = 0; p + largura <= n; p++) {
+  for (const { posicao: p } of centros) {
     if (ocupados.some((o) => p < o.ate && o.de < p + largura)) continue;
     const a = porPos.get(p), b = porPos.get(p + largura - 1);
     if (!a || !b) continue;
@@ -268,6 +286,9 @@ export function encaixeNoTrilho(centros, x, y, largura, ocupados = [], raioPx = 
   return melhor;
 }
 
+/** Rodada 32: centros onde este item encaixa: no trilho curto so bornes e repartidor. */
+export const centrosPara = (centros, componente = null) => (ehBloco(componente) ? centros : centros.filter((c) => !c.curto));
+
 /** Ocupacao do trilho [{ de, ate, componenteId }] tirando `excluir` (componente que esta sendo arrastado). Rodada 19: + tampas cegas. */
 export function ocupacaoTrilho(trilho, excluir = null, cegas = []) {
   return [...trilho.filter((t) => t.componente.id !== excluir).map((t) => ({ de: t.posicao, ate: t.posicao + larguraComponente(t.componente), componenteId: t.componente.id })),
@@ -276,10 +297,11 @@ export function ocupacaoTrilho(trilho, excluir = null, cegas = []) {
 /** O trilho tem buraco (espaco vazio entre pecas, ou antes da primeira)? "Organizar trilho" so faz sentido assim. */
 export function trilhoComBuraco(desc) {
   const pecas = [...(desc.trilho ?? []).map((t) => ({ de: t.posicao, ate: t.posicao + t.largura })), ...(desc.cegas ?? []).map((c) => ({ de: c.posicao, ate: c.posicao + 1 }))].sort((a, b) => a.de - b.de);
-  let fim = 0;
+  const fim = new Map(); // cada trilho (rodada 32) com o seu
   for (const p of pecas) {
-    if (p.de > fim) return true;
-    fim = p.ate;
+    const n = Math.floor(p.de / PASSO_TRILHO);
+    if (p.de > (fim.get(n) ?? n * PASSO_TRILHO)) return true;
+    fim.set(n, p.ate);
   }
   return false;
 }
@@ -308,7 +330,7 @@ export function dicaCaixa(desc, { ferramenta = 'mao', selecionado = null } = {})
   if (!desc.modulo && desc.livre && (desc.ponto?.tipo === 'caixa' || desc.emendas?.length)) {
     const vias = (desc.emendas ?? []).length > 0;
     return dicaEmendas(desc, { ferramenta, selecionado }) ?? dicaFios(desc, { ferramenta, selecionado }, () => null, 'numa via livre da emenda')
-      ?? (vias ? 'Emendas prontas ✓ — volte (Esc).' : desc.tipoCaixa !== 'octogonal' ? 'Caixa vazia: escolha a tomada ou o interruptor na barra de baixo (conector e fita: aba Emendas).' : 'Emenda só dentro de caixa: escolha um conector (ou a fita) na barra de baixo.');
+      ?? (vias ? 'Emendas prontas ✓ — volte (Esc).' : !['octogonal', '20x20'].includes(desc.tipoCaixa) ? 'Caixa vazia: escolha a tomada ou o interruptor na barra de baixo (conector e fita: aba Emendas).' : 'Emenda só dentro de caixa: escolha um conector (ou a fita) na barra de baixo.');
   }
   if (!desc.modulo) return `Escolha o módulo na barra de baixo: este ponto pede ${NOME_MODULO_PONTO[desc.ponto?.tipo] ?? 'um módulo'}.`;
   if (desc.fixado) {
@@ -387,7 +409,8 @@ export function tituloDoLugar(desc) {
 export function botoesDoLugar(desc) {
   if (desc.onde === QUADRO) {
     // Rodada 16 (Livre): tirar o ultimo barramento / pente colocado (Ctrl+Z tambem desfaz).
-    const pecas = desc.tampa ? [] : [...(desc.barramentos?.length ? [{ id: 'remover-barramento', texto: 'Tirar barramento', ativo: true }] : []), ...(desc.pentes?.length ? [{ id: 'remover-pente', texto: 'Tirar pente', ativo: true }] : [])];
+    const pecas = desc.tampa ? [] : [...(desc.barramentos?.length ? [{ id: 'remover-barramento', texto: 'Tirar barramento', ativo: true }] : []), ...(desc.pentes?.length ? [{ id: 'remover-pente', texto: 'Tirar pente', ativo: true }] : []),
+      ...(desc.emendas?.length ? [{ id: 'remover-emenda', texto: 'Tirar conector', ativo: true }] : []), ...(desc.trilhos?.some((t) => !t.fixo) ? [{ id: 'remover-trilho', texto: 'Tirar trilho', ativo: true }] : [])];
     // Rodada 19 (Livre): organizar o trilho (com buraco), pentear os fios (com fio ligado) e tirar a canaleta.
     const livre = desc.barramentos !== undefined && !desc.tampa;
     const org = livre ? [

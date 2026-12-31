@@ -74,6 +74,7 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
   const geoFant = {
     '4x2': new THREE.BoxGeometry(5.6, 10.2, 1.4),
     '4x4': new THREE.BoxGeometry(10.2, 10.2, 1.4),
+    '20x20': new THREE.BoxGeometry(20.7, 20.7, 1.4),
     octogonal: new THREE.CylinderGeometry(5.2, 5.2, 1.4, 8).rotateX(Math.PI / 2),
   };
   const fant = new THREE.Mesh(geoFant['4x2'], matOk);
@@ -165,7 +166,8 @@ export function criarLivre3d({ cena, fase, faseAgora = () => fase }) {
     const q = m3d.estacao('quadro');
     padrao?.definir(comp.PADRAO ?? 'ligado');
     for (const [id, reg] of q?.componentes ?? []) {
-      reg.peca.userData.acionar = id;
+      // Rodada 32: bornes e repartidor nao ligam nem desligam (a mira ainda sabe qual e: componenteId).
+      reg.peca.userData.acionar = reg.bloco ? undefined : id;
       if (reg.peca.userData.partes?.alavanca) ligarDisjuntor(reg.peca, comp[id] === 'ligado');
     }
     const acesas = new Set(energia.luzes);

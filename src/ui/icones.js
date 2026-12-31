@@ -294,6 +294,7 @@ function caixaRetangular(s, x, y, w, h, orelhas) {
 }
 function iconeCaixa(tipo, prefixo) {
   const s = novoSvg(prefixo);
+  if (tipo === '20x20') return s.fim(caixaRetangular(s, 6, 8, 48, 48, [[12, 13], [48, 13], [12, 51], [48, 51]]) + texto(30, 35, '20×20', { tam: 9, cor: '#ffe9a0', peso: 800 }));
   if (tipo === '4x4') return s.fim(caixaRetangular(s, 11, 12, 38, 42, [[30, 17.5], [30, 48.5]]));
   if (tipo === 'octogonal') {
     const oct = (cx, cy, r, ky = 0.86) => Array.from({ length: 8 }, (_, i) => {
@@ -623,6 +624,49 @@ function iconeTampaCega(prefixo) {
   return s.fim(c);
 }
 
+// Rodada 32: derivar no quadro. Bornes com (ou sem) ponte no trilho, repartidor e o trilho a mais.
+function trilhoDesenhado(s, x, w, y = 27) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="11" rx="1.2" fill="${s.lin('trilho', PALETA.metal)}" stroke="#5e646b" stroke-width="0.5"/>`
+    + `<path d="M${x + 1} ${y + 2.4}H${x + w - 1}M${x + 1} ${y + 8.6}H${x + w - 1}" stroke="#777c84" stroke-width="0.7"/>`;
+}
+function iconeBornes(cor, pecas, ponte, prefixo) {
+  const s = novoSvg(prefixo);
+  const c0 = cor === 'azul' ? ['#5b9be6', '#1f5fb0', '#174887'] : ['#eceae4', '#bfbbb0', '#8d897e'];
+  const passo = pecas > 3 ? 8.6 : 11.5;
+  const w = passo * pecas, x0 = (64 - w - 6) / 2;
+  let c = sombra(s, 32, 57, w / 2 + 9, 2.4) + trilhoDesenhado(s, 3, 58);
+  for (let k = 0; k < pecas; k++) {
+    const x = x0 + k * passo;
+    c += `<rect x="${x.toFixed(1)}" y="10" width="${(passo - 0.8).toFixed(1)}" height="45" rx="1.6" fill="${s.lin('borne', [[0, c0[0]], [1, c0[1]]], [0, 0, 1, 1])}" stroke="${c0[2]}" stroke-width="0.6"/>`;
+    for (const y of [16, 49]) c += `<circle cx="${(x + passo / 2 - 0.4).toFixed(1)}" cy="${y}" r="${Math.min(3, passo * 0.3).toFixed(1)}" fill="${s.rad('parafuso', [[0, '#f4f5f7'], [0.7, '#a5aab2'], [1, '#6d727a']], [0.4, 0.35, 0.65])}" stroke="#4a4d53" stroke-width="0.5"/>`;
+  }
+  c += `<rect x="${(x0 + w).toFixed(1)}" y="14" width="5" height="37" rx="1" fill="#f3f2ee" stroke="#a9a498" stroke-width="0.5"/>`;
+  if (ponte) {
+    c += `<rect x="${(x0 + 2).toFixed(1)}" y="29.5" width="${(w - 4.8).toFixed(1)}" height="6" rx="1.4" fill="${s.lin('latao', [[0, '#f3d27a'], [1, '#b8892b']])}" stroke="#8a6517" stroke-width="0.7"/>`;
+    for (let k = 0; k < pecas; k++) c += `<circle cx="${(x0 + (k + 0.5) * passo - 0.4).toFixed(1)}" cy="32.5" r="1.5" fill="#6b4d10"/>`;
+  }
+  return s.fim(c);
+}
+function iconeRepartidor(prefixo) {
+  const s = novoSvg(prefixo);
+  const aco = s.rad('parafuso', [[0, '#f4f5f7'], [0.7, '#a5aab2'], [1, '#6d727a']], [0.4, 0.35, 0.65]);
+  let c = sombra(s, 32, 57, 22, 2.4) + trilhoDesenhado(s, 3, 58);
+  c += bloco(s, 13, 10, 34, 45, { d: 4, r: 2, frente: s.lin('corpo', PALETA.escuro), lado: '#141517', topo: '#5a5d63' });
+  c += `<rect x="16" y="28.5" width="28" height="6" rx="1" fill="${s.lin('latao', [[0, '#f3d27a'], [1, '#b8892b']])}"/>`;
+  c += `<circle cx="30" cy="18.5" r="4.4" fill="${aco}" stroke="#4a4d53" stroke-width="0.6"/>`;
+  for (const [x, y] of [[19, 19], [41, 19], [18, 45], [26, 45], [34, 45], [42, 45]]) c += `<circle cx="${x}" cy="${y}" r="2.7" fill="${aco}" stroke="#4a4d53" stroke-width="0.5"/>`;
+  return s.fim(c + texto(30, 40.3, '1 → 6', { tam: 6.5, cor: '#f3d27a', peso: 800 }));
+}
+function iconeTrilho(curto, prefixo) {
+  const s = novoSvg(prefixo);
+  const w = curto ? 32 : 58, x = (64 - w) / 2;
+  let c = sombra(s, 32, 45, w / 2 + 3, 2.4);
+  c += `<rect x="${x}" y="20" width="${w}" height="21" rx="1.6" fill="${s.lin('metal', PALETA.metal)}" stroke="#5e646b" stroke-width="0.7"/>`;
+  c += `<path d="M${x + 1} 24.5H${x + w - 1}M${x + 1} 36.5H${x + w - 1}" stroke="#6f757d" stroke-width="1"/>`;
+  for (let k = 0; k < (curto ? 3 : 6); k++) c += `<rect x="${(x + 3.2 + k * 9.2).toFixed(1)}" y="28.6" width="6" height="3.8" rx="1.9" fill="#3b3f45"/>`;
+  return s.fim(c + texto(32, 16, curto ? 'curto' : 'DIN', { tam: 8, cor: '#ecebe6', peso: 800, contorno: '#15171b' }));
+}
+
 function iconeDesconhecido(prefixo) {
   const s = novoSvg(prefixo);
   return s.fim(bloco(s, 12, 14, 38, 40, { d: 5, r: 4, frente: s.lin('f', [[0, '#5a5d63'], [1, '#33353a']], [0, 0, 1, 1]), lado: '#25272b', topo: '#6b6e74' })
@@ -693,6 +737,7 @@ const PONTOS = {
   'caixa-4x2': (p) => iconeCaixa('4x2', p),
   'caixa-4x4': (p) => iconeCaixa('4x4', p),
   'caixa-octogonal': (p) => iconeCaixa('octogonal', p),
+  'caixa-20x20': (p) => iconeCaixa('20x20', p),
 };
 const FERRAMENTAS = {
   mao: iconeMao,
@@ -706,7 +751,7 @@ const FERRAMENTAS = {
   detector: iconeDetector,
   testador: iconeTestador,
 };
-const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', canaleta: 'quadro', cega: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
+const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', canaleta: 'quadro', cega: 'quadro', bornes: 'quadro', repartidor: 'quadro', trilho: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };
 
 /** Generico por categoria do catalogo ('quadro' | 'pontos' | 'infra' | 'fios' | 'ferramentas'). */
@@ -747,6 +792,9 @@ export function iconeDe(itemId, { prefixo } = {}) {
   else if (tipo === 'pente' && (a === '1' || a === '2')) svg = iconePente(Number(a), prefixo);
   else if (tipo === 'canaleta') svg = iconeCanaleta(prefixo);
   else if (tipo === 'cega') svg = iconeTampaCega(prefixo);
+  else if (tipo === 'bornes' && Number(b) > 0) svg = iconeBornes(a === 'azul' ? 'azul' : 'cinza', Number(b), a !== 'passagem', prefixo);
+  else if (tipo === 'repartidor') svg = iconeRepartidor(prefixo);
+  else if (tipo === 'trilho') svg = iconeTrilho(a === 'curto', prefixo);
   else if (tipo === 'ponto' && PONTOS[a]) svg = PONTOS[a](prefixo);
   else if (tipo === 'eletroduto' && Number(a) > 0) svg = iconeConduite(Number(a), POLEGADAS[a] ?? `Ø${a}`, prefixo);
   else if (tipo === 'fio' && Number(a) > 0) svg = iconeFio(partes.slice(2).join(':') || 'cinza', Number(a), prefixo);

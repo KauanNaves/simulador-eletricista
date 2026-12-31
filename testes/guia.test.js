@@ -25,6 +25,9 @@ const EXEMPLOS = {
   barramento: { tipo: 'barramento', id: 'B1', tipoBarra: 'neutro', furos: 8 },
   pente: { tipo: 'pente', id: 'P1', fases: 2, polos: 4 },
   borne: { tipo: 'borne', rotulo: 'F', texto: 'fase' },
+  bornes: { tipo: 'bornes', id: 'Q6', pecas: 3, ponte: true },
+  repartidor: { tipo: 'repartidor', id: 'Q7' },
+  trilho: { tipo: 'trilho', id: 'DIN1', curto: true, fixo: false },
 };
 
 describe('guia: ajuda (H)', () => {

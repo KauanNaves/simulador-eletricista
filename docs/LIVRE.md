@@ -545,3 +545,31 @@ Pedido do Kauan: tirar do celular onde ficam o quadro, as caixinhas e os conduí
   bitola, comprimento, curvas e caminho. Em cm; `y` é a altura do piso.
 - **Importar** lê só a planta e ignora `eletrica`.
 - **Código**: `src/jogo/exportarCasa.js` (puro), `src/ui/baixar.js`; testes em `testes/exportarCasa.test.js`.
+
+## Derivar dentro do quadro (rodada 32)
+Pergunta do Kauan: a luz social da casa real sai do quadro por cinco conduítes (laje já fechada, sem conduíte entre as caixas
+do teto). Como fica só um fio no disjuntor? "Adicione mais opções para estes casos, por exemplo, adicionar mais trilhos".
+Regras: `VALIDACAO.md` itens 250–259. Só no Livre.
+
+- **Peças novas** (close do quadro, abas **Derivar** e **Trilho**; e no Material):
+  - *Bornes com ponte* (3 peças = 6 pontos, 2 módulos; 5 peças = 10 pontos, 3 módulos; cinza ou azul) e *sem ponte*.
+  - *Repartidor* de 1 entrada e 6 saídas (2 módulos): leva a fase do geral ao DR e aos disjuntores.
+  - *Conector de alavanca* (2, 3 e 5 vias) preso no fundo do quadro.
+  - *Trilho inteiro* (a largura do quadro) e *trilho curto* (6 módulos, só bornes e repartidor).
+  - *QDC de 36 e 48 módulos* em 2 fileiras (o segundo trilho vem com ele), *barramento de 16 furos* e *caixa de passagem 20×20*
+    (12 emendas): acima do quadro, faz chegar uma fase e um neutro só.
+- **Posição no trilho**: `posicao = n * PASSO_TRILHO + módulo` (n = trilho; o de fábrica é o 0, então os saves não mudam).
+  Trilhos a mais em `montagem.quadro.trilhos = [{ id: 'DIN1', n, x, y, modulos, curto?, fixo? }]` (mm; x = ponta esquerda).
+  `trilhosDoQuadro`, `cabeNoTrilho`, `xyDaPosicao` e `posicoesDoTrilho` em `montagem.js`. O geral é o 2P de menor posição.
+- **Blocos** (`ehBloco`): componentes do trilho sem alavanca, `{ tipo: 'bornes', pecas, ponte, cor }` e `{ tipo: 'repartidor' }`.
+  Pontos `dj:<id>:c1..` / `b1..` (cima/baixo) e `e`, `s1..s6`; 1 fio por ponto. Na rede, cada grupo (`gruposDoBloco`) vira um nó.
+- **Conectores**: `montagem.quadro.emendas = [{ id, tipo: 'conector', vias, pos }]`; vias `em:quadro:<id>:<n>`, com as mesmas
+  funções das caixas (`emendasDe(estado, 'quadro')`). No 3D aparecem 1,6× maiores (só a vista).
+- **Fundo do quadro**: barramento, conector e trilho não se encostam (`encostaEm` em `livre.js`). Todos se arrastam; o trilho
+  leva as peças e os fios, e só sai vazio.
+- **Circuitos**: `saidasDoComponente` segue os rabichos da saída do disjuntor até os blocos e conectores; os fios que saem de lá
+  são do circuito dele (bitola, carga, queda de tensão e Inspeção).
+- **Inspeção** (`derivacoesDoQuadro`): saídas de dois disjuntores na mesma derivação, bitola que o ponto não prende e bornes
+  sem alimentação.
+- **Testes**: `testes/derivacaoQuadro.test.js`; tela: `node testes/e2e/derivacao.e2e.mjs pc|toque`.
+- **Limitações**: exportar/importar a casa continua levando só o quadro, as caixas e os conduítes (não os trilhos a mais).

@@ -160,7 +160,8 @@ export const temTomada = (mod) => tomadasDe(mod).length > 0;
 export const temTecla = (mod) => teclasDe(mod).length > 0;
 /** Caixa que o modulo pede ('4x4' so nos conjuntos de duas colunas) e se ele cabe na caixa. */
 export const caixaDoModulo = (mod) => POR_ID.get(mod?.tipo)?.caixa ?? '4x2';
-export const cabeNaCaixa = (mod, tipoCaixa) => caixaDoModulo(mod) !== '4x4' || tipoCaixa === '4x4';
+// Rodada 32: a caixa de passagem 20x20 nao recebe tomada nem interruptor (so emendas).
+export const cabeNaCaixa = (mod, tipoCaixa) => tipoCaixa !== '20x20' && (caixaDoModulo(mod) !== '4x4' || tipoCaixa === '4x4');
 /** Peca onde esta o borne (nome no modulo): indice em partesDoModulo, ou -1. */
 export const parteDoBorne = (mod, nome) => partesDoModulo(mod).findIndex((q) => q.bornes.some((b) => b.nome === nome));
 
