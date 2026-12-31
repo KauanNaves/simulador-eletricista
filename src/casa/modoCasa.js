@@ -25,7 +25,10 @@ export function abrirModoCasa({ app, storage, regras, raizHud, dev = false, fps 
 
   const lista = criarListaProjetos(raiz, {
     storage,
-    aoAbrir: (p) => abrirEditor(p),
+    aoAbrir: (p, aviso) => {
+      abrirEditor(p);
+      if (aviso) editor.avisar(aviso);
+    },
     aoVoltar: () => aoInicio?.(),
   });
   const editor = criarEditor(raiz, {

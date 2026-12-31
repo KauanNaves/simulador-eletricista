@@ -1,5 +1,6 @@
 // Tela "Construir casa": projetos salvos (abrir, duplicar, apagar), nova planta, modelo pronto e importar.
-import { listarProjetos, apagarProjeto, duplicarProjeto, salvarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
+import { listarProjetos, apagarProjeto, duplicarProjeto, salvarProjeto } from '../jogo/planta/armazenamento.js';
+import { importarCasa } from '../jogo/importarEletrica.js';
 import { criarProjeto } from '../jogo/planta/projeto.js';
 import { modeloCasa2Quartos, copiaCasaPequena } from '../jogo/planta/modelos.js';
 import { analisarProjeto } from '../jogo/planta/analise.js';
@@ -108,15 +109,14 @@ export function criarListaProjetos(raiz, { storage, aoAbrir, aoVoltar }) {
     const f = arquivo.files?.[0];
     if (!f) return;
     f.text().then((t) => {
-      const r = importarProjeto(t);
+      const r = importarCasa(t, storage); // rodada 31: com a eletrica, se o arquivo tiver
       arquivo.value = '';
       if (r.erro) {
         erro = r.erro;
         return render();
       }
-      const p = { ...r.projeto, id: `casa-${Date.now().toString(36)}` };
-      salvarProjeto(storage, p);
-      aoAbrir(p);
+      salvarProjeto(storage, r.projeto);
+      aoAbrir(r.projeto, r.resumo);
     });
   });
 

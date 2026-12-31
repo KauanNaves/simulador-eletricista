@@ -1,6 +1,6 @@
 // Exportar a casa com a eletrica (rodada 30, pedido do Kauan): a planta do editor mais o quadro, as caixinhas e os
 // conduites, num .json so. Fios, ligacoes e disjuntores ficam de fora. Puro (sem DOM).
-// O arquivo continua sendo uma planta: Importar .json le a planta e ignora a chave `eletrica`.
+// O arquivo continua sendo uma planta; Importar .json le tambem a chave `eletrica` (importarEletrica.js, rodada 31).
 import regras from '../../regras/regras.json';
 import { projetoParaFase } from './planta/fase.js';
 import { exportarProjeto } from './planta/armazenamento.js';

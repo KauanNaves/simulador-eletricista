@@ -9,7 +9,8 @@ import {
   aberturaProxima, adicionarBloco, alterarBloco, apagarBloco, blocoProximo, criarHistorico, registrar, desfazer, refazer,
 } from '../jogo/planta/projeto.js';
 import { TIPOS_COMODO, PORTAS, VAOS, JANELAS, BOXES, PE_DIREITO, BALCAO, MEIA_PAREDE, ILHA, TIPOS_BLOCO, TIPOS_PAREDE, tipoParede, nomeBaixa, medidasAbertura } from '../jogo/planta/catalogo.js';
-import { salvarProjeto, importarProjeto } from '../jogo/planta/armazenamento.js';
+import { salvarProjeto } from '../jogo/planta/armazenamento.js';
+import { importarCasa } from '../jogo/importarEletrica.js';
 import { exportarCasa, eletricaSalva } from '../jogo/exportarCasa.js';
 import { baixarJson } from '../ui/baixar.js';
 import { contem } from '../jogo/planta/geometria.js';
@@ -772,11 +773,11 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     const f = arquivo.files?.[0];
     if (!f) return;
     f.text().then((t) => {
-      const r = importarProjeto(t);
+      const r = importarCasa(t, storage); // rodada 31: com a eletrica, se o arquivo tiver
       if (r.erro) return avisar(r.erro, true);
-      abrir({ ...r.projeto, id: `casa-${Date.now().toString(36)}` });
+      abrir(r.projeto);
       salvarAgora();
-      avisar(`Planta "${r.projeto.nome}" importada.`);
+      avisar(r.resumo);
     });
     arquivo.value = '';
   });
@@ -853,6 +854,7 @@ export function criarEditor(raiz, { storage, aoVoltar, aoConstruir }) {
     abrir,
     retomar,
     fechar,
+    avisar,
     // ---- debug e testes (window.sim.casa.editor) ----
     estado: () => ({ ferramenta, selecao, cadeia, pendencias: hist ? analise().pendencias : [], projeto: hist?.atual }),
     projeto: () => hist?.atual,
