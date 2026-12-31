@@ -9,7 +9,7 @@
 import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
-  BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, geralDoQuadro, resolverLivre, pressionarPulsador,
+  BARRA_PADRAO, PADRAO_LIVRE, LUGAR_PADRAO, estadoComponente, lugar, colocarQuadro, previaQuadro, validarQuadro, geralDoQuadro, resolverLivre, pressionarPulsador, removerTrilho,
 } from './jogo/livre.js';
 import { medirCorrente, testarTomada, tomadaCorreta, detectar, opcoesMedicao, fioDaPontaId } from './jogo/medicao.js';
 import { tomadasDoModulo } from './jogo/aparelhos.js';
@@ -140,6 +140,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (alvo.fioPonta) return { tipo: 'fio', id: alvo.fioPonta };
     if (alvo.emenda) return { tipo: 'emenda', id: alvo.emenda };
     if (alvo.acionar && alvo.acionar !== PADRAO_LIVRE) return { tipo: 'componente', id: alvo.acionar };
+    if (alvo.peca?.tipo === 'componente') return { ...alvo.peca }; // rodada 32: bornes e repartidor (sem alavanca)
     if (alvo.tipo === 'eletroduto') return { tipo: 'eletroduto', id: alvo.id };
     const no = noMirado();
     if (no === QUADRO_ID) return estado().livre?.quadro ? { tipo: 'quadro' } : null;
@@ -306,7 +307,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
 
   /** Rodada 24: o item exato na mira do Remover (barramento, pente e tampa cega inclusive). */
   const itemARemover = () => (alvo?.peca && !alvo.fioPonta ? { ...alvo.peca } : itemMirado());
-  const NOMES_PECA = { barramento: 'Barramento', pente: 'Pente', cega: 'Tampa cega' };
+  const NOMES_PECA = { barramento: 'Barramento', pente: 'Pente', cega: 'Tampa cega', trilho: 'Trilho' };
   function nomeARemover(item, plano) {
     if (NOMES_PECA[item.tipo]) return `${NOMES_PECA[item.tipo]} ${item.id}`;
     if (item.tipo === 'componente') return nomeDaPeca(estado(), item.id, regras);
@@ -323,6 +324,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     // Rodada 24 (pedido do Kauan): sai SO o item apontado. O que leva outras coisas junto pede um 2o clique no mesmo item.
     const item = itemARemover();
     const plano = planoDeRemocao(estado(), item);
+    if (!plano && item?.tipo === 'trilho') return avisar(removerTrilho(estado(), item.id).erro ?? 'Esse trilho não sai.', 2200);
     if (!plano) return avisar('Aqui não tem o que tirar.', 1200);
     const nome = nomeARemover(item, plano);
     if (plano.leva && !confirmando(plano)) {
@@ -461,7 +463,12 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     if (it.tipo === 'emenda') {
       // Rodada 12: emenda so dentro de caixa: solta na caixa mirada e ja abre o close para ligar as pontas.
       const no = noMirado();
-      if (!no || no === QUADRO_ID || no === PADRAO_ID) return avisar('Emenda só dentro de caixa: mire numa caixa (4×2, 4×4, octogonal ou de passagem).', 2200);
+      // Rodada 32: conector tambem no quadro (o jogador escolhe onde prender).
+      if (no === QUADRO_ID && it.dados.tipo === 'conector' && estado().livre?.quadro) {
+        if (entrarClose(QUADRO, 'mao')) montagem()?.armar({ conector: it.dados.vias });
+        return;
+      }
+      if (!no || no === QUADRO_ID || no === PADRAO_ID) return avisar(`Emenda só dentro de caixa${it.dados.tipo === 'conector' ? ' ou do quadro' : ''}: mire numa caixa (4×2, 4×4, octogonal ou de passagem).`, 2200);
       const antes = estado();
       obra(colocarEmenda, no, it.dados.tipo, it.dados.vias);
       if (estado() === antes) return avisar('Não cabe mais emenda nesta caixa.', 1800);
@@ -661,7 +668,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     }
     if (it.tipo === 'emenda') {
       const no = noMirado();
-      return no && no !== QUADRO_ID && no !== PADRAO_ID ? { texto: `${clique}: solta ${it.nome.toLowerCase()} dentro da caixa e monta de perto` } : { texto: `${it.nome}: emenda só dentro de caixa — mire numa caixa`, erro: !!no };
+      const noQuadro = it.dados.tipo === 'conector'; // rodada 32
+      if (noQuadro && no === QUADRO_ID) return { texto: `${clique}: abre o quadro para prender o ${it.nome.toLowerCase()}` };
+      return no && no !== QUADRO_ID && no !== PADRAO_ID ? { texto: `${clique}: solta ${it.nome.toLowerCase()} dentro da caixa e monta de perto` } : { texto: `${it.nome}: emenda só dentro de caixa${noQuadro ? ' ou do quadro' : ''} — mire ${noQuadro ? 'num deles' : 'numa caixa'}`, erro: !!no };
     }
     const f = it.dados.ferramenta;
     if (porta) {

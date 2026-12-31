@@ -138,7 +138,7 @@
     "descricao": "Valores aproximados em R$ (varejo, 2026). A validar pelo Kauan.",
     "eletrodutoPorM": { "20": 2.0, "25": 2.6, "32": 3.8 },
     "fioPorM": { "1.5": 1.6, "2.5": 2.4, "4": 3.9, "6": 5.8, "10": 9.6 },
-    "caixa": { "4x2": 2.5, "4x4": 4.5, "octogonal": 6.0 },
+    "caixa": { "4x2": 2.5, "4x4": 4.5, "octogonal": 6.0, "20x20": 32.0 },
     "disjuntor": { "10": 16, "16": 16, "20": 17, "25": 18, "32": 19, "40": 26, "50": 29 },
     "dr": 140
   },
@@ -150,7 +150,7 @@
       "descricao": "Rodada 12: conector de alavanca e emenda torcida com fita (so dentro de caixa). Decape do conector = montagem.decape. Caixa cheia: pontas de fio + conectores (5 vias = 2, modulo = 2) acima do limite do tipo da caixa.",
       "maxEmendasPorCaixa": 6,
       "torcida": { "maxPontas": 3, "torcaoMinS": 1.0, "fitaMinS": 1.2 },
-      "caixaCheia": { "limite": { "4x2": 8, "4x4": 12, "octogonal": 12 }, "volumeConector": { "2": 1, "3": 1, "5": 2 }, "volumeModulo": 2 }
+      "caixaCheia": { "limite": { "4x2": 8, "4x4": 12, "octogonal": 12, "20x20": 60 }, "volumeConector": { "2": 1, "3": 1, "5": 2 }, "volumeModulo": 2 }
     },
     "moduloPorPonto": {
       "tomada": ["tomada"],
@@ -270,15 +270,20 @@
       "lampadas": { "descricao": "Rodada 16: preco da lampada por tipo e potencia (sem potencia: LED 9 W, o padrao desde a rodada 25). A validar (VALIDACAO.md 132).", "incandescente100": 12, "incandescente60": 9, "led9": 10, "led12": 13, "led15": 17, "led18": 39 },
       "modulos": { "descricao": "Rodada 16 (arsenal): modulos so do Livre (preco do modulo; suporte e espelho somam a parte). A validar (VALIDACAO.md 129-133).", "interruptor-intermediario": 32, "tomada-dupla": 24, "interruptor-tomada": 26, "interruptor-duplo": 22, "cego": 4, "pulsador": 14, "campainha": 38, "interruptor-bipolar": 26, "interruptor-bipolar-paralelo": 38 },
       "conjuntoAcrescimo": 8,
-      "barramento": { "descricao": "Rodada 16: barramento avulso (o QDC vem vazio). Preco por tipo e numero de furos. A validar pelo Kauan (VALIDACAO.md 126).", "neutro": { "8": 14, "12": 19 }, "terra": { "8": 14, "12": 19 } },
+      "barramento": { "descricao": "Rodada 16: barramento avulso (o QDC vem vazio). Preco por tipo e numero de furos. A validar pelo Kauan (VALIDACAO.md 126).", "neutro": { "8": 14, "12": 19, "16": 25 }, "terra": { "8": 14, "12": 19, "16": 25 } },
+      "trilho": { "descricao": "Rodada 32: trilho DIN a mais no quadro. inteiro: a largura do quadro (disjuntores e bornes); curto: 6 modulos, so para bornes e repartidor. A validar (VALIDACAO.md 250-252).", "inteiro": 14, "curto": 8 },
+      "bornes": { "descricao": "Rodada 32: borne de passagem de 10 mm2 no trilho (preco de cada um), a ponte por borne, a tampa com o poste de fixacao e o repartidor de 1 entrada e 6 saidas. A validar (VALIDACAO.md 253-256).", "borne": 5.5, "pontePorBorne": 2, "tampaEPoste": 5, "repartidor": 48 },
       "canaleta": { "descricao": "Rodada 19: canaleta (calha com tampa) para quadro de 12/24 modulos: os fios correm por ela ate o eletroduto. Opcional; conta como boa pratica na Inspecao. A validar (VALIDACAO.md 148).", "preco": 18 },
       "tampaCega": 1.5,
       "pentePorPolo": { "descricao": "Rodada 16: pente/barramento de fase cortavel (2 a 12 polos), preco por polo. A validar (VALIDACAO.md 127).", "1": 2.5, "2": 3.8 }
     },
     "quadros": [
       { "modulos": 12, "nome": "Quadro QDC de embutir 12 módulos", "larguraCm": 30, "alturaCm": 40, "profundidadeCm": 9, "preco": 89 },
-      { "modulos": 24, "nome": "Quadro QDC de embutir 24 módulos", "larguraCm": 54, "alturaCm": 40, "profundidadeCm": 9, "preco": 169 }
+      { "modulos": 24, "nome": "Quadro QDC de embutir 24 módulos", "larguraCm": 54, "alturaCm": 40, "profundidadeCm": 9, "preco": 169 },
+      { "modulos": 36, "porFileira": 18, "fileiras": 2, "passoFileiraMm": 150, "nome": "Quadro QDC de embutir 36 módulos (2 fileiras de 18)", "larguraCm": 43, "alturaCm": 54, "profundidadeCm": 9, "preco": 259 },
+      { "modulos": 48, "porFileira": 24, "fileiras": 2, "passoFileiraMm": 150, "nome": "Quadro QDC de embutir 48 módulos (2 fileiras de 24)", "larguraCm": 54, "alturaCm": 54, "profundidadeCm": 9, "preco": 339 }
     ],
+    "derivacao": { "descricao": "Rodada 32: bitolas que cada ponto aceita (mm2). Borne de 10 mm2: 1,5 a 10. Repartidor: entrada 6 a 25 e saidas 2,5 a 10 (fio fino fica solto no parafuso grande). A validar (VALIDACAO.md 255-256).", "borneMm2": [1.5, 10], "repartidorEntradaMm2": [6, 25], "repartidorSaidaMm2": [2.5, 10] },
     "quadroNota": "Rodada 16: QDC de embutir VAZIO (so trilho e tampa; barramentos e pente vendidos a parte, precos.barramento e precos.pentePorPolo). Rodada 7: QDC de embutir com barramentos de neutro e terra inclusos (8 furos cada) e trilho DIN numa fileira so (o de 24 e mais largo, simplificacao). Precos a validar (VALIDACAO.md 78).",
     "tutorial": {
       "descricao": "Rodada 22: tutorial 'Primeira instalacao: banheiro' (src/jogo/tutorial.js) em cima do Livre, no banheiro pronto, do zero, em 127/220 V bifasico. Pecas, bitolas e cores do roteiro (o tutorial cobra estes; a Inspecao segue valendo para o resto). Textos em src/jogo/guia.js (textosTutorial). A validar (VALIDACAO.md 166-170).",

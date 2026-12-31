@@ -417,3 +417,18 @@ Pedido do Kauan: "quero saber o quão confiável é este simulador, no sentido d
 247. **Queda de tensão e carga real** (Livre): cada circuito é calculado com as cargas dele ligadas, até o pior ponto. Acima de **4 %** do quadro ao ponto, ou de **5 %** do padrão ao ponto (`quedaTensaoTotalPercent`, NBR 5410 6.2.7) = fora da norma, com a bitola que resolve. Mau contato não entra na conta. A carga prevista de uma tomada é a maior entre **600 VA** e a dos aparelhos ligados nela (P ÷ fp), na Inspeção e na calculadora.
 248. **Fio entre o curto e a sobrecarga**: a parte da isolação que esquenta junto com o cobre segue o método não adiabático da IEC 60949, ε² = 1 + X√(t/S) + Y(t/S), com **X = 0,29** e **Y = 0,06** (cobre com PVC, citados de memória e conferidos pela fórmula geral), até o teto de **2,5** do item 178. Antes havia um degrau em 5 × Iz: em 1,5 mm² com C16 o fio aguentava 87 A e derretia com 88 A. Sobra um empate entre fio e disjuntor de 115 a 120 A nesse par, a frio.
 249. **Dois curtos ao mesmo tempo**: cada disjuntor mostra a causa do curto que passa por ele. Uma partida de motor que derruba um disjuntor não vira mais "curto" por causa de outro circuito.
+
+## Derivar dentro do quadro (rodada 32, 30/12) — a validar pelo Kauan
+
+Pedido do Kauan: "analisa o simulador, adicione mais opções para estes casos, por exemplo, adicionar mais trilhos" e "adicione os bornes, tudo que for bom e necessário". O caso é a luz social que sai do quadro por cinco conduítes. Testes em `testes/derivacaoQuadro.test.js`.
+
+250. **Trilho inteiro a mais**: R$ 14,00. Precisa de 14 cm entre os meios de dois trilhos. No QDC de 12 ou 24 módulos (40 cm de altura) só cabe logo abaixo do de fábrica, e os barramentos vão para cima.
+251. **Trilho curto**: 6 módulos, R$ 8,00, só para bornes e repartidor (disjuntor precisa de mais altura).
+252. **QDC de 36 (2 × 18) e 48 módulos (2 × 24)**: 54 cm de altura, 15 cm entre as fileiras, R$ 259,00 e R$ 339,00.
+253. **Bornes de 10 mm²** (10 mm de largura): 3 peças ocupam 2 módulos e 5 peças ocupam 3, já com a tampa e o poste. Cada borne tem 2 pontos.
+254. **Preço dos bornes**: R$ 5,50 cada + R$ 2,00 de ponte por borne + R$ 5,00 de tampa e poste. Com 3 e ponte: R$ 27,50.
+255. **Bitola nos bornes**: 1,5 a 10 mm², **um fio por ponto**.
+256. **Repartidor**: R$ 48,00; entrada de 6 a 25 mm² e saídas de 2,5 a 10 mm². Fio de 1,5 mm² nele = **esquenta** (o parafuso não prende). Conferir com o manual do modelo que você usa.
+257. **Dois disjuntores na mesma derivação** = **choque**: desligar um não corta o circuito. Em fases diferentes, dá curto.
+258. **Conector dentro do quadro**: aceito (NBR 5410 6.2.8.8 admite conexões em caixas e quadros). Até 12 no quadro.
+259. **Caixa de passagem 20×20**: R$ 32,00, até 12 emendas e 60 de volume (a 4×4 tem 12). Não recebe tomada nem interruptor. Fica a pelo menos 1 cm do quadro.

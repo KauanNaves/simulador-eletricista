@@ -16,13 +16,13 @@ import {
   quadroDistribuicao, disjuntorDin, drBipolar, dps, encaixarNoQuadro, POSICAO_GERAL, abrirPorta, definirTampa, definirEtiqueta,
   apertarBorne, fioCurvo, moduloTomada, moduloInterruptor, suporte, espelho as espelhoPeca, bocalLampada, conectorChuveiro,
   MODULO_DIN_CM, TRILHO_ALTURA_CM, animarPecas, raiosFio, materialFio, DIMENSOES_CAIXA, ligarDisjuntor,
-  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento, penteDin, derreterPeca,
+  conectorAlavanca, emendaTorcida, definirFitaEmenda, bornesPadrao, barramento, penteDin, derreterPeca, bornesDin, repartidorDin, trilhoExtra, pontoDoModelo,
 } from './pecas.js';
 import REGRAS from '../../regras/regras.json';
 
 const FITA_MIN_S = REGRAS.montagem.emendas.torcida.fitaMinS;
-import { caixasComFios, QUADRO, PADRAO_LUGAR } from '../jogo/montagem.js';
-import { descreverCaixa, descreverQuadro, rotuloBorne } from '../jogo/montagemVista.js';
+import { caixasComFios, QUADRO, PADRAO_LUGAR, xyDaPosicao, trilhosDoQuadro, PASSO_TRILHO, ehBloco, ESCALA_CONECTOR_QUADRO } from '../jogo/montagem.js';
+import { descreverCaixa, descreverQuadro, rotuloBorne, larguraComponente } from '../jogo/montagemVista.js';
 import { CFG_BANCADA, layoutBancada, ordenarPontas, contadorEmenda } from '../jogo/bancada.js';
 import { QUADRO_ID } from '../jogo/tracado.js';
 import { partesDoModulo, caixaDoModulo } from '../jogo/conjuntos.js';
@@ -132,6 +132,8 @@ const chaveModulo = (mod) => (mod ? `${mod.tipo}:${mod.correnteA ?? ''}:${mod.fa
 function criarComponente(c) {
   if (c.tipo === 'cega') return tampaCega(); // rodada 19: reserva (so a previa do inventario)
   if (c.tipo === 'disjuntor') return disjuntorDin({ polos: c.polos, correnteA: c.correnteA, curva: c.curva });
+  if (c.tipo === 'bornes') return bornesDin({ pecas: c.pecas, ponte: c.ponte, cor: c.cor, modulos: larguraComponente(c) }); // rodada 32
+  if (c.tipo === 'repartidor') return repartidorDin();
   if (c.tipo === 'dr') return drBipolar({ correnteA: c.correnteA, sensibilidadeMa: c.sensibilidadeMa });
   if (c.tipo === 'idr') return drBipolar({ correnteA: c.correnteA, sensibilidadeMa: c.sensibilidadeMa, curva: c.curva ?? 'C' });
   return dps();
@@ -621,7 +623,11 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const fq = fqAtual();
     est.raiz.position.set(fq.x * CM, fq.yCentroCm * CM, fq.z * CM);
     est.raiz.rotation.set(0, GIRO[fq.voltadoPara] ?? 0, 0);
-    const qd = quadroDistribuicao({ modulos: fq.modulos ?? 12, larguraCm: fq.larguraCm, alturaCm: fq.alturaCm, profundidadeCm: fq.profundidadeCm });
+    // Rodada 32: `modulos` e os de uma fileira; os outros trilhos inteiros abrem rasgo na tampa.
+    const modeloQ = { modulosDin: fq.porFileira ?? fq.modulos ?? 12, trilhos: fq.trilhos ?? [] };
+    const qd = quadroDistribuicao({ modulos: modeloQ.modulosDin, larguraCm: fq.larguraCm, alturaCm: fq.alturaCm, profundidadeCm: fq.profundidadeCm, fileirasMm: modeloQ.trilhos.filter((t) => !t.curto).map((t) => t.y) });
+    qd.userData.xy = (posicao) => xyDaPosicao(modeloQ, posicao);
+    qd.userData.trilhos = trilhosDoQuadro(modeloQ);
     abrirPorta(qd, PORTA_ABERTA, { imediato: true });
     definirTampa(qd, false, { imediato: true });
     qd.userData.partes.tampa.visible = false;
@@ -651,6 +657,17 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const tampaAntes = est.desc?.tampa;
     limparFios(est);
     const { matPente: mp } = materiais();
+    // Rodada 32: trilhos a mais (a estacao e refeita quando um deles muda: eles entram na chave da geometria).
+    if (!est.trilhosObj) {
+      est.trilhosObj = new Map();
+      for (const t of qd.userData.trilhos.slice(1)) {
+        const obj = trilhoExtra({ modulos: t.modulos });
+        obj.userData.pecaQuadro = { tipo: 'trilho', id: t.id };
+        obj.position.set((t.x / 10 + (t.modulos * MODULO_DIN_CM) / 2) * CM, (t.y / 10) * CM, 0);
+        qd.userData.referencia.add(obj);
+        est.trilhosObj.set(t.id, obj);
+      }
+    }
     // Componentes do trilho (reaproveita os que ficaram).
     const ficam = new Set();
     const novos = new Set();
@@ -663,7 +680,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         const peca = criarComponente(t.componente);
         peca.userData.componenteId = id;
         encaixarNoQuadro(qd, peca, t.posicao);
-        reg = { peca, chave, posicao: t.posicao, largura: t.largura };
+        reg = { peca, chave, posicao: t.posicao, largura: t.largura, bloco: ehBloco(t.componente) };
+        if (reg.bloco) peca.userData.pecaQuadro = { tipo: 'componente', id };
         est.componentes.set(id, reg);
         novos.add(peca);
         if (est.desc) tween(peca, { pos: peca.position.clone(), quat: peca.quaternion.clone() }, { de: { pos: peca.position.clone().add(v(0, 0, 3.2)), quat: peca.quaternion.clone() }, dur: 0.3 });
@@ -717,7 +735,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         qd.userData.referencia.add(obj);
         est.pentesObj.set(p.id, obj);
       }
-      obj.position.set(p.posicao * MODULO_DIN_CM * CM, 0, TRILHO_ALTURA_CM * CM);
+      const pxy = qd.userData.xy(p.posicao);
+      obj.position.set(pxy.x / 1000, pxy.y / 1000, TRILHO_ALTURA_CM * CM);
       vivosP.add(p.id);
     }
     for (const [id, obj] of [...est.pentesObj]) {
@@ -750,6 +769,32 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       reg.peca.parent?.remove(reg.peca);
       est.barras.delete(id);
     }
+    // Rodada 32: conectores de alavanca presos no fundo (maiores so na vista). Ficam na raiz da estacao, como nas caixas.
+    est.emendas ??= new Map();
+    const vivasE = new Set();
+    for (const em of desc.emendas ?? []) {
+      const chaveE = `${em.vias}:${em.pos.x}:${em.pos.y}`;
+      let reg = est.emendas.get(em.id);
+      if (!reg || reg.chave !== chaveE || (reg.peca.userData.derretida && !em.dano)) {
+        if (reg) est.raiz.remove(reg.peca);
+        const peca = conectorAlavanca({ vias: em.vias });
+        peca.userData.emendaId = `${QUADRO}/${em.id}`;
+        peca.scale.setScalar(ESCALA_CONECTOR_QUADRO);
+        peca.position.copy(pontoDoModelo(qd, em.pos.x, em.pos.y, 1));
+        peca.userData.posFinal = peca.position.clone();
+        est.raiz.add(peca);
+        reg = { peca, chave: chaveE };
+        est.emendas.set(em.id, reg);
+        novos.add(peca);
+      }
+      if (em.dano) derreterPeca(reg.peca, em.dano.bornes);
+      vivasE.add(em.id);
+    }
+    for (const [id, reg] of [...est.emendas]) {
+      if (vivasE.has(id)) continue;
+      est.raiz.remove(reg.peca);
+      est.emendas.delete(id);
+    }
     // Tampa (espelho do quadro) e porta.
     if (tampaAntes !== desc.tampa) definirTampa(qd, desc.tampa, { imediato: tampaAntes === undefined });
     if (desc.tampa) qd.userData.partes.tampa.visible = true;
@@ -773,6 +818,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         for (const [nome, loc] of Object.entries(bornesLocais(est, peca))) porNome.push([`barra-${barra}:${nome}`, loc]);
       }
     }
+    for (const [id, reg] of est.emendas) for (const [nome, loc] of Object.entries(bornesLocais(est, reg.peca))) porNome.push([`em:${QUADRO}:${id}:${nome}`, loc]);
     const mapa = Object.fromEntries(porNome);
     for (const b of desc.bornes) if (mapa[b.id]) est.bornes.set(b.id, { ...mapa[b.id], desc: b });
     aplicarApertos(est, desc.bornes.map((b) => ({ ...b, nomeLocal: b.id })), mapa, novos);
@@ -786,6 +832,9 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     // baixo do trilho, corre por ela ate a canaleta lateral e sobe ate a entrada do eletroduto (quinas suaves, em L).
     // Ordem do chicote: por grupo (etiqueta do fio, senao a peca do borne), um ao lado do outro, com abracadeiras.
     const yT = H / 2 - 13;
+    // Rodada 32: cada trilho inteiro tem a canaleta de cima e a de baixo dele; o fio usa as do trilho mais perto do borne.
+    const yTrilhos = [yT, ...qd.userData.trilhos.slice(1).filter((t) => !t.curto).map((t) => yT + t.y / 10)];
+    const trilhoPerto = (y) => yTrilhos.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
     const org = !!desc.penteado;
     const grupoDe = (f) => f.etiqueta || (f.borne.startsWith('dj:') ? f.borne.split(':')[1] : f.borne.split(':')[0]);
     const ligadosOrg = org ? desc.fios.filter((f) => f.borne && est.bornes.get(f.borne)).sort((a, b) => grupoDe(a).localeCompare(grupoDe(b)) || a.id.localeCompare(b.id)) : [];
@@ -796,12 +845,12 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     if (desc.canaleta) {
       // Canaleta para quadro (peca opcional): em cima e embaixo do trilho e na lateral direita, ate a entrada.
       const xa = -L / 2 + 1.4, xb = L / 2 - 0.8;
-      for (const yc of [yT + Y_CANALETA, yT - Y_CANALETA]) {
+      for (const yc of yTrilhos.flatMap((y) => [y + Y_CANALETA, y - Y_CANALETA])) {
         const cn = canaletaU({ x: xa, y: yc }, { x: xb, y: yc }, 1.9, 0.9, 2.9);
         est.raiz.add(cn);
         est.extras.push(cn);
       }
-      const cv = canaletaU({ x: xCalha - 0.75, y: yT - Y_CANALETA - 0.95 }, { x: xCalha - 0.75, y: H / 2 - 1.2 }, 2.1, 0.9, 2.9);
+      const cv = canaletaU({ x: xCalha - 0.75, y: Math.min(...yTrilhos) - Y_CANALETA - 0.95 }, { x: xCalha - 0.75, y: H / 2 - 1.2 }, 2.1, 0.9, 2.9);
       est.raiz.add(cv);
       est.extras.push(cv);
     }
@@ -813,8 +862,9 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
       if (bOrg) {
         const k = pista.get(f.id);
         const bx = bOrg.pos.x / CM, by = bOrg.pos.y / CM;
-        const lado = by > yT ? 'cima' : 'baixo';
-        const yC = yT + (lado === 'cima' ? Y_CANALETA : -Y_CANALETA);
+        const yP = trilhoPerto(by);
+        const yC = yP + (by > yP ? Y_CANALETA : -Y_CANALETA);
+        const lado = yC.toFixed(2); // a canaleta (altura) em que o fio corre
         const yL = yC + ((k % POR_FILA) - (POR_FILA - 1) / 2) * PASSO_PISTA;
         const z = 2.6 + (Math.floor(k / POR_FILA) % 3) * 0.34;
         const xV = xCalha - 0.25 - (k % POR_FILA) * PASSO_PISTA - Math.floor(k / POR_FILA) * 0.06;
@@ -862,7 +912,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         est.extras.push(ab);
       }
       for (const [lado, grupos] of gruposLado) {
-        const yC = yT + (lado === 'cima' ? Y_CANALETA : -Y_CANALETA);
+        const yC = Number(lado);
         for (const xs of grupos.values()) {
           const ab = new THREE.Mesh(new THREE.BoxGeometry(0.0022, (POR_FILA * PASSO_PISTA + 0.35) * CM, 0.012), mn);
           ab.position.copy(v(Math.min(...xs) + 1.3, yC, 3.1));
@@ -974,7 +1024,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
     if (onde === QUADRO) {
       const fq = fqAtual();
-      return { centro: est.raiz.localToWorld(v(0, -0.5, fq.profundidadeCm)), normal: new THREE.Vector3(...NORMAL_Q[fq.voltadoPara]), raioCm: Math.max(17.5, fq.larguraCm * 0.55) };
+      return { centro: est.raiz.localToWorld(v(0, -0.5, fq.profundidadeCm)), normal: new THREE.Vector3(...NORMAL_Q[fq.voltadoPara]), raioCm: Math.max(17.5, fq.larguraCm * 0.55, fq.alturaCm * 0.43) };
     }
     if (est.desc.padrao) return { centro: est.raiz.localToWorld(v(0, -3, 3)), normal: normal.clone().normalize(), raioCm: 17 };
     if (est.layout) {
@@ -1099,12 +1149,13 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
         return { x1, x2, y1, y2, x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
       };
       for (const [id, reg] of est.barras ?? []) r.push({ tipo: 'barramento', id, ...retangulo(reg.peca) });
+      for (const t of est.quadro.userData.trilhos.slice(1)) if (!t.fixo && est.trilhosObj?.has(t.id)) r.push({ tipo: 'trilho', id: t.id, ...retangulo(est.trilhosObj.get(t.id)) });
       for (const [id, obj] of est.pentesObj ?? []) r.push({ tipo: 'pente', id, ...retangulo(obj) });
     }
     return r;
   }
 
-  /** Centro de cada modulo DIN do trilho na tela: [{ posicao, x, y }]. */
+  /** Centro de cada modulo DIN dos trilhos na tela: [{ posicao, x, y, curto? }] (curto: so bornes e repartidor). */
   function centrosTrilho() {
     const est = estacoes.get(QUADRO);
     if (!est?.quadro) return [];
@@ -1113,10 +1164,12 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     camera.updateMatrixWorld();
     const { larg, alt, esq, topo } = tamanho();
     const r = [];
-    for (let p = 0; p < (est.quadro.userData.modulos ?? 12); p++) {
-      const w = ref.localToWorld(new THREE.Vector3((p + 0.5) * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 3) * CM));
-      const s = paraTela(w, larg, alt);
-      r.push({ posicao: p, x: s.x + esq, y: s.y + topo });
+    for (const t of est.quadro.userData.trilhos) {
+      for (let k = 0; k < t.modulos; k++) {
+        const w = ref.localToWorld(new THREE.Vector3((t.x / 10 + (k + 0.5) * MODULO_DIN_CM) * CM, (t.y / 10) * CM, (TRILHO_ALTURA_CM + 3) * CM));
+        const s = paraTela(w, larg, alt);
+        r.push({ posicao: t.n * PASSO_TRILHO + k, x: s.x + esq, y: s.y + topo, ...(t.curto ? { curto: true } : {}) });
+      }
     }
     return r;
   }
@@ -1228,6 +1281,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
   /**
    * Rodada 16: fantasma do barramento (pos em mm no referencial do quadro) ou do pente (posicao no trilho).
    * peca: { barramento: { tipo, furos } } | { pente: { fases, polos } } | null; onde: { x, y } | posicao | null.
+   * Rodada 32: { trilho: { modulos } } (onde = { x: ponta esquerda, y }) e { conector: vias } (onde = centro).
    */
   function fantasmaPeca(peca = null, onde = null, valido = true) {
     const est = estacoes.get(QUADRO);
@@ -1241,34 +1295,35 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     if (!est.fantasmaPeca) {
       const { matFantasma: mf, matRealce: mr } = materiais();
       let p;
-      if (peca.barramento) {
-        p = barramento(peca.barramento);
-        p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
-      } else {
-        p = penteDin(peca.pente);
-        p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
-      }
+      p = peca.barramento ? barramento(peca.barramento) : peca.trilho ? trilhoExtra({ modulos: peca.trilho.modulos }) : peca.conector ? conectorAlavanca({ vias: peca.conector }) : penteDin(peca.pente);
+      if (peca.conector) p.scale.setScalar(ESCALA_CONECTOR_QUADRO);
+      p.traverse((o) => o.isMesh && (o.material = valido ? mf : mr));
       p.userData.chaveFantasma = chave;
       est.quadro.userData.referencia.add(p);
       est.fantasmaPeca = p;
     }
     const f = est.fantasmaPeca;
     if (peca.barramento) f.position.set((onde.x / 10) * CM, (onde.y / 10 + 0.85) * CM, -0.7 * CM);
-    else f.position.set(onde * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 0.2) * CM);
+    else if (peca.trilho) f.position.set((onde.x / 10 + (peca.trilho.modulos * MODULO_DIN_CM) / 2) * CM, (onde.y / 10) * CM, 0.0015);
+    else if (peca.conector) f.position.set(onde.x / 1000, onde.y / 1000, 0.002);
+    else {
+      const p = est.quadro.userData.xy(onde);
+      f.position.set(p.x / 1000, p.y / 1000, (TRILHO_ALTURA_CM + 0.2) * CM);
+    }
   }
   /** Rodada 16 (e2e): ponto (mm, referencial do trilho, y = linha dos furos) do fundo do quadro na tela (px do cliente). */
-  function telaDoQuadro(xMm, yMm) {
+  function telaDoQuadro(xMm, yMm, { centro = false } = {}) {
     const est = estacoes.get(QUADRO);
     if (!est?.quadro) return null;
     const ref = est.quadro.userData.referencia;
     ref.updateMatrixWorld(true);
     camera.updateMatrixWorld();
     const { larg, alt, esq, topo } = tamanho();
-    const s = paraTela(ref.localToWorld(v(xMm / 10, (yMm + 8.5) / 10, 1.2)), larg, alt);
+    const s = paraTela(ref.localToWorld(v(xMm / 10, (yMm + (centro ? 0 : 8.5)) / 10, 1.2)), larg, alt);
     return { x: s.x + esq, y: s.y + topo };
   }
   /** Ponto do fundo do quadro sob o ponteiro, em mm no referencial do trilho (GEOMETRIA_QUADRO), ou null. */
-  function pontoNoQuadro(x, y) {
+  function pontoNoQuadro(x, y, { centro = false } = {}) {
     const est = estacoes.get(QUADRO);
     if (!est?.quadro) return null;
     const ref = est.quadro.userData.referencia;
@@ -1282,7 +1337,7 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const p = new THREE.Vector3();
     if (!ray.ray.intersectPlane(plano, p)) return null;
     const l = ref.worldToLocal(p);
-    return { x: Math.round((l.x / CM) * 10), y: Math.round((l.y / CM) * 10 - 8.5) };
+    return { x: Math.round((l.x / CM) * 10), y: Math.round((l.y / CM) * 10 - (centro ? 0 : 8.5)) }; // sem centro: a linha dos furos da barra
   }
 
   /** Rodada 19: destaque (verde) no trilho onde a peca arrastada vai encaixar: { posicao, largura } ou null. */
@@ -1301,7 +1356,8 @@ export function criarMontagem3d({ fase, obra, camera, canvas }) {
     const d = est.destaque;
     d.visible = true;
     d.scale.set(alvo.largura * MODULO_DIN_CM * CM - 0.001, 0.1, 0.004);
-    d.position.set((alvo.posicao + alvo.largura / 2) * MODULO_DIN_CM * CM, 0, (TRILHO_ALTURA_CM + 0.3) * CM);
+    const p = est.quadro.userData.xy(alvo.posicao);
+    d.position.set(p.x / 1000 + (alvo.largura / 2) * MODULO_DIN_CM * CM, p.y / 1000, (TRILHO_ALTURA_CM + 0.3) * CM);
   }
 
   /** Componente instalado sendo arrastado: vai para a posicao (encaixe) ou segue o dedo na frente do quadro. */

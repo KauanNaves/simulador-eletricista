@@ -7,7 +7,7 @@
 // Alvo: { tipo: 'fio' | 'caixa' | 'modulo' | 'componente' | 'eletroduto' | 'quadro', id }.
 //   fio: id da ponta ('F3@quadro', 'C1:fase:0@cx-tomada-1') ou do fio ('F3', 'C1:fase:0'): as pontas dividem a etiqueta.
 //   caixa/modulo: id da caixa ('cx-...'). eletroduto: 'E2'. componente: id no trilho ('D1'). quadro: sem id.
-import { montagemDe, etiquetar, GERAL_ETIQUETA, QUADRO } from './montagem.js';
+import { montagemDe, etiquetar, GERAL_ETIQUETA, QUADRO, emendasDe, ehBloco } from './montagem.js';
 import { textoEtiqueta, opcoesEtiqueta } from './montagemVista.js';
 import { NOME_PONTO } from './obra.js';
 
@@ -151,7 +151,10 @@ export function nomeItem(estado, alvo, { fio = null } = {}) {
     const e = (estado.instalacao.eletrodutos || []).find((k) => k.id === alvo.id);
     return `Eletroduto ${alvo.id}${e ? ` (Ø ${e.diametroMm} mm)` : ''}`;
   }
-  if (alvo.tipo === 'componente') return `Disjuntor ${alvo.id}`;
+  if (alvo.tipo === 'componente') {
+    const c = montagemDe(estado).quadro.trilho.find((k) => k.componente.id === alvo.id)?.componente;
+    return `${ehBloco(c) ? (c.tipo === 'bornes' ? 'Bornes' : 'Repartidor') : 'Disjuntor'} ${alvo.id}`;
+  }
   if (alvo.tipo === 'emenda') {
     const em = emendaPorAlvo(estado, alvo.id);
     return !em ? 'Emenda' : em.tipo === 'conector' ? `Conector ${em.vias} vias` : 'Emenda torcida';
@@ -166,12 +169,13 @@ const separarEmenda = (id) => {
 };
 function emendaPorAlvo(estado, id) {
   const { cx, em } = separarEmenda(id);
-  return (estado?.montagem?.caixas?.[cx]?.emendas ?? []).find((e) => e.id === em) ?? null;
+  return emendasDe(estado, cx).find((e) => e.id === em) ?? null; // rodada 32: cx pode ser 'quadro'
 }
 /** Pontas de fio ligadas na emenda. */
 export function fiosNaEmenda(estado, id) {
   const { cx, em } = separarEmenda(id);
-  return (estado?.montagem?.caixas?.[cx]?.ligacoes ?? []).filter((l) => String(l.borne).startsWith(`em:${cx}:${em}:`)).map((l) => l.fio);
+  const m = montagemDe(estado);
+  return ((cx === QUADRO ? m.quadro : m.caixas[cx])?.ligacoes ?? []).filter((l) => String(l.borne).startsWith(`em:${cx}:${em}:`)).map((l) => l.fio);
 }
 /**
  * Dica da emenda (mira e close): 'Conector 3 vias · FAS + 2 fios', 'Conector 2 vias · vazio', 'Emenda torcida · 3 fios ·

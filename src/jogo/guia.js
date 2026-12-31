@@ -5,7 +5,7 @@
 //   dadosDoItem(estado, fase, regras, item) -> os dados do item mirado (mundo ou close) para o cartao
 import { alvosDoItem, aparelhosQueimadosEm, textoDano, nomeDaPeca } from './danos.js';
 import { resolverLivre, energiaLivre, circuitosLivres, dadosChuveiro, ocupacaoEletroduto, dadosFornecimento, fornecimentoDe, geralDoQuadro, estadoComponente, PADRAO_LIVRE } from './livre.js';
-import { montagemDe, funcaoDaCor, QUADRO, MODULOS } from './montagem.js';
+import { montagemDe, funcaoDaCor, QUADRO, MODULOS, maxEmendasDaCaixa } from './montagem.js';
 import { teclasDe, temTecla, temTomada, conjuntoDe } from './conjuntos.js';
 import { correnteDaTomada } from './aparelhos.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
@@ -127,7 +127,7 @@ export function buscarGuia(paginas, termo) {
 }
 
 // ---------- cartao da ajuda (H) ----------
-export const TIPOS_AJUDA = Object.freeze(['disjuntor', 'dr', 'idr', 'dps', 'fio', 'tomada', 'luz', 'chuveiro', 'interruptor', 'campainha', 'conduite', 'caixa', 'quadro', 'padrao', 'emenda', 'barramento', 'pente', 'borne']);
+export const TIPOS_AJUDA = Object.freeze(['disjuntor', 'dr', 'idr', 'dps', 'fio', 'tomada', 'luz', 'chuveiro', 'interruptor', 'campainha', 'conduite', 'caixa', 'quadro', 'padrao', 'emenda', 'barramento', 'pente', 'borne', 'bornes', 'repartidor', 'trilho']);
 const NOME_ESTADO = { ligado: 'ligado', desligado: 'desligado', desarmado: 'desarmado' };
 function textoDesarme(m) {
   if (!m) return 'Desarmou.';
@@ -230,7 +230,7 @@ export function cartaoAjuda(regras, d) {
     case 'caixa':
       return c(`${d.nome}${d.etiqueta ? ` · ${d.etiqueta}` : ''}`, [
         `Fios chegando: ${d.fios}${d.rabichos ? ` · rabichos: ${d.rabichos}` : ''}.`,
-        `Emendas: ${d.emendas} de no máximo ${regras.montagem.emendas.maxEmendasPorCaixa}.`,
+        `Emendas: ${d.emendas} de no máximo ${maxEmendasDaCaixa(d.tipoCaixa)}.`,
         'Emenda só dentro de caixa; no conduíte o fio passa inteiro.',
         'E (ou Abrir): monta de perto.',
       ], 'caixas');
@@ -244,11 +244,23 @@ export function cartaoAjuda(regras, d) {
     case 'padrao':
       return c(`Padrão de entrada · disjuntor ${regras.livre.padrao.disjuntorA} A`, [`${f.nome}: ${f.detalhe ?? ''}`.trim(), 'É da concessionária: dali sai o cabo de entrada até o geral do quadro.', `Agora: ${NOME_ESTADO[d.estado] ?? 'ligado'}.`], 'tensao');
     case 'emenda':
-      return c('Emenda', [d.texto, 'Só dentro de caixa.', `Conector: descasque de ${regras.montagem.decape.idealMinMm} a ${regras.montagem.decape.idealMaxMm} mm.`], 'caixas');
+      return c('Emenda', [d.texto, 'Só dentro de caixa ou do quadro.', `Conector: descasque de ${regras.montagem.decape.idealMinMm} a ${regras.montagem.decape.idealMaxMm} mm.`], 'caixas');
     case 'barramento':
       return c(`Barramento ${d.id} · ${d.tipoBarra === 'terra' ? 'terra (verde)' : 'neutro (azul)'} · ${d.furos} furos`, [d.tipoBarra === 'terra' ? 'Junta os terras dos circuitos e o terra que vem da haste.' : 'Junta os neutros dos circuitos e o neutro que vem do geral.', 'Vira neutro ou terra pelo que se liga nele: a cor tem que bater.'], 'quadro');
     case 'pente':
       return c(`Pente ${d.fases === 2 ? 'bifásico' : 'monofásico'} · ${d.polos} polos`, ['É o barramento de fase: leva a fase às entradas dos disjuntores vizinhos.', 'Precisa de um fio ou rabicho de alimentação num dos bornes.'], 'quadro');
+    // Rodada 32: derivar dentro do quadro.
+    case 'bornes':
+      return c(`${d.id ? `${d.id} · ` : ''}${d.pecas} bornes ${d.ponte ? 'com ponte' : 'sem ponte'}${d.etiqueta ? ` · ${d.etiqueta}` : ''}`, [
+        d.ponte ? `A ponte junta todos: ${d.pecas * 2} pontos ligados entre si. Um recebe o fio do disjuntor e os outros saem para a casa.` : 'Cada borne liga o ponto de cima com o de baixo. Sem ponte, um não se liga ao outro.',
+        'Um fio por ponto, de 1,5 a 10 mm².',
+        'Um conjunto para cada circuito: nunca junte dois disjuntores.',
+        'Não protege nem desliga: quem protege é o disjuntor.',
+      ], 'quadro');
+    case 'repartidor':
+      return c(`${d.id ? `${d.id} · ` : ''}Repartidor${d.etiqueta ? ` · ${d.etiqueta}` : ''}`, ['Uma entrada grossa e 6 saídas, todas ligadas por dentro.', 'Serve para levar a fase do geral ao DR e aos disjuntores, no lugar do pente.', `Entrada de ${num(regras.livre.derivacao.repartidorEntradaMm2[0])} a ${num(regras.livre.derivacao.repartidorEntradaMm2[1])} mm²; saídas de ${num(regras.livre.derivacao.repartidorSaidaMm2[0])} a ${num(regras.livre.derivacao.repartidorSaidaMm2[1])} mm².`, 'Fio de luz (1,5 mm²) é fino para ele: use bornes com ponte.'], 'quadro');
+    case 'trilho':
+      return c(`Trilho DIN ${d.id}`, [d.curto ? 'Curto: só para bornes e repartidor.' : 'Recebe disjuntores, DR, DPS e bornes, como o trilho de fábrica.', d.fixo ? 'Veio com o quadro: não sai nem muda de lugar.' : 'Arraste para mudar de lugar: as peças e os fios vão junto. Para tirar, esvazie antes.'], 'quadro');
     case 'borne':
       return c(`Borne ${d.rotulo}`, [d.texto ?? 'Ponto de ligação: descasque, ligue e aperte.'], d.pagina ?? 'quadro');
     default:
@@ -266,6 +278,8 @@ function dadosComponente(estado, regras, id, base) {
   const comum = { ...base, id, etiqueta: etiquetaDe(estado, { tipo: 'componente', id }) || '', estado: estadoComponente(estado, id), motivo: en.motivos?.[id] ?? (en.ultimo?.protecaoId === id ? en.ultimo : null) };
   if (k.tipo === 'disjuntor') return { ...comum, tipo: 'disjuntor', polos: k.polos, curva: k.curva, correnteA: k.correnteA, geral: geralDoQuadro(estado) === id };
   if (k.tipo === 'dr' || k.tipo === 'idr') return { ...comum, tipo: k.tipo, correnteA: k.correnteA, curva: k.curva ?? null, sensibilidadeMa: k.sensibilidadeMa ?? regras.dr.sensibilidadeMaximaMa };
+  if (k.tipo === 'bornes') return { ...comum, tipo: 'bornes', pecas: k.pecas, ponte: k.ponte };
+  if (k.tipo === 'repartidor') return { ...comum, tipo: 'repartidor' };
   return { ...comum, tipo: 'dps' };
 }
 function dadosCaixa(estado, fase, regras, cx, base) {
@@ -296,8 +310,8 @@ function dadosCaixa(estado, fase, regras, cx, base) {
   }
   const fios = (estado.livre?.fios ?? []).filter((f) => !f.rabicho && (f.de === cx || f.ate === cx)).length;
   const rabichos = (estado.livre?.fios ?? []).filter((f) => f.rabicho && f.de === cx).length;
-  const tipoCx = { '4x2': 'Caixa 4×2', '4x4': 'Caixa 4×4', octogonal: 'Caixa octogonal' }[cxInst?.tipo] ?? 'Caixa';
-  return { ...base, tipo: 'caixa', nome: `${tipoCx}${p ? ` · ${(NOME_PONTO[p.tipo] ?? '').toLowerCase()}` : ''}`, fios, rabichos, emendas: (m.caixas[cx]?.emendas ?? []).length, etiqueta: etiquetaDe(estado, { tipo: 'caixa', id: cx }) || '' };
+  const tipoCx = { '4x2': 'Caixa 4×2', '4x4': 'Caixa 4×4', '20x20': 'Caixa de passagem 20×20', octogonal: 'Caixa octogonal' }[cxInst?.tipo] ?? 'Caixa';
+  return { ...base, tipo: 'caixa', tipoCaixa: cxInst?.tipo, nome: `${tipoCx}${p ? ` · ${(NOME_PONTO[p.tipo] ?? '').toLowerCase()}` : ''}`, fios, rabichos, emendas: (m.caixas[cx]?.emendas ?? []).length, etiqueta: etiquetaDe(estado, { tipo: 'caixa', id: cx }) || '' };
 }
 
 /**
@@ -342,6 +356,10 @@ export function dadosDoItem(estado, fase, regras, item) {
     case 'barramento': {
       const b = (m.quadro.barramentos ?? []).find((k) => k.id === item.id);
       return b ? { ...base, tipo: 'barramento', id: b.id, tipoBarra: b.tipo, furos: b.furos } : null;
+    }
+    case 'trilho': {
+      const t = (m.quadro.trilhos ?? []).find((k) => k.id === item.id);
+      return t ? { ...base, tipo: 'trilho', id: t.id, curto: !!t.curto, fixo: !!t.fixo } : null;
     }
     case 'pente': {
       const p = (m.quadro.pentes ?? []).find((k) => k.id === item.id);

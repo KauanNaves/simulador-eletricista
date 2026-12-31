@@ -44,6 +44,8 @@ export const TRILHO_ALTURA_CM = 0.75;
 export const DIMENSOES_CAIXA = {
   '4x2': { largura: 5.0, altura: 9.6, parede: 0.28, profundidade: 5.0, octogono: false, parafusos: [[0, 4.3], [0, -4.3]], remendo: [12.5, 17.5] },
   '4x4': { largura: 9.6, altura: 9.6, parede: 0.3, profundidade: 5.0, octogono: false, parafusos: [[0, 4.3], [0, -4.3]], remendo: [17.5, 17.5] },
+  // Rodada 32: caixa de passagem (so emendas e conduites; fecha com tampa cega).
+  '20x20': { largura: 20, altura: 20, parede: 0.35, profundidade: 8.0, octogono: false, parafusos: [[-8.6, 9.2], [8.6, 9.2], [-8.6, -9.2], [8.6, -9.2]], remendo: [28, 28] },
   octogonal: { largura: 9.7, altura: 9.7, parede: 0.3, profundidade: 5.0, octogono: true, parafusos: [[0, 3.8], [0, -3.8]], remendo: [18, 18] },
 };
 
@@ -425,6 +427,81 @@ export function penteDin({ fases = 1, polos = 4 } = {}) {
 }
 
 /**
+ * Rodada 32: conjunto de bornes de passagem no trilho (10 mm cada, fio de 1,5 a 10 mm²), com a tampa no fim e o poste de
+ * fixacao. Bornes 'c1'..'cN' em cima e 'b1'..'bN' embaixo (o fio entra por cima ou por baixo; o parafuso fica na frente).
+ * ponte: a barrinha de latao parafusada no meio, que junta todos. Origem no centro do conjunto, na altura do encaixe.
+ */
+export function bornesDin({ pecas = 3, ponte = true, cor = 'cinza', modulos = 2 } = {}) {
+  return peca('bornesDin', { pecas, ponte, cor, modulos }, (c, m) => {
+    const W = modulos * MODULO_DIN_CM, x0 = -W / 2;
+    const corpo = cor === 'azul' ? m.neutro : m.cinzaClaro;
+    for (let k = 1; k <= pecas; k++) {
+      const x = x0 + k - 0.5;
+      c.cx(corpo, [x - 0.47, x + 0.47], [-2.35, 2.35], [0, 2.6], 0.08);
+      c.cx(corpo, [x - 0.47, x + 0.47], [-1.25, 1.25], [2.5, 3.9], 0.08);
+      c.cx(m.cinzaEscuro, [x - 0.2, x + 0.2], [-0.5, 0.5], [3.9, 3.93]); // canal da ponte
+      for (const [nome, s] of [[`c${k}`, 1], [`b${k}`, -1]]) {
+        c.cx(m.furo, [x - 0.3, x + 0.3], s > 0 ? [2.3, 2.36] : [-2.36, -2.3], [0.9, 1.7]);
+        c.add(m.furo, T(cilZ(0.36, 0.05, 16), x, s * 1.8, 2.6));
+        c.parafuso(`parafuso:${nome}`, [x, s * 1.8, 2.5], { raio: 0.3 });
+        c.borne(nome, [x, s * 2.1, 1.3], [0, s, 0], `parafuso:${nome}`);
+      }
+    }
+    if (ponte) {
+      c.cx(m.latao, [x0 + 0.2, x0 + pecas - 0.2], [-0.2, 0.2], [3.93, 4.1], 0.04);
+      for (let k = 1; k <= pecas; k++) c.add(m.parafuso, T(cilZ(0.17, 0.1, 12), x0 + k - 0.5, 0, 4.1));
+    }
+    // Tampa que fecha a lateral do ultimo borne e o poste (trava o conjunto no trilho).
+    c.cx(m.cinzaEscuro, [x0 + pecas - 0.02, x0 + pecas + 0.1], [-2.35, 2.35], [0, 2.6]);
+    c.cx(m.brancoFosco, [x0 + pecas + 0.12, W / 2 - 0.02], [-2.0, 2.0], [0, 3.3], 0.06);
+    c.add(m.parafuso, T(cilZ(0.16, 0.08, 12), (x0 + pecas + 0.1 + W / 2) / 2, 0, 3.3));
+    return { extra: { larguraModulos: modulos }, apos: etiquetaDeBloco(Math.min(2.6, pecas - 0.3), x0 + pecas / 2, 0.9, 3.95) };
+  });
+}
+/** Etiqueta de papel na frente do bloco (definirEtiqueta escreve nela). */
+function etiquetaDeBloco(largura, x, y, z) {
+  return (g) => {
+    if (!temDom) return;
+    const et = new THREE.Mesh(new THREE.PlaneGeometry(largura * CM, 0.5 * CM), matTexto('etq:', [''], { fundo: '#fbfaf5' }));
+    et.position.set(x * CM, y * CM, z * CM);
+    et.name = 'etiqueta';
+    g.add(et);
+  };
+}
+/** Rodada 32: repartidor de 1 entrada ('e', em cima no meio) e 6 saidas ('s1' e 's2' em cima, 's3' a 's6' embaixo). 2 modulos. */
+export function repartidorDin() {
+  return peca('repartidorDin', {}, (c, m) => {
+    const W = 2 * MODULO_DIN_CM - 0.04;
+    c.cx(m.preto, [-W / 2, W / 2], [-2.35, 2.35], [0, 3.0], 0.12);
+    c.cx(m.cinzaEscuro, [-W / 2 + 0.1, W / 2 - 0.1], [-1.05, 1.05], [3.0, 4.0], 0.12);
+    c.cx(m.latao, [-W / 2 + 0.3, W / 2 - 0.3], [-0.25, 0.25], [4.0, 4.05]);
+    const ponto = (nome, x, s, raio) => {
+      c.cx(m.furo, [x - raio, x + raio], s > 0 ? [2.3, 2.36] : [-2.36, -2.3], [1.0, 1.0 + raio * 2]);
+      c.add(m.furo, T(cilZ(raio + 0.05, 0.05, 16), x, s * 1.75, 3.0));
+      c.parafuso(`parafuso:${nome}`, [x, s * 1.75, 2.9], { raio });
+      c.borne(nome, [x, s * 2.1, 1.4], [0, s, 0], `parafuso:${nome}`);
+    };
+    ponto('e', 0, 1, 0.42);
+    ponto('s1', -1.2, 1, 0.28);
+    ponto('s2', 1.2, 1, 0.28);
+    for (let k = 0; k < 4; k++) ponto(`s${k + 3}`, -1.35 + k * 0.9, -1, 0.28);
+    return { extra: { larguraModulos: 2 }, apos: etiquetaDeBloco(2.4, 0, 0.65, 4.06) };
+  });
+}
+/** Rodada 32: trilho DIN a mais, com os dois pes que o prendem no fundo do quadro. Origem no meio do trilho. */
+export function trilhoExtra({ modulos = 6 } = {}) {
+  const g = trilhoDin({ modulos });
+  const { cinzaEscuro } = M();
+  const meio = g.userData.comprimentoCm / 2 - 0.6;
+  for (const s of [-1, 1]) {
+    const pe = new THREE.Mesh(new THREE.BoxGeometry(1.2 * CM, 3.2 * CM, 0.7 * CM), cinzaEscuro);
+    pe.position.set(s * meio * CM, 0, -0.35 * CM);
+    g.add(pe);
+  }
+  return g;
+}
+
+/**
  * Rodada 16: bornes do padrao de entrada (caixa de medicao aberta): disjuntor do padrao com o borne de saida (F),
  * borne de neutro azul (N) e o terminal da haste de terra verde (PE). Origem no centro, frente +z; fio entra por baixo.
  */
@@ -483,9 +560,10 @@ export function barramento({ tipo = 'terra', furos = 8 } = {}) {
  * (parte 'porta'). Origem no centro do fundo (na parede), frente +z. userData: { trilho, barraTerra,
  * barraNeutro, entradas: [Vector3 m] (furos de eletroduto embaixo), profundidadeCm }. Use abrirPorta e definirTampa.
  */
-export function quadroDistribuicao({ modulos = 12, larguraCm = 30, alturaCm = 40, profundidadeCm = 10 } = {}) {
+export function quadroDistribuicao({ modulos = 12, larguraCm = 30, alturaCm = 40, profundidadeCm = 10, fileirasMm = [] } = {}) {
   const yTrilho = alturaCm / 2 - 13;
-  const g = peca('quadroDistribuicao', { modulos, larguraCm, alturaCm, profundidadeCm }, (c, m) => {
+  // Rodada 32: fileirasMm = altura (mm, a partir do trilho de fabrica) dos outros trilhos inteiros: a tampa ganha um rasgo para cada.
+  const g = peca('quadroDistribuicao', { modulos, larguraCm, alturaCm, profundidadeCm, ...(fileirasMm.length ? { fileirasMm } : {}) }, (c, m) => {
     const L = larguraCm, H = alturaCm, P = profundidadeCm, e = 0.3;
     c.cx(m.quadroDentro, [-L / 2, L / 2], [-H / 2, H / 2], [0, e]);
     c.cx(m.quadro, [-L / 2, -L / 2 + e], [-H / 2, H / 2], [0, P]);
@@ -509,11 +587,16 @@ export function quadroDistribuicao({ modulos = 12, larguraCm = 30, alturaCm = 40
     // Tampa interna (espelho) com rasgo para os aparelhos: parte para poder tirar.
     const t = c.parte('tampa', [0, 0, P - 1.6]);
     const fw = comp - 1.4, fh = 4.8;
-    const yb = yTrilho - fh / 2, yt = yTrilho + fh / 2;
-    t.cx(m.quadro, [-L / 2 + 1.1, L / 2 - 1.1], [yt, H / 2 - 1.1], [0, 0.2]);
-    t.cx(m.quadro, [-L / 2 + 1.1, L / 2 - 1.1], [-H / 2 + 1.1, yb], [0, 0.2]);
-    t.cx(m.quadro, [-L / 2 + 1.1, -fw / 2], [yb, yt], [0, 0.2]);
-    t.cx(m.quadro, [fw / 2, L / 2 - 1.1], [yb, yt], [0, 0.2]);
+    const rasgos = [0, ...fileirasMm].map((y) => yTrilho + y / 10).sort((a, b) => b - a);
+    let topo = H / 2 - 1.1;
+    for (const y of rasgos) {
+      const yb = y - fh / 2, yt = y + fh / 2;
+      t.cx(m.quadro, [-L / 2 + 1.1, L / 2 - 1.1], [yt, topo], [0, 0.2]);
+      t.cx(m.quadro, [-L / 2 + 1.1, -fw / 2], [yb, yt], [0, 0.2]);
+      t.cx(m.quadro, [fw / 2, L / 2 - 1.1], [yb, yt], [0, 0.2]);
+      topo = yb;
+    }
+    t.cx(m.quadro, [-L / 2 + 1.1, L / 2 - 1.1], [-H / 2 + 1.1, topo], [0, 0.2]);
     t.add(m.cinzaEscuro, T(cilZ(0.35, 0.1, 10), -L / 2 + 2, H / 2 - 2, 0.2));
     t.add(m.cinzaEscuro, T(cilZ(0.35, 0.1, 10), L / 2 - 2, -H / 2 + 2, 0.2));
     // Porta articulada na esquerda (pivo na quina).
@@ -555,7 +638,9 @@ export const POSICAO_GERAL = -42 / 18;
  */
 export function encaixarNoQuadro(quadro, aparelho, posicao) {
   const larg = aparelho.userData.larguraModulos ?? 1;
-  aparelho.position.set((posicao + larg / 2) * MODULO_DIN_CM * CM, 0, TRILHO_ALTURA_CM * CM);
+  // Rodada 32: com mais de um trilho, quadro.userData.xy(posicao) diz o canto e a altura (mm).
+  const p = quadro.userData.xy?.(posicao) ?? { x: posicao * MODULO_DIN_CM * 10, y: 0 };
+  aparelho.position.set((p.x / 10 + (larg * MODULO_DIN_CM) / 2) * CM, (p.y / 10) * CM, TRILHO_ALTURA_CM * CM);
   quadro.userData.referencia.add(aparelho);
   return aparelho;
 }
@@ -721,6 +806,8 @@ export function caixaEmbutir({ tipo = '4x2', chumbada = true } = {}) {
     const zf = -P + 0.26;
     if (tipo === '4x2') {
       for (const y of [2.6, -2.6]) ko(0, y, zf, {});
+    } else if (tipo === '20x20') {
+      for (const x of [-6, 0, 6]) for (const y of [-6, 0, 6]) ko(x, y, zf, {}, 1.4);
     } else if (tipo === '4x4') {
       for (const [x, y] of [[-2.6, 2.6], [2.6, 2.6], [-2.6, -2.6], [2.6, -2.6]]) ko(x, y, zf, {});
     } else ko(0, 0, zf, {}, 1.3);
@@ -1589,12 +1676,18 @@ export const CATALOGO_PECAS = [
   { nome: 'DPS 20 kA', criar: () => dps() },
   { nome: 'Pente monofasico 4 polos', criar: () => penteDin({ fases: 1, polos: 4 }) },
   { nome: 'Pente bifasico 4 polos', criar: () => penteDin({ fases: 2, polos: 4 }) },
+  { nome: 'Bornes com ponte (3)', criar: () => bornesDin({ pecas: 3 }) },
+  { nome: 'Bornes azuis com ponte (5)', criar: () => bornesDin({ pecas: 5, cor: 'azul', modulos: 3 }) },
+  { nome: 'Bornes sem ponte (3)', criar: () => bornesDin({ pecas: 3, ponte: false }) },
+  { nome: 'Repartidor 1 entrada 6 saidas', criar: () => repartidorDin() },
+  { nome: 'Trilho curto', criar: () => trilhoExtra({ modulos: 6 }) },
   { nome: 'Barramento de terra', criar: () => barramento({ tipo: 'terra' }) },
   { nome: 'Barramento de neutro', criar: () => barramento({ tipo: 'neutro' }) },
   { nome: 'Quadro aberto', criar: () => quadroDistribuicao() },
   { nome: 'Caixa 4x2 chumbada', criar: () => caixaEmbutir({ tipo: '4x2' }) },
   { nome: 'Caixa 4x4 chumbada', criar: () => caixaEmbutir({ tipo: '4x4' }) },
   { nome: 'Caixa octogonal', criar: () => caixaEmbutir({ tipo: 'octogonal' }) },
+  { nome: 'Caixa de passagem 20x20', criar: () => caixaEmbutir({ tipo: '20x20' }) },
   { nome: 'Suporte 4x2', criar: () => suporte({ tipo: '4x2' }) },
   { nome: 'Suporte 4x4', criar: () => suporte({ tipo: '4x4' }) },
   { nome: 'Tomada 2P+T 10 A', criar: () => moduloTomada({ correnteA: 10 }) },

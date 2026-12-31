@@ -890,7 +890,7 @@ async function emendaNaOctogonal(g, tag, q) {
   await page.keyboard.press('Digit9');
   await g.olharPara(q.pos, q.normal, 70);
   const fora = await sim(() => window.sim.dica());
-  ok(/só dentro de caixa/.test(fora), `${tag} emenda: mirando o quadro, "emenda só dentro de caixa" (${fora})`);
+  ok(/abre o quadro para prender o conector/.test(fora), `${tag} emenda: mirando o quadro, o conector abre o quadro (rodada 32) (${fora})`);
   await g.olharPara(O.pos, O.normal);
   const dentro = await sim(() => window.sim.dica());
   ok(/dentro da caixa/.test(dentro), `${tag} emenda: mirando a octogonal, solta o conector dentro da caixa (${dentro})`);

@@ -10,7 +10,7 @@
 // Ctrl+Z nao conserta: ids e caixas sao reaproveitados, entao livre.trocas conta a "geracao" da peca em cada alvo e
 // livre.sucata guarda o dano das que sairam (reporDanos devolve o dano certo quando o desfazer traz a peca velha).
 // livre.prejuizo = { material, aparelhos } em R$: soma quando queima e nunca volta.
-import { montagemDe, QUADRO, PADRAO_LUGAR, ondeDoFio, removerModulo, removerEmenda } from './montagem.js';
+import { montagemDe, QUADRO, PADRAO_LUGAR, ondeDoFio, removerModulo, removerEmenda, emendasDe, ehBloco } from './montagem.js';
 import { idCaixa, NOME_PONTO } from './obra.js';
 import { tomadasDoModulo, pontoDaChave } from './aparelhos.js';
 import { planoTermico } from './termica.js';
@@ -38,6 +38,7 @@ export function alvoDoBorne(borne) {
 }
 const assinaturaModulo = (m) => (m ? [m.tipo, m.correnteA, m.potenciaW, m.lampada, m.tensaoV].join('/') : null);
 const moduloDe = (estado, cx) => montagemDe(estado).caixas[cx]?.modulo ?? null;
+const componenteDe = (estado, id) => montagemDe(estado).quadro.trilho.find((k) => k.componente.id === id)?.componente ?? null;
 /** "Impressao digital" da peca que esta no alvo agora (null = nao tem peca). Mudou = nao e mais a mesma. */
 function pecaEm(estado, alvo) {
   if (alvo === PADRAO || alvo.startsWith('ap:')) return alvo;
@@ -46,7 +47,7 @@ function pecaEm(estado, alvo) {
   const m = montagemDe(estado);
   if (alvo.startsWith('em:')) {
     const [, cx, id] = alvo.split(':');
-    return (m.caixas[cx]?.emendas ?? []).some((e) => e.id === id) ? alvo : null;
+    return emendasDe(estado, cx).some((e) => e.id === id) ? alvo : null;
   }
   if (alvo.startsWith('barra:')) return (m.quadro.barramentos ?? []).some((b) => `barra:${b.id}` === alvo) ? alvo : null;
   if (alvo.startsWith('Q')) return m.quadro.trilho.some((t) => t.componente.id === alvo) ? alvo : null;
@@ -71,7 +72,7 @@ export function precoDaPeca(estado, alvo, regras) {
   }
   if (alvo.startsWith('em:')) {
     const [, cx, id] = alvo.split(':');
-    const em = (m.caixas[cx]?.emendas ?? []).find((e) => e.id === id);
+    const em = emendasDe(estado, cx).find((e) => e.id === id);
     return em?.tipo === 'conector' ? regras.livre.precos.conector[em.vias] ?? 0 : regras.livre.precos.fitaPorEmenda ?? 0;
   }
   if (alvo.startsWith('barra:')) return precoBarramento((m.quadro.barramentos ?? []).find((b) => `barra:${b.id}` === alvo) ?? {}, regras);
@@ -127,7 +128,11 @@ export function aplicarEventos(estado, eventos, fase, regras) {
       if (!dono || antes?.dados.bornes?.includes(alvo)) continue;
       const bornes = [...(antes?.dados.bornes ?? []), alvo];
       if (antes) por(dono, { ...antes, dados: { ...antes.dados, bornes } });
-      else por(dono, { tipo: /^Q/.test(dono) ? 'protecao-danificada' : tipo, causa, dados: { ...dados, bornes, motivo: motivoDoBorne(estado, alvo, regras), ...(/^Q/.test(dono) ? { modo: 'aberto' } : {}) } });
+      else {
+        // Rodada 32: bornes e repartidor nao tem mecanismo: so o ponto queimado para de fazer contato.
+        const protecao = /^Q/.test(dono) && !ehBloco(componenteDe(estado, dono));
+        por(dono, { tipo: protecao ? 'protecao-danificada' : tipo, causa, dados: { ...dados, bornes, motivo: motivoDoBorne(estado, alvo, regras), ...(protecao ? { modo: 'aberto' } : {}) } });
+      }
     } else if (tipo === 'protecao-danificada') {
       // Borne queimado: o calor deforma a caixa e trava o mecanismo (nao liga mais). Curto acima da capacidade: os contatos
       // soldam (nao corta mais). O do padrao nunca fica colado: a concessionaria troca.
@@ -238,7 +243,7 @@ export function alvosDoItem(estado, item) {
     case 'emenda': return [`em:${String(item.id).replace('/', ':')}`].filter((k) => danos[k]);
     case 'borne': return [alvoDoBorne(item.id)].filter((k) => danos[k]);
     case 'eletroduto': return fios.filter((f) => f.eletrodutos.includes(item.id) && fio(f)).map((f) => f.id);
-    case 'quadro': return [...Object.keys(danos).filter((k) => /^(Q\d|barra:)/.test(k)), ...fios.filter((f) => (f.de === QUADRO || f.ate === QUADRO) && fio(f)).map((f) => f.id)];
+    case 'quadro': return [...Object.keys(danos).filter((k) => /^(Q\d|barra:|em:quadro:)/.test(k)), ...fios.filter((f) => (f.de === QUADRO || f.ate === QUADRO) && fio(f)).map((f) => f.id)];
     case 'caixa': {
       const cx = item.id, p = cx.slice(3);
       return [...[`carga:${p}`, cx].filter((k) => danos[k]), ...Object.keys(danos).filter((k) => k.startsWith(`em:${cx}:`)), ...fios.filter((f) => (f.de === cx || f.ate === cx) && fio(f)).map((f) => f.id)];
@@ -345,6 +350,7 @@ export function nomeDaPeca(estado, alvo, regras) {
     return n[0].toUpperCase() + n.slice(1);
   }
   const c = montagemDe(estado).quadro.trilho.find((k) => k.componente.id === alvo)?.componente;
+  if (ehBloco(c)) return `${c.tipo === 'bornes' ? 'Bornes' : 'Repartidor'} ${alvo}`;
   if (c) return `${{ dr: 'DR', idr: 'DDR' }[c.tipo] ?? 'Disjuntor'} ${alvo} (${c.tipo === 'dr' ? '' : c.curva}${c.correnteA}${c.tipo === 'dr' ? ' A' : ''})`;
   return `${estado.livre.fios.find((f) => f.id === alvo)?.rabicho ? 'Rabicho' : 'Fio'} ${alvo}`;
 }

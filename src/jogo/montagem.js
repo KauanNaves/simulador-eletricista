@@ -154,7 +154,37 @@ export const TIPOS_COMPONENTE = Object.freeze({
   dr: { nome: 'DR', largura: () => 2 },
   idr: { nome: 'Disjuntor DR (DDR)', largura: () => 2 },
   dps: { nome: 'DPS', largura: () => 1 },
+  // Rodada 32: blocos de derivacao no trilho (so no Livre). Nao protegem nem desligam nada: so juntam fios.
+  bornes: { nome: 'Bornes', largura: (c) => MODULOS_DOS_BORNES[c.pecas] ?? 2 },
+  repartidor: { nome: 'Repartidor', largura: () => 2 },
 });
+// ---------- rodada 32: blocos de derivacao (bornes de passagem com ponte e repartidor) ----------
+/** Bornes de 10 mm de largura, ja com a tampa e o poste de fixacao: pecas -> modulos DIN ocupados. */
+export const MODULOS_DOS_BORNES = Object.freeze({ 3: 2, 5: 3 });
+export const LARGURA_BORNE_MM = 10;
+/** Pontos de aperto do bloco ficam a esta distancia do meio do trilho (mm). */
+export const Y_PONTO_BLOCO_MM = 24;
+export const SAIDAS_REPARTIDOR = 6;
+export const CORES_BORNE = Object.freeze(['cinza', 'azul']);
+export const ehBloco = (c) => c?.tipo === 'bornes' || c?.tipo === 'repartidor';
+/** Grupos de pontos ligados por dentro do bloco (nomes locais): com ponte, um so; sem ponte, cada borne liga cima com baixo. */
+export function gruposDoBloco(c) {
+  if (c.tipo === 'repartidor') return [['e', ...Array.from({ length: SAIDAS_REPARTIDOR }, (_, k) => `s${k + 1}`)]];
+  const pares = Array.from({ length: c.pecas }, (_, k) => [`c${k + 1}`, `b${k + 1}`]);
+  return c.ponte ? [pares.flat()] : pares;
+}
+/** Pontos do bloco: [{ nome, rotulo, x, y }] em mm (x a partir da esquerda do bloco, y a partir do meio do trilho). */
+export function pontosDoBloco(c) {
+  const y = Y_PONTO_BLOCO_MM;
+  if (c.tipo === 'repartidor') {
+    // Entrada no meio de cima; duas saidas ao lado dela e quatro embaixo.
+    return [{ nome: 'e', rotulo: 'entrada', x: 18, y }, { nome: 's1', rotulo: 'S1', x: 6, y }, { nome: 's2', rotulo: 'S2', x: 30, y },
+      ...[0, 1, 2, 3].map((k) => ({ nome: `s${k + 3}`, rotulo: `S${k + 3}`, x: 4.5 + k * 9, y: -y }))];
+  }
+  const r = [];
+  for (let k = 1; k <= c.pecas; k++) r.push({ nome: `c${k}`, rotulo: `${k}▲`, x: (k - 0.5) * LARGURA_BORNE_MM, y }, { nome: `b${k}`, rotulo: `${k}▼`, x: (k - 0.5) * LARGURA_BORNE_MM, y: -y });
+  return r;
+}
 const CURVAS = ['B', 'C'];
 
 // ---------- helpers de estado ----------
@@ -266,6 +296,33 @@ export function modulosMinimosNoTrilho(instalacao) {
 const ordenarTrilho = (trilho) => [...trilho].sort((a, b) => a.posicao - b.posicao);
 const larguraDe = (c) => TIPOS_COMPONENTE[c.tipo].largura(c);
 
+// ---------- rodada 32: mais de um trilho no quadro ----------
+// A posicao diz o trilho e o modulo: trilho n, modulo k = n * PASSO_TRILHO + k. O trilho de fabrica e o 0 (as posicoes
+// dos saves de antes nao mudam). Os outros ficam em quadro.trilhos = [{ id: 'DIN1', n: 1.., x, y, modulos, curto?, fixo? }]:
+// x = ponta esquerda e y = meio do trilho (mm, referencial do quadro). curto: so para bornes; fixo: veio com o quadro.
+export const PASSO_TRILHO = 100;
+/** Trilhos do quadro: [{ id, n, x, y, modulos, curto, fixo }] (o 0 primeiro). */
+export function trilhosDoQuadro(q) {
+  return [{ id: 'DIN0', n: 0, x: 0, y: 0, modulos: q?.modulosDin ?? QUADRO_PADRAO.modulosDin, curto: false, fixo: true },
+    ...(q?.trilhos ?? []).map((t) => ({ ...t, curto: !!t.curto, fixo: !!t.fixo }))];
+}
+/** Trilho de uma posicao (ou null). */
+export const trilhoDaPosicao = (q, posicao) => (posicao < 0 ? trilhosDoQuadro(q)[0] : trilhosDoQuadro(q).find((t) => t.n === Math.floor(posicao / PASSO_TRILHO)) ?? null);
+/** Canto esquerdo (x) e meio (y) da posicao, em mm no referencial do quadro. */
+export function xyDaPosicao(q, posicao) {
+  const t = trilhoDaPosicao(q, posicao);
+  const k = posicao < 0 ? posicao : posicao % PASSO_TRILHO;
+  return { x: (t?.x ?? 0) + k * QUADRO_PADRAO.larguraModuloMm, y: t?.y ?? 0 };
+}
+/** A peca de `largura` modulos cabe inteira no trilho a partir de `posicao`? (trilho curto: so bornes e repartidor). */
+export function cabeNoTrilho(q, posicao, largura, bloco = false) {
+  if (!Number.isInteger(posicao) || posicao < 0) return false;
+  const t = trilhoDaPosicao(q, posicao);
+  return !!t && (!t.curto || bloco) && (posicao % PASSO_TRILHO) + largura <= t.modulos;
+}
+/** Todas as posicoes (modulos) dos trilhos, na ordem. */
+export const posicoesDoTrilho = (q) => trilhosDoQuadro(q).flatMap((t) => Array.from({ length: t.modulos }, (_, k) => t.n * PASSO_TRILHO + k));
+
 /**
  * Referencial do quadro (mm): origem na ponta esquerda do trilho DIN, x para a direita, y para cima, no plano
  * da frente dos componentes. Componente na posicao p ocupa x de p*18 a (p+largura)*18; bornes de entrada
@@ -282,11 +339,14 @@ export const GEOMETRIA_QUADRO = Object.freeze({
   furo: (n) => 15 + (n - 1) * 14,
 });
 
-function bornesDoComponente(t) {
+function bornesDoComponente(t, q) {
   const c = t.componente;
   const L = GEOMETRIA_QUADRO.larguraModuloMm;
-  const x = (polo) => (t.posicao + polo - 0.5) * L;
-  const b = (sufixo, lado, polo, y) => ({ id: `dj:${c.id}:${sufixo}`, componenteId: c.id, lado, polo, pos: { x: x(polo), y } });
+  const p0 = xyDaPosicao(q, t.posicao);
+  // Bloco (rodada 32): 1 fio por ponto.
+  if (ehBloco(c)) return pontosDoBloco(c).map((k) => ({ id: `dj:${c.id}:${k.nome}`, componenteId: c.id, lado: 'ponto', rotulo: k.rotulo, capacidade: 1, pos: { x: p0.x + k.x, y: p0.y + k.y } }));
+  const x = (polo) => p0.x + (polo - 0.5) * L;
+  const b = (sufixo, lado, polo, y) => ({ id: `dj:${c.id}:${sufixo}`, componenteId: c.id, lado, polo, pos: { x: x(polo), y: p0.y + y } });
   if (c.tipo === 'dps') return [b('in', 'entrada', 1, GEOMETRIA_QUADRO.yEntradaMm), b('pe', 'terra', 1, GEOMETRIA_QUADRO.ySaidaMm)];
   const polos = c.tipo === 'disjuntor' ? c.polos : 2;
   if (polos === 1) return [b('in', 'entrada', 1, GEOMETRIA_QUADRO.yEntradaMm), b('out', 'saida', 1, GEOMETRIA_QUADRO.ySaidaMm)];
@@ -303,10 +363,11 @@ function bornesDoComponente(t) {
 export function bornesDoQuadro(estado) {
   const r = [];
   const q = montagemDe(estado).quadro;
-  for (const t of ordenarTrilho(q.trilho)) r.push(...bornesDoComponente(t));
+  for (const t of ordenarTrilho(q.trilho)) r.push(...bornesDoComponente(t, q));
   if (estado.modo === 'livre') {
     // Rodada 16: o QDC vem vazio; os barramentos sao pecas avulsas que o jogador prende no fundo (posicao livre).
     for (const b of q.barramentos ?? []) r.push(...bornesDoBarramento(b));
+    r.push(...bornesDasEmendas(estado, QUADRO)); // rodada 32: conectores dentro do quadro
     return r;
   }
   for (const barra of ['neutro', 'terra']) {
@@ -319,7 +380,7 @@ export function bornesDoQuadro(estado) {
 // ---------- rodada 16 (Livre): barramentos avulsos e pente ----------
 /** Passo entre furos do barramento (mm) e onde fica o furo n: pos = centro da fileira de furos (mm, referencial do quadro). */
 export const PASSO_FURO_MM = 14;
-export const FUROS_BARRAMENTO = Object.freeze([8, 12]);
+export const FUROS_BARRAMENTO = Object.freeze([8, 12, 16]); // rodada 32: 16 (muitos neutros no mesmo DR)
 export const xFuro = (b, n) => b.pos.x + (n - (b.furos + 1) / 2) * PASSO_FURO_MM;
 /** Bornes do barramento B: 'barra-<tipo>-<id>:<n>' (a cor so diz o que ele deveria ser; quem decide e o que se liga). */
 export function bornesDoBarramento(b) {
@@ -344,7 +405,7 @@ export function pinosDoPente(trilho, pente) {
       const c = t.componente;
       const polo = mod - t.posicao + 1;
       const umPolo = c.tipo === 'dps' || (c.tipo === 'disjuntor' && c.polos === 1);
-      borne = umPolo ? (polo === 1 ? `dj:${c.id}:in` : null) : `dj:${c.id}:in:${polo}`;
+      borne = ehBloco(c) ? null : umPolo ? (polo === 1 ? `dj:${c.id}:in` : null) : `dj:${c.id}:in:${polo}`;
     }
     r.push({ modulo: mod, barra: pente.fases === 2 ? k % 2 : 0, borne });
   }
@@ -358,7 +419,17 @@ export function bornesSobPente(estado) {
   return r;
 }
 /** Quantos fios cabem no borne: o pino do pente ocupa um lugar (rodada 16). */
-export const capacidadeDoBorne = (estado, borne) => MAX_FIOS_POR_BORNE - (estado.modo === 'livre' && bornesSobPente(estado).has(borne) ? 1 : 0);
+export function capacidadeDoBorne(estado, borne) {
+  if (estado.modo !== 'livre') return MAX_FIOS_POR_BORNE;
+  if (blocoDoBorne(estado, borne)) return 1;
+  return MAX_FIOS_POR_BORNE - (bornesSobPente(estado).has(borne) ? 1 : 0);
+}
+/** Rodada 32: o bloco (bornes ou repartidor) dono do borne do quadro, ou null. */
+export function blocoDoBorne(estado, borne) {
+  const id = String(borne).startsWith('dj:') ? String(borne).split(':')[1] : null;
+  const c = id && montagemDe(estado).quadro.trilho.find((t) => t.componente.id === id)?.componente;
+  return c && ehBloco(c) ? c : null;
+}
 
 const soEmendas = (ligs) => ligs.filter((l) => String(l.borne).startsWith('em:')); // trocar o modulo nao mexe nas emendas
 // ---------- emendas (rodada 12): conector de alavanca e emenda torcida com fita, so dentro de caixa ----------
@@ -369,7 +440,9 @@ const soEmendas = (ligs) => ligs.filter((l) => String(l.borne).startsWith('em:')
 export const VIAS_CONECTOR = Object.freeze([2, 3, 5]);
 export const MAX_PONTAS_TORCIDA = 3;
 export const MAX_EMENDAS_CAIXA = 6;
-export const emendasDe = (estado, cx) => caixaDe(estado, cx).emendas ?? [];
+/** Rodada 32: a caixa de passagem 20x20 leva mais emendas. */
+export const maxEmendasDaCaixa = (tipo) => (tipo === '20x20' ? 12 : MAX_EMENDAS_CAIXA);
+export const emendasDe = (estado, cx) => localDe(estado, cx).emendas ?? []; // rodada 32: cx tambem pode ser 'quadro'
 export const viasDaEmenda = (em) => (em.tipo === 'conector' ? em.vias : MAX_PONTAS_TORCIDA);
 export const emendaDoBorne = (borne) => (String(borne).startsWith('em:') ? String(borne).split(':')[2] ?? null : null);
 const proximoIdEmenda = (lista) => `EM${lista.reduce((m, e) => Math.max(m, Number(String(e.id).slice(2)) || 0), 0) + 1}`;
@@ -382,14 +455,18 @@ export function bornesDasEmendas(estado, cx) {
   }
   return r;
 }
+/** Rodada 32: o conector aparece maior dentro do quadro (so a vista: as vias ficam a ~10 mm, boas para o dedo). */
+export const ESCALA_CONECTOR_QUADRO = 1.6;
+export const MAX_CONECTORES_QUADRO = 12;
 /** Todos os bornes do lugar: quadro, ou modulo + vias das emendas da caixa. */
 export const bornesDoLugar = (estado, onde) => (onde === QUADRO ? bornesDoQuadro(estado) : [...bornesDaCaixa(estado, onde), ...bornesDasEmendas(estado, onde)]);
 
 /** Solta uma emenda dentro da caixa (qualquer caixa, com ou sem modulo). tipo: 'conector' (vias 2, 3, 5) | 'torcida'. */
 export function colocarEmenda(estado, cx, tipo, vias = 3) {
-  if (!(estado.instalacao.caixas || []).some((c) => c.id === cx)) return estado;
+  const caixa = (estado.instalacao.caixas || []).find((c) => c.id === cx);
+  if (!caixa) return estado;
   const lista = emendasDe(estado, cx);
-  if (lista.length >= MAX_EMENDAS_CAIXA) return estado;
+  if (lista.length >= maxEmendasDaCaixa(caixa.tipo)) return estado;
   let em;
   if (tipo === 'conector' && VIAS_CONECTOR.includes(Number(vias))) em = { id: proximoIdEmenda(lista), tipo, vias: Number(vias) };
   else if (tipo === 'torcida') em = { id: proximoIdEmenda(lista), tipo, torcaoS: 0, fitaS: 0 };
@@ -399,7 +476,7 @@ export function colocarEmenda(estado, cx, tipo, vias = 3) {
 /** Tira a emenda (os fios dela ficam soltos). */
 export function removerEmenda(estado, cx, id) {
   if (!emendasDe(estado, cx).some((e) => e.id === id)) return estado;
-  return comCaixa(estado, cx, (c) => ({ ...c, emendas: c.emendas.filter((e) => e.id !== id), ligacoes: c.ligacoes.filter((l) => emendaDoBorne(l.borne) !== id) }));
+  return comLocal(estado, cx, (c) => ({ ...c, emendas: c.emendas.filter((e) => e.id !== id), ligacoes: c.ligacoes.filter((l) => emendaDoBorne(l.borne) !== id) }));
 }
 const comEmenda = (estado, cx, id, fn) => comCaixa(estado, cx, (c) => ({ ...c, emendas: (c.emendas ?? []).map((e) => (e.id === id ? fn(e) : e)) }));
 const pontasNaEmenda = (estado, cx, id) => caixaDe(estado, cx).ligacoes.filter((l) => emendaDoBorne(l.borne) === id);
@@ -575,6 +652,8 @@ function normalizarComponente(c) {
   if (!c || !TIPOS_COMPONENTE[c.tipo]) return null;
   const a = Number(c.correnteA);
   if (c.tipo === 'dps') return { tipo: 'dps' };
+  if (c.tipo === 'repartidor') return { tipo: 'repartidor' };
+  if (c.tipo === 'bornes') return MODULOS_DOS_BORNES[c.pecas] ? { tipo: 'bornes', pecas: Number(c.pecas), ponte: c.ponte !== false, cor: CORES_BORNE.includes(c.cor) ? c.cor : 'cinza' } : null;
   if (!(a > 0)) return null;
   if (c.tipo === 'disjuntor') {
     const polos = Number(c.polos ?? 1);
@@ -599,7 +678,7 @@ export function encaixarComponente(estado, componente, posicao) {
   if (!c || !Number.isInteger(p) || p < 0) return estado;
   const ate = p + larguraDe(c);
   const q = montagemDe(estado).quadro;
-  if (ate > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < ate)) return estado;
+  if (!cabeNoTrilho(q, p, larguraDe(c), ehBloco(c)) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < ate)) return estado;
   const novo = { ...c, id: proximoId(q.trilho.map((t) => t.componente), 'Q') };
   return comQuadro(estado, (k) => ({ ...k, trilho: [...k.trilho, { posicao: p, componente: novo }] }));
 }
@@ -617,7 +696,7 @@ export function pecasDoTrilho(estado) {
 export function colocarCega(estado, posicao) {
   const p = Number(posicao);
   const q = montagemDe(estado).quadro;
-  if (!Number.isInteger(p) || p < 0 || p + 1 > (q.modulosDin ?? QUADRO_PADRAO.modulosDin) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < p + 1)) return estado;
+  if (!cabeNoTrilho(q, p, 1) || ocupacao(q.trilho, q.cegas).some((o) => p < o.ate && o.de < p + 1)) return estado;
   const id = `T${(q.cegas ?? []).reduce((n, c) => Math.max(n, Number(String(c.id).slice(1)) || 0), 0) + 1}`;
   return comQuadro(estado, (k) => ({ ...k, cegas: [...(k.cegas ?? []), { id, posicao: p }] }));
 }
@@ -638,7 +717,7 @@ export function moverComponente(estado, id, posicao) {
   if ((!t && !cega) || !Number.isInteger(p) || p < 0) return estado;
   const largura = t ? larguraDe(t.componente) : 1;
   const atual = t ? t.posicao : cega.posicao;
-  if (p === atual || p + largura > (q.modulosDin ?? QUADRO_PADRAO.modulosDin)) return estado;
+  if (p === atual || !cabeNoTrilho(q, p, largura, !!t && ehBloco(t.componente))) return estado;
   if (ocupacao(q.trilho, q.cegas).some((o) => o.componenteId !== id && p < o.ate && o.de < p + largura)) return estado;
   return comQuadro(estado, (k) => (t
     ? { ...k, trilho: k.trilho.map((x) => (x.componente.id === id ? { ...x, posicao: p } : x)) }
@@ -651,14 +730,15 @@ export function moverComponente(estado, id, posicao) {
 export function organizarTrilho(estado) {
   const pecas = pecasDoTrilho(estado);
   const nova = new Map();
-  let p = 0;
+  const fim = new Map(); // rodada 32: cada trilho junta as pecas dele
   for (const k of pecas) {
+    const n = Math.floor(k.posicao / PASSO_TRILHO);
+    const p = fim.get(n) ?? n * PASSO_TRILHO;
     nova.set(k.id, p);
-    p += k.largura;
+    fim.set(n, p + k.largura);
   }
   if (pecas.every((k) => nova.get(k.id) === k.posicao)) return estado;
   const q = montagemDe(estado).quadro;
-  const n = q.modulosDin ?? QUADRO_PADRAO.modulosDin;
   // O pente anda com a primeira peca que esta embaixo dele (sem peca embaixo: fica onde esta).
   const desloc = (pe) => {
     for (let mod = pe.posicao; mod < pe.posicao + pe.polos; mod++) {
@@ -669,7 +749,9 @@ export function organizarTrilho(estado) {
   };
   const pentes = [];
   for (const pe of [...(q.pentes ?? [])].sort((a, b) => a.posicao - b.posicao)) {
-    let pos = Math.max(0, Math.min(n - pe.polos, pe.posicao + desloc(pe)));
+    const t = trilhoDaPosicao(q, pe.posicao);
+    const ini = (t?.n ?? 0) * PASSO_TRILHO;
+    let pos = Math.max(ini, Math.min(ini + (t?.modulos ?? 0) - pe.polos, pe.posicao + desloc(pe)));
     if (pentes.some((o) => pos < o.posicao + o.polos && o.posicao < pos + pe.polos)) pos = pe.posicao; // nao encavala: fica
     pentes.push({ ...pe, posicao: pos });
   }
