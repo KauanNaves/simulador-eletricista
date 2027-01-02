@@ -5,7 +5,7 @@
 //   eletroduto -> traca (QD/padrao/caixa ->
 //   parede/laje -> caixa) | fio -> origem e destino | mao -> aciona (disjuntor, interruptor, tomada) ou monta de
 //   perto (close) | desencapador/chave/etiqueta -> close com a ferramenta | marreta -> abre a parede (caixa 4x2) |
-//   remover -> tira o que esta na mira. E = montar de perto. Ctrl+Z desfaz. Tab/I material, F inspecao.
+//   remover -> tira o que esta na mira | encostar -> poe a mao e leva choque (rodada 35). E = montar de perto. Ctrl+Z desfaz. Tab/I material, F inspecao.
 import {
   catalogoLivre, colocarPonto, colocarComponente, passarFio,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, orcamentoLivre, validarColocacao, PONTOS_LIVRES,
@@ -23,6 +23,7 @@ import { etiquetaDe, etiquetarItem, dicaComEtiqueta, nomeItem, sugestoesEtiqueta
 import { etiquetasRecentes } from './ui/etiquetaUi.js';
 import { alvosDoItem, tirarDanificado, reporDanos, nomeDaPeca, textoDano, fraseDano, danoDe, precoDaPeca } from './jogo/danos.js';
 import { planoDeRemocao } from './jogo/remover.js';
+import { levarChoque } from './jogo/choque.js';
 import { RAIO_JOGADOR_CM } from './cena/controles.js';
 
 const LIMITE_DESFAZER = 60;
@@ -31,7 +32,7 @@ const FERR_CLOSE = { desencapador: 'desencapador', chave: 'chave', etiqueta: 'et
 const SEM_EDITOR = { aberto: false, abrir() {}, fechar() {} };
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
 
-export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {}, aoTomada = null, danos = null }) {
+export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora = () => fase, regras, som, pronto, painelAberto = () => false, montagem = () => null, barraInicial = null, dev = false, etiquetas = SEM_EDITOR, medicao = null, aoPorta = () => {}, aoTomada = null, danos = null, choque = null }) {
   const catalogo = catalogoLivre(regras);
   const porId = new Map(catalogo.map((i) => [i.id, i]));
   const ui = {
@@ -338,6 +339,23 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     avisar(`Saiu: ${nome}${plano.leva ? ` (com ${plano.leva})` : ''}.${plano.fica ? ` ${plano.fica[0].toUpperCase()}${plano.fica.slice(1)}.` : ''} Ctrl+Z desfaz.`, 2400);
   }
 
+  // ---------- levar choque (rodada 35) ----------
+  /** O que a mao encosta: a peca exata do quadro (barramento, pente), o fio, a caixa ou o padrao. */
+  const alvoDoToque = () => itemARemover() ?? (noMirado() === PADRAO_ID ? { tipo: 'padrao' } : null);
+  function encostar(condicao) {
+    const item = alvoDoToque();
+    if (!item) return avisar('Encostar: mire numa tomada, lâmpada, chuveiro, fio, no quadro ou no padrão.', 2200);
+    const onde = item.tipo === 'padrao' ? LUGAR_PADRAO : noMirado() === QUADRO_ID ? QUADRO : noMirado();
+    let r = null;
+    jogo.aplicar((e) => {
+      const k = levarChoque(e, fase, regras, item, condicao);
+      r = k.resultado;
+      return k.estado;
+    });
+    if (onde && !['isolado', 'nada'].includes(r.nivel)) livre3d.faisca(estado(), [onde]);
+    choque?.levar(r);
+  }
+
   function colocarItemPonto(it) {
     const no = noMirado();
     const chave = it.dados.chave;
@@ -408,6 +426,7 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const f = it.dados.ferramenta;
       if (f === 'mao') return usarMao();
       if (f === 'remover') return removerMirado();
+      if (f === 'encostar') return encostar(it.dados.condicao);
       if (f === 'marreta') {
         const sup = alvo?.pos && superficieEm(fase, alvo.pos);
         const chave = sup?.tipo === 'laje' ? 'caixa-octogonal' : 'caixa-4x2';
@@ -547,8 +566,9 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
     const ev = novo.livre?.energia?.eventos ?? 0;
     if (ev > eventosVistos) {
       const u = novo.livre.energia.ultimo;
-      livre3d.faisca(novo, u?.lugares);
-      if (u?.motivo === 'queima') {
+      if (!u?.pessoa) livre3d.faisca(novo, u?.lugares);
+      if (u?.pessoa) som?.tocar('disjuntorDesarma'); // rodada 35: o aviso do choque conta a historia
+      else if (u?.motivo === 'queima') {
         // Rodada 17: tensao errada (127 V ligado em 220 V): faisca, estalo e o aparelho para.
         som?.tocar('faisca');
         const q = energiaLivre(novo, fase, regras).avisos.find((a) => a.tipo === 'queima' && a.chave === u.pontoId);
@@ -717,6 +737,10 @@ export function criarInteracaoLivre({ jogo, cena, hud, livre3d, fase, faseAgora 
       const plano = planoDeRemocao(estado(), item);
       if (plano) return { texto: `Remover: ${nomeARemover(item, plano)}${plano.leva ? ` — leva junto ${plano.leva}` : plano.fica ? ` — ${plano.fica}` : ''}`, erro: true };
       return { texto: 'Remover: mire no que quer tirar' };
+    }
+    if (f === 'encostar') {
+      const k = alvoDoToque();
+      return k ? { texto: `${clique}: encosta a mão, ${it.dados.curto.toLowerCase()}`, erro: true } : { texto: 'Encostar: mire numa tomada, lâmpada, chuveiro, fio ou no quadro' };
     }
     if (f === 'marreta') return { texto: alvo?.pos ? `${clique}: abre a parede e chumba uma caixa` : 'Marreta: mire numa parede' };
     if (f === 'multimetro' || f === 'detector' || f === 'testador') {

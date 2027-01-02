@@ -347,6 +347,20 @@
       "precoPadrao": 260,
       "choqueIntervaloS": 6,
       "fumacaS": 2.5
+    },
+    "choque": {
+      "descricao": "Rodada 35: levar choque (src/jogo/choque.js). corpoOhm: [tensao no corpo V, ohm] mao-pe, mediana da populacao (IEC 60479-1). condicoes: extraOhm = calcado + piso em serie; fatorPele = pele molhada conduz mais. Limites em mA (IEC 60479-1): percebe, nao solta, apaga (respiracao trava e risco de fibrilacao sem desligamento). drTempoS: [multiplo de IΔn, tempo maximo s] (IEC 61008). aguaFugaOhm: corrente que a agua do chuveiro leva da resistencia ate o registro. Tudo a validar pelo Kauan (VALIDACAO.md, itens 269-276).",
+      "corpoOhm": [[25, 3250], [50, 2500], [100, 1725], [125, 1550], [150, 1400], [175, 1325], [200, 1275], [225, 1225]],
+      "condicoes": {
+        "descalco": { "extraOhm": 1000, "fatorPele": 1 },
+        "molhado": { "extraOhm": 200, "fatorPele": 0.65 },
+        "bota": { "extraOhm": 200000, "fatorPele": 1 }
+      },
+      "percebeMa": 0.5,
+      "naoSoltaMa": 10,
+      "apagaMa": 30,
+      "drTempoS": [[1, 0.3], [2, 0.15], [5, 0.04]],
+      "aguaFugaOhm": 20000
     }
   },
   "caderno": {

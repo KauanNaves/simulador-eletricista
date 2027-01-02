@@ -590,3 +590,14 @@ Regras: `VALIDACAO.md` itens 260–266. Testes: `testes/inspecao.test.js`.
 Regras: `VALIDACAO.md` itens 267–268. `livre.fornecimento = 'mono127'` (`FORNECIMENTOS` em `livre.js`, dados em
 `regras.livre.fornecimento.tipos`). A rede usa 127 V na fase; padrão com F, N e terra; calculadora só com 127 V. Sem mudança na
 versão do save. Testes no fim de `testes/fases.test.js`.
+
+## Levar choque (rodada 35)
+Regras: `VALIDACAO.md` itens 269–276, valores em `regras.livre.choque`. Testes: `testes/choque.test.js` e `testes/e2e/choque.e2e.mjs`.
+
+- **Ferramentas** `ferr:encostar-descalco`, `-molhado` e `-bota` (`ENCOSTAR_LIVRE` em `livre.js`, grupo "Levar choque" do Material).
+- **Conta** (`src/jogo/choque.js`, puro): `pontosDeToque(estado, regras, item)` diz onde há metal ao alcance da mão (ou por que está
+  isolado). `levarChoque(estado, fase, regras, item, condicao)` põe o corpo como carga entre esse ponto e `TERRA`, resolve a rede sem
+  proteção (a corrente) e com proteção (se o DR cai) e devolve `{ estado, resultado }`. O corpo não fica no estado.
+- **DR que caiu pelo corpo**: `energia.motivos[id].pessoa = true` (a ajuda H e o tutorial não falam em erro de ligação).
+- **Tela** (`src/ui/choqueUi.js`): tremida, borda clara, vibração no celular, a mão presa (`ocupado`: ninguém anda) e o apagão com
+  **Levantar**. Com "menos movimento" no sistema, nada treme nem pisca. Debug: `sim.choque`.

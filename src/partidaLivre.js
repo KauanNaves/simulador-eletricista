@@ -4,6 +4,7 @@
 import { criarJogo, alternarVista } from './jogo/estado.js';
 import { avancarFisica } from './jogo/fisica.js';
 import { criarDanosLivre } from './danosLivre.js';
+import { criarChoqueUi } from './ui/choqueUi.js';
 import { textoDano, textoPrejuizo, trocarPeca, precoDaPeca } from './jogo/danos.js';
 import { resolverLivre, criarEstadoLivre, energizar, sincronizarTipos, salvarLivre, apagarLivre, colocarPonto, colocarComponente, passarFio, tracarEletrodutoLivre, colocarBarramento, colocarTrilho, colocarConectorNoQuadro, colocarPente, criarRabicho,
   alternarComponente, alternarInterruptorLivre, alternarAparelho, energiaLivre, circuitosLivres, orcamentoLivre, removerPontoLivre, removerFio,
@@ -194,7 +195,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     ajuda.mostrar(c, { chave: k, ...(pos ? { x: pos.x, y: pos.y } : {}) });
   }
   function painelAberto() {
-    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto || caderno.aberto || aparelhos.aberto;
+    return hudLivre.painelAberto || menu.aberto || editorEtiqueta.aberto || escolhaForn.aberto || caderno.aberto || aparelhos.aberto || choqueUi.ocupado;
   }
   function aoPainel(aberto) {
     if (aberto) cena.controles.soltar();
@@ -255,8 +256,19 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     montagemClose?.avisar(t, ms); // no close, o aviso aparece la
   };
   const danos = criarDanosLivre({ jogo, fase, regras, som, livre3d, avisar: avisarDano, ouvintes: ouvintesFisica, raiz: raizHud });
+  // Rodada 35: levar choque. Com a mao presa ninguem anda; no apagao o mouse solta para o botao Levantar.
+  const choqueUi = criarChoqueUi(raizHud, {
+    palco: container,
+    som,
+    avisar: (t, ms) => interacao.avisar(t, ms),
+    aoMudar: (levantou) => {
+      aoPainel(choqueUi.apagado);
+      if (levantou && !toque) cena.controles.travar();
+    },
+  });
   interacao = criarInteracaoLivre({
     danos,
+    choque: choqueUi,
     medicao: medicaoUi,
     jogo, cena, hud: hudLivre, livre3d, fase, faseAgora, regras, som, dev,
     pronto: () => iniciado && vivo,
@@ -326,7 +338,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
         e.preventDefault();
         return;
       }
-      if (editorEtiqueta.fechar() || aparelhos.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo() || tut?.fecharFim()) {
+      if (choqueUi.levantar() || editorEtiqueta.fechar() || aparelhos.fechar() || caderno.fechar() || ajuda.fechar() || hudLivre.fecharPaineis() || menu.fecharTudo() || tut?.fecharFim()) {
         e.preventDefault();
         aoPainel(false);
       }
@@ -541,6 +553,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     document.removeEventListener('keydown', aoTecla);
     window.removeEventListener('touchstart', ativarToque, { capture: true });
     danos.destruir();
+    choqueUi.destruir();
     interacao.destruir();
     toque?.zerar();
     cena.destruir();
@@ -653,6 +666,7 @@ export function criarPartidaLivre({ fase: faseDaPlanta, regras, storage, raizHud
     inspecao: () => inspecionarLivre(jogo.estado, fase, regras),
     abrirInspecao,
     danos: { lista: () => jogo.estado.livre?.danos ?? {}, prejuizo: () => jogo.estado.livre?.prejuizo ?? null, info: () => danos.info(), eventos: (evs) => ouvintesFisica.forEach((fn) => fn(evs, jogo.estado)) },
+    choque: { apagado: () => choqueUi.apagado, ocupado: () => choqueUi.ocupado, texto: () => choqueUi.texto(), levantar: () => choqueUi.levantar() },
     orcamento: () => orcamentoLivre(jogo.estado, fase, regras),
     montagem: { fios: (onde) => (onde ? montagem.fiosEm(jogo.estado, fase, onde) : montagem.fiosDaObra(jogo.estado, fase)), estado: () => jogo.estado.montagem, bornesDaCaixa: (cx) => montagem.bornesDaCaixa(jogo.estado, cx), bornesDoQuadro: () => montagem.bornesDoQuadro(jogo.estado) },
     montagemClose: { entrar: (o) => montagemClose.entrar(o), bancada: () => montagemClose.bancada(), focarEmenda: (id) => montagemClose.focarEmenda(id), sairDoFoco: () => montagemClose.sairDoFoco(), filtrar: (id) => montagemClose.filtrar(id), sair: () => montagemClose.sair(), ferramenta: (id) => montagemClose.ferramenta(id), estado: () => montagemClose.estadoDebug(), info: () => cena.montagem3d?.info(),

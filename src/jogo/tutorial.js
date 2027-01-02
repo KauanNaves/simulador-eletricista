@@ -375,7 +375,8 @@ export function errosDoTutorial(ctx, passo = 0) {
   for (const [id, s] of Object.entries(en.componentes ?? {})) {
     if (s !== 'desarmado') continue;
     const mot = en.motivos?.[id]?.motivo;
-    if (mot === 'fuga') add('fuga', `${E.fuga} ${drNeutroFora ? E.drNeutroFora : E.neutroForaDr}`);
+    if (en.motivos?.[id]?.pessoa) add(`desarme:${id}`, E.desarmado(id)); // rodada 35: foi choque, nao erro de ligacao
+    else if (mot === 'fuga') add('fuga', `${E.fuga} ${drNeutroFora ? E.drNeutroFora : E.neutroForaDr}`);
     else if (mot === 'curto') add('curto', neutroInt ? E.neutroInterruptor : E.curto);
     else if (mot === 'sobrecarga') add('sobrecarga', E.sobrecarga);
     else add(`desarme:${id}`, E.desarmado(id));

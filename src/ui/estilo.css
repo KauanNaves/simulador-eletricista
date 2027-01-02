@@ -889,6 +889,31 @@ html.toque .hud-ajuda kbd { display: inline-block !important; }
 }
 .livre-choque[hidden] { display: none; }
 @keyframes livre-choque { 0% { opacity: 1; } 60% { opacity: 0.85; } 100% { opacity: 0; } }
+/* Rodada 35: levar choque. A cena treme, a borda clareia (sem piscar rapido) e, sem DR, a tela apaga com o porque. */
+.choque-borda { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(closest-side, transparent 40%, rgba(150, 205, 255, 0.7)); animation: choque-borda 0.45s ease-out forwards; }
+.choque-borda[hidden] { display: none; }
+.choque-borda[data-nivel="formiga"] { opacity: 0.45; animation: none; }
+.choque-borda[data-nivel="preso"], .choque-borda[data-nivel="apaga"] { animation: choque-presa 0.6s ease-in-out infinite alternate; }
+@keyframes choque-borda { from { opacity: 1; } to { opacity: 0; } }
+@keyframes choque-presa { from { opacity: 0.95; } to { opacity: 0.6; } }
+[data-choque] canvas { animation: choque-treme 0.09s linear infinite; }
+[data-choque="formiga"] canvas { animation-name: choque-treme-leve; }
+@keyframes choque-treme {
+  0% { transform: scale(1.03) translate(0, 0); } 25% { transform: scale(1.03) translate(-9px, 5px) rotate(-0.5deg); }
+  50% { transform: scale(1.03) translate(8px, -6px) rotate(0.4deg); } 75% { transform: scale(1.03) translate(-5px, -4px); } 100% { transform: scale(1.03) translate(7px, 6px) rotate(-0.3deg); }
+}
+@keyframes choque-treme-leve { 0%, 100% { transform: scale(1.01) translate(-2px, 1px); } 50% { transform: scale(1.01) translate(2px, -1px); } }
+.choque-apagao { position: fixed; inset: 0; z-index: 62; display: grid; place-items: center; padding: 16px max(20px, env(safe-area-inset-right)) 16px max(20px, env(safe-area-inset-left)); overflow: auto; background: #050607; pointer-events: auto; animation: choque-apaga 0.5s ease-in; }
+.choque-apagao[hidden] { display: none; }
+@keyframes choque-apaga { from { opacity: 0; } to { opacity: 1; } }
+.choque-texto { display: grid; gap: 10px; max-width: 520px; line-height: 1.45; }
+.choque-texto h2 { margin: 0; font-size: 1.6rem; }
+.choque-texto p { margin: 0; color: var(--texto-2); }
+.choque-texto .choque-evitar { color: var(--texto); }
+.choque-texto .botao { justify-self: start; min-height: 44px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-choque] canvas, .choque-borda, .choque-borda[data-nivel], .choque-apagao { animation: none; }
+}
 .apar-card.queimado .livre-card-icone { filter: brightness(0.35); }
 .apar-card .apar-queimado { font-size: 11px; line-height: 1.2; color: #ffb3aa; }
 .livre-dica.aviso { border: 1px solid rgba(242, 183, 5, 0.45); white-space: normal; }

@@ -52,7 +52,7 @@ e o material novo entra no custo. Ctrl+Z não desfaz dano.
   derretidos no mesmo eletroduto. O dano sai quando a peça sai (`acertarDanos`, no começo de `energizar`).
 - Desfazer: passe por `reporDanos(volta, atual, trocas)`. `livre.trocas` conta a geração da peça em cada alvo e `livre.sucata` guarda o dano das que saíram
   (os dois não são lidos do save). `livre.prejuizo = { material, aparelhos }` só cresce.
-- Na tela: `src/danosLivre.js` (aviso, fumaça, choque), `derreterPeca`/`fioCurvo({ dano })`/`manchaFuligem` em `pecas.js`. Debug: `sim.danos`.
+- Na tela: `src/danosLivre.js` (aviso, fumaça, susto no close; levar choque: docs/LIVRE.md, rodada 35), `derreterPeca`/`fioCurvo({ dano })`/`manchaFuligem` em `pecas.js`. Debug: `sim.danos`.
 
 ## Rodada 28: correções da auditoria (VALIDACAO 242–249)
 - **Borne** (`termica.js`): `plano.bornes[b].alvo` continua sendo a temperatura final (fio + contato), mas o caminho até lá é

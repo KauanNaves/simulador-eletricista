@@ -361,7 +361,7 @@ Pedido do Kauan: "colocar no jogo as consequências dos erros de forma real, por
 216. **Padrão queimado**: a concessionária troca, **R$ 260,00** (Remover no padrão).
 217. **Cheiro de queimado antes do dano**: aviso a partir de **100 °C** no fio ou no borne, só se ele for mesmo passar do limite. Num borne muito ruim sobram poucos segundos de jogo.
 218. **Prejuízo**: soma o preço da peça quando ela queima (o fio inteiro, por metro) e aparece na Inspeção, separado em material e aparelhos. Nunca volta. A peça nova entra no custo normal.
-219. **Choque**: encostar em ponta descascada, ou de fio derretido, com **50 V ou mais** dá um clarão e um aviso (no máximo um a cada **6 s**). Não machuca nem desarma o DR (simplificação).
+219. **Choque**: encostar em ponta descascada, ou de fio derretido, com **50 V ou mais** dá um clarão e um aviso (no máximo um a cada **6 s**). Ali você está sempre de bota: a corrente é mínima e o DR nem vê. Para levar choque de verdade, item 269.
 220. **Lâmpada padrão = LED 9 W bivolt** (R$ 10), no teto e na arandela, no lugar da incandescente bivolt de 100 W, que não existe (ok do Kauan em 22/12). Incandescente de 60 W e 100 W só em **127 V** ou **220 V**. Lâmpada de save antigo sem potência gravada vira LED 9 W. O atalho da calculadora continua em 100 W por ponto de luz (previsão de carga). A validar: potência e preço.
 
 ## Peças novas da planta e conduíte embutido na laje (23/12) — a validar pelo Kauan
@@ -451,3 +451,16 @@ Pedido do Kauan: "coloca 127 monofásico tbem". Testes em `testes/fases.test.js`
 
 267. **Terceiro tipo de fornecimento**: 127 V monofásico, F + N + terra, com o mesmo disjuntor do padrão dos outros (**63 A**, item 79). O geral 2P corta a fase e o neutro juntos, como no 220 V monofásico. Trocar em uma casa pronta reinicia a energia e tira a F2 do padrão; as outras ligações ficam.
 268. **Não há 220 V na casa**: aparelho, lâmpada e chuveiro de 220 V continuam de 220 V, funcionam fracos (o chuveiro fica morno) e a Inspeção avisa. Os de 127 V funcionam normalmente. Chuveiro de 127 V (5400 W) = 42,5 A: disjuntor de 50 A e fio de 10 mm².
+
+## Levar choque (rodada 35, 02/01) — a validar pelo Kauan
+
+Pedido do Kauan: "coloca uma forma de tomar choque no simulador eletricista". Testes em `testes/choque.test.js`. Os números do corpo são os valores usuais da IEC 60479-1 e os tempos do DR, os da IEC 61008; **não foram conferidos no texto oficial das normas**.
+
+269. **Encostar a mão** (Material → Ferramentas → Levar choque), em três formas: **descalço** (1.000 Ω de piso em série com o corpo), **molhado** (200 Ω, e a pele conduz mais: corpo × 0,65) e **de bota** (200 kΩ).
+270. **Corpo, da mão ao pé**: cai com a tensão que fica nele: 3.250 Ω a 25 V, 1.725 Ω a 100 V, 1.550 Ω a 125 V, 1.225 Ω a 225 V. Descalço dá cerca de **43 mA em 127 V** e **88 mA em 220 V**.
+271. **Efeito**: menos de **0,5 mA** não sente; até **10 mA** formiga; de **10 a 30 mA** a mão trava; **30 mA ou mais** sem DR, a pessoa apaga. O jogador se levanta em seguida e nada da obra se perde.
+272. **DR de 30 mA**: desarma se a corrente do corpo passa por ele, em até **0,3 s** (0,15 s com o dobro, 0,04 s com cinco vezes). Um DR real pode cair já entre 15 e 30 mA; no jogo só cai acima de 30. Ponto antes do DR não tem proteção. O disjuntor nunca cai por causa do corpo.
+273. **Onde encosta**: sempre no ponto de maior tensão ao alcance da mão. Tomada vazia = contatos; tomada com aparelho de 3 pinos = carcaça (o mesmo metal do borne de terra); aparelho de 2 pinos = corpo isolado; lâmpada = rosca; chuveiro = registro; caixa sem espelho = bornes.
+274. **O que isola**: espelho, tampa do quadro, capa do fio, conector, conduíte e emenda com fita.
+275. **Choquinho do chuveiro**: com ele ligado, a água leva corrente da resistência até o registro (**20 kΩ**). Sem fio terra formiga; com terra, nada.
+276. **Só da mão ao pé**: ainda não existe o choque de uma mão na fase e a outra no neutro, que o DR não vê.

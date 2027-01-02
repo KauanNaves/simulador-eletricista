@@ -403,6 +403,22 @@ function iconeMao(prefixo) {
   return s.fim(c);
 }
 
+/** Rodada 35: mao levando choque. condicao: 'descalco' (pe), 'molhado' (gota) ou 'bota'. */
+function iconeEncostar(condicao, prefixo) {
+  const s = novoSvg(prefixo);
+  const pele = s.lin('pele', [[0, '#f3c9a4'], [0.6, '#d99f70'], [1, '#a86c41']], [0, 0, 1, 1]);
+  const partes = '<rect x="9" y="25" width="19" height="21" rx="6.5"/><rect x="9.4" y="13" width="4.8" height="20" rx="2.4"/><rect x="14.6" y="10" width="4.8" height="22" rx="2.4"/><rect x="19.8" y="12" width="4.8" height="21" rx="2.4"/><rect x="24.6" y="17" width="4.2" height="17" rx="2.1"/>';
+  const raio = '<path d="M47 4L34 22H42L37 37L53 17H44.5L50 4Z"';
+  const selo = {
+    descalco: `<path d="M38 57C36 50 38 44 43 43.5S51 47 51.5 52S49 59.5 44.5 60S39 60 38 57Z" fill="${pele}" stroke="#7d4b28" stroke-width="0.8"/><g fill="${pele}" stroke="#7d4b28" stroke-width="0.7"><circle cx="38.6" cy="43.6" r="2.6"/><circle cx="43.4" cy="40.6" r="2"/><circle cx="47.4" cy="40.8" r="1.8"/><circle cx="50.8" cy="42.6" r="1.6"/><circle cx="53" cy="45.4" r="1.4"/></g>`,
+    molhado: `<path d="M45 38C50 46 53 49 53 53A8 8 0 0 1 37 53C37 49 40 46 45 38Z" fill="${s.lin('agua', [[0, '#bfe6ff'], [0.5, '#4aa8e8'], [1, '#1b5f9c']])}" stroke="#14476f" stroke-width="0.8"/><path d="M41 52A4.4 4.4 0 0 0 44 56.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.8"/>`,
+    bota: `<path d="M38 40H48V50C52 51 57 52 57 56V58H38Z" fill="${s.lin('couro', [[0, '#8a5a2b'], [1, '#4b2f14']])}" stroke="#2b1a0a" stroke-width="0.8"/><rect x="37.4" y="57" width="20.4" height="3.6" rx="1.4" fill="#1b1c1f"/><path d="M44 44H48M44 47H48" stroke="#e3c08a" stroke-width="1"/>`,
+  }[condicao];
+  return s.fim(sombra(s, 32, 61, 20, 2)
+    + `<g fill="#7d4b28" stroke="#7d4b28" stroke-width="1.6">${partes}</g><g fill="${pele}">${partes}</g>`
+    + `${raio} fill="${s.lin('raio', [[0, '#fff3a8'], [0.5, '#ffd21f'], [1, '#f0a500']])}" stroke="#8f6a00" stroke-width="1" stroke-linejoin="round"/>` + selo);
+}
+
 function iconeDesencapador(prefixo) {
   const s = novoSvg(prefixo);
   const metal = s.lin('metal', PALETA.metal, [0, 0, 1, 0]);
@@ -750,6 +766,9 @@ const FERRAMENTAS = {
   multimetro: iconeMultimetro,
   detector: iconeDetector,
   testador: iconeTestador,
+  'encostar-descalco': (p) => iconeEncostar('descalco', p),
+  'encostar-molhado': (p) => iconeEncostar('molhado', p),
+  'encostar-bota': (p) => iconeEncostar('bota', p),
 };
 const CATEGORIA_DO_PREFIXO = { quadro: 'quadro', barramento: 'quadro', pente: 'quadro', canaleta: 'quadro', cega: 'quadro', bornes: 'quadro', repartidor: 'quadro', trilho: 'quadro', dj: 'quadro', dr: 'quadro', idr: 'quadro', dps: 'quadro', ponto: 'pontos', eletroduto: 'infra', fio: 'fios', ferr: 'ferramentas', emenda: 'emendas' };
 const POLEGADAS = { 20: '1/2"', 25: '3/4"', 32: '1"', 40: '1¼"' };

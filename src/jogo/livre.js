@@ -155,6 +155,12 @@ export const FERRAMENTAS_LIVRES = Object.freeze({
   detector: 'Detector de tensão',
   testador: 'Testador de tomada',
 });
+/** Rodada 35: encostar a mao para levar choque (src/jogo/choque.js). Muda o que esta entre o pe e a terra. */
+export const ENCOSTAR_LIVRE = Object.freeze({
+  descalco: { nome: 'Encostar a mão, descalço', curto: 'Descalço' },
+  molhado: { nome: 'Encostar a mão, molhado', curto: 'Molhado' },
+  bota: { nome: 'Encostar a mão, de bota', curto: 'De bota' },
+});
 const NOME_COR = { preto: 'preto', vermelho: 'vermelho', 'azul-claro': 'azul-claro', 'verde-amarelo': 'verde-amarelo', branco: 'branco', verde: 'verde' };
 const real = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const mm2 = (s) => `${String(s).replace('.', ',')} mm²`;
@@ -265,6 +271,9 @@ export function catalogoLivre(regras) {
   for (const [k, nome] of Object.entries(FERRAMENTAS_LIVRES)) {
     const preco = L.medicao?.precos?.[k] ?? null;
     add({ id: `ferr:${k}`, categoria: 'ferramentas', grupo: preco != null ? 'Medição (ferramenta: fora do orçamento)' : 'Ferramentas', tipo: 'ferramenta', nome, preco, dados: { ferramenta: k } });
+  }
+  for (const [k, { nome, curto }] of Object.entries(ENCOSTAR_LIVRE)) {
+    add({ id: `ferr:encostar-${k}`, categoria: 'ferramentas', grupo: 'Levar choque', tipo: 'ferramenta', nome, preco: null, dados: { ferramenta: 'encostar', condicao: k, curto } });
   }
   return itens;
 }

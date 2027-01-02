@@ -49,7 +49,7 @@ export function criarDanosLivre({ jogo, fase, regras, som, livre3d, avisar, ouvi
     if (!(v > 0) || agora - ultimoChoque < D.choqueIntervaloS * 1000) return false;
     ultimoChoque = agora;
     som?.tocar('faisca', { dur: 0.2, volume: 0.5 });
-    clarao.textContent = `Choque! ${Math.round(v)} V no cobre. Desligue o disjuntor antes de mexer.`;
+    clarao.textContent = `Choque! ${Math.round(v)} V no cobre: a bota segurou. Desligue o disjuntor antes de mexer.`;
     clarao.hidden = false;
     clearTimeout(tChoque);
     tChoque = setTimeout(() => (clarao.hidden = true), 2200);

@@ -134,6 +134,7 @@ function textoDesarme(m) {
   if (!m) return 'Desarmou.';
   if (m.motivo === 'curto') return `Desarmou: curto-circuito (${m.entre === 'fases' ? 'fase com fase' : m.entre === 'terra' ? 'fase com o terra' : 'fase com o neutro'}).`;
   if (m.motivo === 'sobrecarga') return `Desarmou: sobrecarga${m.correnteA != null ? ` — ${num(m.correnteA)} A medidos` : ''}.`;
+  if (m.pessoa) return `Desarmou: você levou um choque e ${num(m.residualMa, 0)} mA voltaram pela terra.`;
   if (m.motivo === 'fuga') return `Desarmou: fuga de corrente (DR)${m.residualMa != null ? ` — ${num(m.residualMa, 0)} mA` : ''}.`;
   return 'Desarmou.';
 }
